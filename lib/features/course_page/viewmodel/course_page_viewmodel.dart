@@ -1,0 +1,395 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/models/user_session.dart';
+import '../../../core/network/vtop_direct_scraper.dart';
+import '../../../core/services/downloads/downloaded_item.dart';
+import '../../../core/services/downloads/downloads_service.dart';
+import '../../../core/services/downloads/pdf_document_builder.dart';
+import '../../auth/viewmodel/auth_viewmodel.dart';
+import '../../auth/viewmodel/semester_viewmodel.dart';
+import '../../dashboard/viewmodel/dashboard_viewmodel.dart';
+import '../model/course_page_models.dart';
+
+@immutable
+class CoursePageState {
+  final List<CoursePageCourse> courses;
+  final bool isLoadingCourses;
+  final bool isBatchDownloading;
+  final int batchCompleted;
+  final int batchTotal;
+  final String? batchCurrentTitle;
+  final String? activeDownloadId;
+  final String? errorMessage;
+
+  const CoursePageState({
+    this.courses = const [],
+    this.isLoadingCourses = false,
+    this.isBatchDownloading = false,
+    this.batchCompleted = 0,
+    this.batchTotal = 0,
+    this.batchCurrentTitle,
+    this.activeDownloadId,
+    this.errorMessage,
+  });
+
+  CoursePageState copyWith({
+    List<CoursePageCourse>? courses,
+    bool? isLoadingCourses,
+    bool? isBatchDownloading,
+    int? batchCompleted,
+    int? batchTotal,
+    String? batchCurrentTitle,
+    bool clearBatchTitle = false,
+    String? activeDownloadId,
+    bool clearActiveDownloadId = false,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return CoursePageState(
+      courses: courses ?? this.courses,
+      isLoadingCourses: isLoadingCourses ?? this.isLoadingCourses,
+      isBatchDownloading: isBatchDownloading ?? this.isBatchDownloading,
+      batchCompleted: batchCompleted ?? this.batchCompleted,
+      batchTotal: batchTotal ?? this.batchTotal,
+      batchCurrentTitle: clearBatchTitle
+          ? null
+          : (batchCurrentTitle ?? this.batchCurrentTitle),
+      activeDownloadId: clearActiveDownloadId
+          ? null
+          : (activeDownloadId ?? this.activeDownloadId),
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+}
+
+final coursePageViewModelProvider =
+    NotifierProvider<CoursePageViewModel, CoursePageState>(
+  CoursePageViewModel.new,
+);
+
+class CoursePageViewModel extends Notifier<CoursePageState> {
+  final VtopDirectScraper _scraper = VtopDirectScraper();
+
+  @override
+  CoursePageState build() {
+    ref.watch(selectedSemesterProvider);
+    final initialCourses = _coursesFromDashboard();
+    final session = _currentSession();
+    final needsRemote = session != null && !session.isDemo;
+    if (needsRemote) {
+      Future.microtask(loadCourses);
+    }
+    return CoursePageState(
+      courses: initialCourses,
+      isLoadingCourses: needsRemote && initialCourses.isEmpty,
+    );
+  }
+
+  List<CoursePageCourse> _coursesFromDashboard() {
+    final dashboard = switch (ref.read(dashboardViewModelProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
+    final Map<String, CoursePageCourse> merged = {};
+    if (dashboard != null) {
+      for (final a in dashboard.attendance) {
+        if (a.courseCode.isEmpty) continue;
+        merged[a.courseCode] = CoursePageCourse(
+          courseCode: a.courseCode,
+          courseTitle: a.courseName,
+          courseType: a.courseType,
+        );
+      }
+      for (final m in dashboard.marks) {
+        if (m.courseCode.isEmpty) continue;
+        merged.putIfAbsent(
+          m.courseCode,
+          () => CoursePageCourse(
+            courseCode: m.courseCode,
+            courseTitle: m.courseTitle,
+            courseType: m.courseType,
+            faculty: m.faculty,
+            slot: m.slot,
+          ),
+        );
+      }
+    }
+    return merged.values.toList();
+  }
+
+  UserSession? _currentSession() {
+    final authState = switch (ref.read(authViewModelProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
+    return authState is AuthAuthenticated ? authState.session : null;
+  }
+
+  Future<void> loadCourses() async {
+    state = state.copyWith(isLoadingCourses: true, clearError: true);
+
+    final semester = ref.read(selectedSemesterProvider);
+    final session = _currentSession();
+    final Map<String, CoursePageCourse> merged = {
+      for (final c in _coursesFromDashboard()) c.courseCode: c,
+    };
+
+    if (session != null && !session.isDemo && semester != null) {
+      final res = await _scraper.fetchCoursePageCourses(
+        session: session,
+        semesterSubId: semester.id,
+      );
+      res.fold(
+        (_) {},
+        (remoteCourses) {
+          for (final rc in remoteCourses) {
+            final existing = merged[rc.courseCode];
+            merged[rc.courseCode] = existing != null
+                ? existing.copyWith(classId: rc.classId)
+                : rc;
+          }
+        },
+      );
+    }
+
+    state = state.copyWith(
+      courses: merged.values.toList(),
+      isLoadingCourses: false,
+    );
+  }
+
+  Future<List<CourseMaterialItem>> loadMaterialsForCourse(
+    String courseCode,
+  ) async {
+    final idx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    if (idx == -1) return const [];
+
+    final course = state.courses[idx];
+    if (course.materialsLoaded) return course.materials;
+
+    _updateCourse(idx, course.copyWith(isLoading: true));
+
+    final semester = ref.read(selectedSemesterProvider);
+    final session = _currentSession();
+
+    List<CourseMaterialItem> items = const [];
+
+    if (session != null && !session.isDemo && semester != null) {
+      final res = await _scraper.fetchCourseMaterials(
+        session: session,
+        semesterSubId: semester.id,
+        courseCode: course.courseCode,
+        courseTitle: course.courseTitle,
+        classId: course.classId,
+      );
+      res.fold(
+        (_) {},
+        (list) => items = list,
+      );
+    }
+
+    if (session == null || session.isDemo) {
+      items = _demoMaterialsFor(course);
+    }
+
+    _updateCourse(
+      idx,
+      course.copyWith(
+        materials: items,
+        materialsLoaded: true,
+        isLoading: false,
+      ),
+    );
+    return items;
+  }
+
+  Future<({DownloadedItem? item, String? error})> downloadMaterial(
+    CourseMaterialItem material,
+  ) async {
+    state = state.copyWith(activeDownloadId: material.id, clearError: true);
+    final session = _currentSession();
+
+    try {
+      Uint8List bytes;
+      String fileName = material.fileName;
+
+      if (session != null &&
+          !session.isDemo &&
+          material.downloadUrl.isNotEmpty) {
+        final res = await _scraper.downloadAuthenticatedFile(
+          session: session,
+          pathOrUrl: material.downloadUrl,
+          defaultFileName: material.fileName,
+        );
+        final failureOrData = res.fold(
+          (f) => f,
+          (data) {
+            bytes = data.bytes;
+            fileName = data.fileName;
+            return null;
+          },
+        );
+
+        if (failureOrData != null) {
+          state = state.copyWith(clearActiveDownloadId: true);
+          return (item: null, error: failureOrData.message);
+        }
+        bytes = res.getOrElse((_) => throw StateError('Unreachable')).bytes;
+      } else {
+        bytes = PdfDocumentBuilder.buildDocument(
+          title: '${material.courseCode}: ${material.title}',
+          lines: [
+            'Course: ${material.courseTitle}',
+            'Topic: ${material.topic}',
+            if (material.date.isNotEmpty) 'Date: ${material.date}',
+            'Downloaded from VIT-AP Pulse Course Page',
+          ],
+        );
+      }
+
+      final saved = await ref.read(downloadsProvider.notifier).saveBytes(
+            id: material.id,
+            title: material.title,
+            subtitle: '${material.courseCode} · ${material.topic}',
+            fileName: fileName,
+            category: DownloadCategory.materials,
+            bytes: bytes,
+          );
+      state = state.copyWith(clearActiveDownloadId: true);
+      return (item: saved, error: null);
+    } catch (e) {
+      state = state.copyWith(clearActiveDownloadId: true);
+      return (item: null, error: 'Failed to download ${material.title}: $e');
+    }
+  }
+
+  Future<int> downloadAllForCourse(String courseCode) async {
+    final materials = await loadMaterialsForCourse(courseCode);
+    if (materials.isEmpty) return 0;
+
+    state = state.copyWith(
+      isBatchDownloading: true,
+      batchCompleted: 0,
+      batchTotal: materials.length,
+      batchCurrentTitle: materials.first.title,
+    );
+
+    int successCount = 0;
+    for (int i = 0; i < materials.length; i++) {
+      final m = materials[i];
+      state = state.copyWith(
+        batchCompleted: i,
+        batchCurrentTitle: m.title,
+      );
+      final res = await downloadMaterial(m);
+      if (res.item != null) successCount++;
+    }
+
+    state = state.copyWith(
+      isBatchDownloading: false,
+      batchCompleted: materials.length,
+      clearBatchTitle: true,
+    );
+    return successCount;
+  }
+
+  /// Fetches materials for all courses in the selected semester and downloads
+  /// every material sequentially with live progress updates.
+  Future<int> downloadAllForSemester() async {
+    if (state.courses.isEmpty) {
+      await loadCourses();
+    }
+    final allCourses = List<CoursePageCourse>.from(state.courses);
+    if (allCourses.isEmpty) return 0;
+
+    state = state.copyWith(
+      isBatchDownloading: true,
+      batchCompleted: 0,
+      batchTotal: allCourses.length,
+      batchCurrentTitle: 'Scanning semester courses...',
+    );
+
+    final allMaterials = <CourseMaterialItem>[];
+    for (int i = 0; i < allCourses.length; i++) {
+      state = state.copyWith(
+        batchCurrentTitle: 'Loading ${allCourses[i].courseCode}...',
+      );
+      final mats = await loadMaterialsForCourse(allCourses[i].courseCode);
+      allMaterials.addAll(mats);
+    }
+
+    if (allMaterials.isEmpty) {
+      state = state.copyWith(
+        isBatchDownloading: false,
+        batchCompleted: 0,
+        batchTotal: 0,
+        clearBatchTitle: true,
+      );
+      return 0;
+    }
+
+    state = state.copyWith(
+      batchCompleted: 0,
+      batchTotal: allMaterials.length,
+    );
+
+    int successCount = 0;
+    for (int i = 0; i < allMaterials.length; i++) {
+      final m = allMaterials[i];
+      state = state.copyWith(
+        batchCompleted: i,
+        batchCurrentTitle: '${m.courseCode} · ${m.title}',
+      );
+      final res = await downloadMaterial(m);
+      if (res.item != null) successCount++;
+    }
+
+    state = state.copyWith(
+      isBatchDownloading: false,
+      batchCompleted: allMaterials.length,
+      clearBatchTitle: true,
+    );
+    return successCount;
+  }
+
+  void _updateCourse(int idx, CoursePageCourse updated) {
+    final next = List<CoursePageCourse>.from(state.courses);
+    next[idx] = updated;
+    state = state.copyWith(courses: next);
+  }
+
+  List<CourseMaterialItem> _demoMaterialsFor(CoursePageCourse course) {
+    return [
+      CourseMaterialItem(
+        id: '${course.courseCode}_syllabus',
+        courseCode: course.courseCode,
+        courseTitle: course.courseTitle,
+        title: 'Course Syllabus & Outcomes',
+        topic: 'Syllabus',
+        date: '01-Aug-2026',
+        downloadUrl: '',
+        fileName: '${course.courseCode}_Syllabus.pdf',
+      ),
+      CourseMaterialItem(
+        id: '${course.courseCode}_mod1',
+        courseCode: course.courseCode,
+        courseTitle: course.courseTitle,
+        title: 'Module 1 - Lecture Notes',
+        topic: 'Core Foundations',
+        date: '14-Aug-2026',
+        downloadUrl: '',
+        fileName: '${course.courseCode}_Module_1.pdf',
+      ),
+      CourseMaterialItem(
+        id: '${course.courseCode}_mod2',
+        courseCode: course.courseCode,
+        courseTitle: course.courseTitle,
+        title: 'Module 2 - Reference Slides',
+        topic: 'Applied Concepts',
+        date: '02-Sep-2026',
+        downloadUrl: '',
+        fileName: '${course.courseCode}_Module_2.pdf',
+      ),
+    ];
+  }
+}

@@ -5,12 +5,16 @@ import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
 import '../../../../core/common/widgets/status_dot.dart';
+import '../../../../core/services/downloads/downloaded_item.dart';
+import '../../../../core/services/downloads/downloads_service.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../academics/view/pages/academics_analytics_page.dart';
+import '../../../course_page/view/pages/course_page_screen.dart';
 import '../../../dashboard/viewmodel/dashboard_viewmodel.dart';
+import '../../../downloads/view/pages/downloads_page.dart';
 import '../../../timetable/model/timetable_class.dart';
 import '../../../timetable/view/widgets/calendar_sync_sheet.dart';
 import '../../viewmodel/campus_viewmodel.dart';
@@ -317,9 +321,17 @@ class CampusWalletPage extends ConsumerWidget {
 
               const SizedBox(height: 14),
 
-              // 2. Pixel Settings-style grouped service list (Academics + 7 Campus Services)
+              // 2. Pixel Settings-style grouped service list (Academics, Course Page, Downloads + 7 Campus Services)
               ...() {
-                final totalItems = services.length + 1;
+                final downloaded = switch (ref.watch(downloadsProvider)) {
+                  AsyncData(:final value) => value,
+                  _ => const <DownloadedItem>[],
+                };
+                final downloadsSubtitle = downloaded.isEmpty
+                    ? 'Materials & outing passes'
+                    : '${downloaded.length} saved ${downloaded.length == 1 ? 'file' : 'files'} offline';
+                final totalItems = services.length + 3;
+
                 return [
                   _ServiceOptionCard(
                     title: 'Academics',
@@ -340,6 +352,44 @@ class CampusWalletPage extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 3),
+                  _ServiceOptionCard(
+                    title: 'Course Page',
+                    icon: Icons.auto_stories_outlined,
+                    shape: PixelShapeKind.squircle,
+                    subtitle: 'Course materials & semester downloads',
+                    statusColor: null,
+                    badgeColors: (
+                      colors.primaryContainer,
+                      colors.onPrimaryContainer,
+                    ),
+                    isFirst: false,
+                    isLast: false,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const CoursePageScreen(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  _ServiceOptionCard(
+                    title: 'Downloads',
+                    icon: Icons.download_for_offline_outlined,
+                    shape: PixelShapeKind.clover4,
+                    subtitle: downloadsSubtitle,
+                    statusColor: null,
+                    badgeColors: (
+                      colors.secondaryContainer,
+                      colors.onSecondaryContainer,
+                    ),
+                    isFirst: false,
+                    isLast: false,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const DownloadsPage(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
                   for (int i = 0; i < services.length; i++) ...[
                     _ServiceOptionCard(
                       title: services[i].title,
@@ -349,7 +399,7 @@ class CampusWalletPage extends ConsumerWidget {
                       statusColor: _statusColorFor(context, services[i], data),
                       badgeColors: _badgeColorsFor(context, services[i]),
                       isFirst: false,
-                      isLast: (i + 1) == totalItems - 1,
+                      isLast: (i + 3) == totalItems - 1,
                       onTap: () => _openService(context, services[i]),
                     ),
                     if (i < services.length - 1) const SizedBox(height: 3),

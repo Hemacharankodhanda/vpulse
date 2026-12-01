@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,10 +17,13 @@ import '../../../../core/common/widgets/shimmer_skeleton.dart';
 import '../../../../core/common/widgets/status_badge.dart';
 import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/errors/failure.dart';
+import '../../../../core/services/downloads/downloaded_item.dart';
+import '../../../../core/services/downloads/downloads_service.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
+import '../../../downloads/view/pages/downloads_page.dart';
 import '../../model/campus_models.dart';
 import '../../viewmodel/campus_viewmodel.dart';
 
@@ -95,6 +99,42 @@ class _CampusServiceDetailPageState
   DateTime _calendarMonth =
       DateTime(DateTime.now().year, DateTime.now().month, 1);
   DateTime? _selectedCalendarDate;
+
+  String? _downloadingPassId;
+
+  Future<void> _downloadOutpass(OutingPass pass) async {
+    if (_downloadingPassId != null) return;
+    unawaited(HapticFeedback.lightImpact());
+    setState(() => _downloadingPassId = pass.id);
+
+    final res =
+        await ref.read(campusViewModelProvider.notifier).downloadOutpass(pass);
+
+    if (!mounted) return;
+    setState(() => _downloadingPassId = null);
+
+    if (res.item != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Outpass saved: ${res.item!.fileName}'),
+          action: SnackBarAction(
+            label: 'Downloads',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DownloadsPage(initialTab: 1),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    } else if (res.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.error!)),
+      );
+    }
+  }
 
   // Biometric date selection
   DateTime _selectedBiometricDate = DateTime(
@@ -332,6 +372,44 @@ class _CampusServiceDetailPageState
               ),
               const SizedBox(width: 8),
               PressableScale(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DownloadsPage(initialTab: 1),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: context.surfaceWellColor,
+                    borderRadius: AppRadii.pillBorder,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.download_done_rounded,
+                        size: 15,
+                        color: context.colors.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Passes',
+                        style: TextStyle(
+                          fontFamily: context.rowTitle.fontFamily,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: context.colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              PressableScale(
                 onTap: _showApplyOutingSheet,
                 child: Container(
                   padding:
@@ -380,40 +458,107 @@ class _CampusServiceDetailPageState
               ),
             )
           else
-            PixelGroupedList(
-              children: [
-                for (int i = 0; i < filtered.length; i++)
-                  Builder(
-                    builder: (_) {
-                      final p = filtered[i];
-                      final isApproved = p.isApproved;
-                      final isRejected = p.status.toLowerCase() == 'rejected';
-                      final tone = isApproved
-                          ? BadgeTone.healthy
-                          : (isRejected
-                              ? BadgeTone.destructive
-                              : BadgeTone.warning);
+            Builder(
+              builder: (_) {
+                final downloadedList = switch (ref.watch(downloadsProvider)) {
+                  AsyncData(:final value) => value,
+                  _ => const <DownloadedItem>[],
+                };
+                final savedPassesById = {
+                  for (final d in downloadedList)
+                    if (d.category == DownloadCategory.passes) d.id: d,
+                };
 
-                      return PixelGroupedItem(
-                        index: i,
-                        total: filtered.length,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: FlatRow(
-                          showDivider: false,
-                          title: p.placeOfVisit.isNotEmpty
-                              ? p.placeOfVisit
-                              : 'Campus Local Outing',
-                          subtitle:
-                              '${p.type} Outing · ${p.purposeOfVisit} · ${p.fromDate}',
-                          trailing: StatusBadge(
-                            label: p.status,
-                            tone: tone,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-              ],
+                return PixelGroupedList(
+                  children: [
+                    for (int i = 0; i < filtered.length; i++)
+                      Builder(
+                        builder: (_) {
+                          final p = filtered[i];
+                          final isApproved = p.isApproved;
+                          final isRejected = p.status.toLowerCase() == 'rejected';
+                          final tone = isApproved
+                              ? BadgeTone.healthy
+                              : (isRejected
+                                  ? BadgeTone.destructive
+                                  : BadgeTone.warning);
+                          final canDownload = isApproved ||
+                              (p.downloadUrl != null &&
+                                  p.downloadUrl!.isNotEmpty);
+                          final savedPass =
+                              savedPassesById['pass_${p.type}_${p.id}'];
+                          final isDownloading = _downloadingPassId == p.id;
+
+                          return PixelGroupedItem(
+                            index: i,
+                            total: filtered.length,
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: FlatRow(
+                              showDivider: false,
+                              title: p.placeOfVisit.isNotEmpty
+                                  ? p.placeOfVisit
+                                  : 'Campus Local Outing',
+                              subtitle:
+                                  '${p.type} Outing · ${p.purposeOfVisit} · ${p.fromDate}',
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  StatusBadge(
+                                    label: p.status,
+                                    tone: tone,
+                                  ),
+                                  if (canDownload) ...[
+                                    const SizedBox(width: 8),
+                                    if (isDownloading)
+                                      const PixelLoadingIndicator(size: 20)
+                                    else if (savedPass != null)
+                                      PressableScale(
+                                        onTap: () => ref
+                                            .read(downloadsServiceProvider)
+                                            .shareOrOpen(savedPass),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(7),
+                                          decoration: BoxDecoration(
+                                            color: context
+                                                .statusColors.healthyContainer,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            Icons.file_download_done_rounded,
+                                            size: 16,
+                                            color: context.statusColors
+                                                .onHealthyContainer,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      PressableScale(
+                                        onTap: () => _downloadOutpass(p),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(7),
+                                          decoration: BoxDecoration(
+                                            color: context
+                                                .colors.secondaryContainer,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Icon(
+                                            Icons.download_rounded,
+                                            size: 16,
+                                            color: context
+                                                .colors.onSecondaryContainer,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                );
+              },
             ),
         ],
       ),

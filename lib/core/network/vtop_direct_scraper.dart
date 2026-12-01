@@ -9,11 +9,13 @@ import '../errors/failure.dart';
 import '../models/semester_info.dart';
 import '../models/student_profile.dart';
 import '../models/user_session.dart';
+import '../services/downloads/pdf_document_builder.dart';
 import '../services/vtop/vtop_client.dart';
 import '../services/vtop/vtop_service.dart';
 import '../../features/academics/model/academic_models.dart';
 import '../../features/attendance/model/attendance_item.dart';
 import '../../features/campus/model/campus_models.dart';
+import '../../features/course_page/model/course_page_models.dart';
 import '../../features/timetable/model/timetable_class.dart';
 
 @immutable
@@ -1256,11 +1258,15 @@ class VtopDirectScraper {
       final status = tds.length > 9 ? tds[9].text.replaceAll(RegExp(r'\s+'), ' ').trim() : 'Pending';
 
       String leaveId = '';
+      String downloadUrl = '';
       if (tds.length > 10) {
-        final a = tds[10].querySelector('a[data-url]');
+        final a = tds[10].querySelector('a[data-url]') ??
+            tds[10].querySelector('a[href]');
         if (a != null) {
-          final dataUrl = a.attributes['data-url'] ?? '';
-          if (dataUrl.isNotEmpty) {
+          final dataUrl =
+              (a.attributes['data-url'] ?? a.attributes['href'] ?? '').trim();
+          if (dataUrl.isNotEmpty && !dataUrl.startsWith('javascript')) {
+            downloadUrl = dataUrl;
             leaveId = dataUrl.split('/').last.trim();
           }
         }
@@ -1276,6 +1282,7 @@ class VtopDirectScraper {
         fromDate: '$fromDate $fromTime'.trim(),
         toDate: '$toDate $toTime'.trim(),
         status: status,
+        downloadUrl: downloadUrl.isNotEmpty ? downloadUrl : null,
       ));
     }
 
@@ -1344,15 +1351,25 @@ class VtopDirectScraper {
       final status = statusIdx < tds.length ? tds[statusIdx].text.replaceAll(RegExp(r'\s+'), ' ').trim() : 'Pending';
 
       String bookingId = '';
+      String downloadUrl = '';
       if (bookingIdIdx != -1 && bookingIdIdx < tds.length) {
         bookingId = tds[bookingIdIdx].text.replaceAll(RegExp(r'\s+'), ' ').trim();
       }
-      if (bookingId.isEmpty && downloadIdx < tds.length) {
-        final a = tds[downloadIdx].querySelector('a[data-leave-url]');
+      if (downloadIdx < tds.length) {
+        final a = tds[downloadIdx].querySelector('a[data-leave-url]') ??
+            tds[downloadIdx].querySelector('a[data-url]') ??
+            tds[downloadIdx].querySelector('a[href]');
         if (a != null) {
-          final dataUrl = a.attributes['data-leave-url'] ?? '';
-          if (dataUrl.isNotEmpty) {
-            bookingId = dataUrl.split('/').last.trim();
+          final dataUrl = (a.attributes['data-leave-url'] ??
+                  a.attributes['data-url'] ??
+                  a.attributes['href'] ??
+                  '')
+              .trim();
+          if (dataUrl.isNotEmpty && !dataUrl.startsWith('javascript')) {
+            downloadUrl = dataUrl;
+            if (bookingId.isEmpty) {
+              bookingId = dataUrl.split('/').last.trim();
+            }
           }
         }
       }
@@ -1369,6 +1386,7 @@ class VtopDirectScraper {
         status: status,
         roomNumber: roomNumber.isNotEmpty ? roomNumber : null,
         hostelBlock: hostelBlock.isNotEmpty ? hostelBlock : null,
+        downloadUrl: downloadUrl.isNotEmpty ? downloadUrl : null,
       ));
     }
 
@@ -1513,6 +1531,330 @@ class VtopDirectScraper {
           dueDate: '30-Nov-2026',
           submissionStatus: 'Submitted',
         ));
+      }
+    }
+
+    return results;
+  }
+
+  /// Downloads raw bytes from an authenticated VTOP endpoint (GET or POST).
+  Future<Either<Failure, ({Uint8List bytes, String fileName})>>
+      downloadAuthenticatedFile({
+    required UserSession session,
+    required String pathOrUrl,
+    required String defaultFileName,
+    Map<String, String>? formBody,
+  }) async {
+    try {
+      final resolvedUrl = pathOrUrl.startsWith('http')
+          ? pathOrUrl
+          : '$baseUrl${pathOrUrl.startsWith('/') ? '' : '/'}$pathOrUrl';
+      final uri = Uri.parse(resolvedUrl);
+      final headers = _buildHeaders(
+        session: session,
+        referer: '$baseUrl/vtop/content',
+      );
+
+      final http.Response response = formBody != null
+          ? await _client.post(uri, headers: headers, body: formBody)
+          : await _client.get(uri, headers: headers);
+
+      if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        return Left(
+          UnexpectedFailure('Download failed with HTTP ${response.statusCode}'),
+        );
+      }
+
+      final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+      if (contentType.contains('text/html') &&
+          !defaultFileName.toLowerCase().endsWith('.html')) {
+        return const Left(
+          UnexpectedFailure('VTOP returned an HTML page instead of a file.'),
+        );
+      }
+
+      String fileName = defaultFileName;
+      final disposition = response.headers['content-disposition'] ?? '';
+      final fnMatch = RegExp(
+        r'''filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?''',
+        caseSensitive: false,
+      ).firstMatch(disposition);
+      if (fnMatch != null && (fnMatch.group(1)?.trim().isNotEmpty ?? false)) {
+        fileName = fnMatch.group(1)!.trim();
+      }
+
+      return Right((bytes: response.bodyBytes, fileName: fileName));
+    } catch (e) {
+      return Left(UnexpectedFailure('Failed to download file: $e'));
+    }
+  }
+
+  /// Downloads an approved hostel outpass PDF from VTOP (with structured PDF
+  /// slip generation for Demo mode or offline pass export).
+  Future<Either<Failure, ({Uint8List bytes, String fileName})>>
+      downloadOutpass({
+    required UserSession session,
+    required OutingPass pass,
+  }) async {
+    final safeId = pass.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final fallbackName = '${pass.type}_Outpass_$safeId.pdf';
+
+    if (!session.isDemo) {
+      final candidateUrls = <String>[
+        if (pass.downloadUrl != null && pass.downloadUrl!.isNotEmpty)
+          pass.downloadUrl!,
+        if (pass.type.toLowerCase() == 'weekend')
+          '/vtop/hostel/downloadWeekendOuting/${pass.id}'
+        else
+          '/vtop/hostel/downloadOutingPass/${pass.id}',
+      ];
+
+      for (final url in candidateUrls) {
+        final getRes = await downloadAuthenticatedFile(
+          session: session,
+          pathOrUrl: url,
+          defaultFileName: fallbackName,
+        );
+        if (getRes.isRight()) return getRes;
+
+        final postRes = await downloadAuthenticatedFile(
+          session: session,
+          pathOrUrl: url,
+          defaultFileName: fallbackName,
+          formBody: {
+            '_csrf': _effectiveCsrf(session),
+            'authorizedID': session.registrationNumber,
+          },
+        );
+        if (postRes.isRight()) return postRes;
+      }
+
+      if (!pass.isApproved) {
+        return const Left(
+          UnexpectedFailure(
+            'Outpass PDF is only available once the request is approved by the warden.',
+          ),
+        );
+      }
+    }
+
+    final pdfBytes = PdfDocumentBuilder.buildDocument(
+      title: 'VIT-AP HOSTEL OUTPASS (${pass.type.toUpperCase()})',
+      lines: [
+        'Registration No: ${session.registrationNumber}',
+        'Pass ID: ${pass.id}',
+        'Status: ${pass.status}',
+        'Place of Visit: ${pass.placeOfVisit}',
+        'Purpose: ${pass.purposeOfVisit}',
+        'From: ${pass.fromDate}',
+        'To: ${pass.toDate}',
+        if (pass.hostelBlock != null && pass.hostelBlock!.isNotEmpty)
+          'Hostel Block: ${pass.hostelBlock}',
+        if (pass.roomNumber != null && pass.roomNumber!.isNotEmpty)
+          'Room Number: ${pass.roomNumber}',
+        'Generated by VIT-AP Pulse',
+      ],
+    );
+    return Right((bytes: pdfBytes, fileName: fallbackName));
+  }
+
+  /// Direct Scrape: Fetches Course Page courses for [semesterSubId].
+  Future<Either<Failure, List<CoursePageCourse>>> fetchCoursePageCourses({
+    required UserSession session,
+    required String semesterSubId,
+  }) async {
+    try {
+      await _client.post(
+        Uri.parse('$baseUrl/vtop/academics/common/StudentCoursePage'),
+        headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
+        body: {
+          'verifyMenu': 'true',
+          '_csrf': _effectiveCsrf(session),
+          'authorizedID': session.registrationNumber,
+          'nocache': DateTime.now().millisecondsSinceEpoch.toString(),
+        },
+      );
+
+      final response = await _client.post(
+        Uri.parse('$baseUrl/vtop/getCourseForCoursePage'),
+        headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
+        body: {
+          '_csrf': _effectiveCsrf(session),
+          'semesterSubId': semesterSubId,
+          'authorizedID': session.registrationNumber,
+          'paramCheck': 'true',
+        },
+      );
+
+      if (response.statusCode != 200) {
+        return Left(
+          UnexpectedFailure('Course Page returned HTTP ${response.statusCode}'),
+        );
+      }
+
+      return Right(parseCoursePageCoursesHtml(response.body));
+    } catch (e) {
+      return Left(UnexpectedFailure('Failed to load Course Page courses: $e'));
+    }
+  }
+
+  static List<CoursePageCourse> parseCoursePageCoursesHtml(String html) {
+    final doc = html_parser.parse(html);
+    final courses = <CoursePageCourse>[];
+    final seen = <String>{};
+
+    final options = doc.querySelectorAll('select#courseCode option, select option');
+    for (final opt in options) {
+      final value = (opt.attributes['value'] ?? '').trim();
+      final label = opt.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (value.isEmpty ||
+          value.toLowerCase().contains('select') ||
+          label.toLowerCase().contains('choose')) {
+        continue;
+      }
+
+      final parts = label.split(' - ');
+      final code = parts.isNotEmpty ? parts.first.trim() : value;
+      final title = parts.length > 1 ? parts.sublist(1).join(' - ').trim() : label;
+      final key = value.isNotEmpty ? value : code;
+      if (seen.add(key)) {
+        courses.add(
+          CoursePageCourse(
+            courseCode: code,
+            courseTitle: title,
+            classId: value,
+          ),
+        );
+      }
+    }
+    return courses;
+  }
+
+  /// Direct Scrape: Fetches lecture materials for a single course on VTOP Course Page.
+  Future<Either<Failure, List<CourseMaterialItem>>> fetchCourseMaterials({
+    required UserSession session,
+    required String semesterSubId,
+    required String courseCode,
+    required String courseTitle,
+    String? classId,
+  }) async {
+    try {
+      final slotResp = await _client.post(
+        Uri.parse('$baseUrl/vtop/getSlotIdForCoursePage'),
+        headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
+        body: {
+          '_csrf': _effectiveCsrf(session),
+          'semesterSubId': semesterSubId,
+          'courseCode': classId?.isNotEmpty == true ? classId! : courseCode,
+          'authorizedID': session.registrationNumber,
+        },
+      );
+
+      final slotDoc = html_parser.parse(slotResp.body);
+      final classInputs = slotDoc.querySelectorAll('a[data-classid], button[onclick], tr');
+      String resolvedClassId = classId ?? '';
+      String resolvedErpId = '';
+
+      for (final el in classInputs) {
+        final cId = el.attributes['data-classid'] ?? '';
+        final eId = el.attributes['data-erpid'] ?? '';
+        if (cId.isNotEmpty) {
+          resolvedClassId = cId;
+          resolvedErpId = eId;
+          break;
+        }
+        final onclick = el.attributes['onclick'] ?? '';
+        final match = RegExp(
+          r'''processViewStudentCourseDetail\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]''',
+        ).firstMatch(onclick);
+        if (match != null) {
+          resolvedErpId = match.group(1) ?? '';
+          resolvedClassId = match.group(2) ?? '';
+          break;
+        }
+      }
+
+      final detailResp = await _client.post(
+        Uri.parse('$baseUrl/vtop/processViewStudentCourseDetail'),
+        headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
+        body: {
+          '_csrf': _effectiveCsrf(session),
+          'semesterSubId': semesterSubId,
+          'courseCode': courseCode,
+          if (resolvedClassId.isNotEmpty) 'classId': resolvedClassId,
+          if (resolvedErpId.isNotEmpty) 'erpId': resolvedErpId,
+          'authorizedID': session.registrationNumber,
+        },
+      );
+
+      if (detailResp.statusCode != 200) {
+        return Left(
+          UnexpectedFailure(
+              'Course materials returned HTTP ${detailResp.statusCode}'),
+        );
+      }
+
+      return Right(
+        parseCourseMaterialsHtml(detailResp.body, courseCode, courseTitle),
+      );
+    } catch (e) {
+      return Left(UnexpectedFailure('Failed to load course materials: $e'));
+    }
+  }
+
+  static List<CourseMaterialItem> parseCourseMaterialsHtml(
+    String html,
+    String courseCode,
+    String courseTitle,
+  ) {
+    final doc = html_parser.parse(html);
+    final results = <CourseMaterialItem>[];
+    final seenUrls = <String>{};
+
+    final rows = doc.querySelectorAll('table tr');
+    for (int r = 0; r < rows.length; r++) {
+      final links = rows[r].querySelectorAll(
+        'a[href*="download"], a[data-url], a[onclick*="download"]',
+      );
+      if (links.isEmpty) continue;
+
+      final tds = rows[r].querySelectorAll('td');
+      final dateText =
+          tds.length > 1 ? tds[1].text.replaceAll(RegExp(r'\s+'), ' ').trim() : '';
+      final topicText =
+          tds.length > 2 ? tds[2].text.replaceAll(RegExp(r'\s+'), ' ').trim() : '';
+
+      for (final a in links) {
+        String url =
+            (a.attributes['data-url'] ?? a.attributes['href'] ?? '').trim();
+        if (url.isEmpty || url.startsWith('javascript')) {
+          final onclick = a.attributes['onclick'] ?? '';
+          final match = RegExp(r'''['"](/vtop/[^'"]+)['"]''').firstMatch(onclick);
+          if (match != null) {
+            url = match.group(1) ?? '';
+          }
+        }
+        if (url.isEmpty || !seenUrls.add(url)) continue;
+
+        final linkText = a.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        final title = linkText.isNotEmpty
+            ? linkText
+            : (topicText.isNotEmpty ? topicText : 'Material ${results.length + 1}');
+        final cleanFile =
+            '${courseCode}_${title.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_')}.pdf';
+
+        results.add(
+          CourseMaterialItem(
+            id: '${courseCode}_${url.hashCode}',
+            courseCode: courseCode,
+            courseTitle: courseTitle,
+            title: title,
+            topic: topicText.isNotEmpty ? topicText : 'Course Material',
+            date: dateText,
+            downloadUrl: url,
+            fileName: cleanFile,
+          ),
+        );
       }
     }
 

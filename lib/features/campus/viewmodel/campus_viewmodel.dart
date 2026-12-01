@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/core_providers.dart';
+import '../../../core/services/downloads/downloaded_item.dart';
+import '../../../core/services/downloads/downloads_service.dart';
 import '../../auth/viewmodel/auth_viewmodel.dart';
 import '../../auth/viewmodel/semester_viewmodel.dart';
 import '../../dashboard/viewmodel/dashboard_viewmodel.dart';
@@ -332,6 +334,39 @@ class CampusViewModel extends Notifier<AsyncValue<CampusHubData>?> {
           _dateBiometricsCache[formattedDate] = logs;
         }
         return logs;
+      },
+    );
+  }
+
+  Future<({DownloadedItem? item, String? error})> downloadOutpass(
+    OutingPass pass,
+  ) async {
+    final authState = switch (ref.read(authViewModelProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
+    final session = authState is AuthAuthenticated ? authState.session : null;
+
+    final result = await _repository.downloadOutpass(
+      pass: pass,
+      session: session,
+    );
+
+    return result.fold(
+      (failure) => (item: null, error: failure.message),
+      (fileData) async {
+        final saved = await ref.read(downloadsProvider.notifier).saveBytes(
+              id: 'pass_${pass.type}_${pass.id}',
+              title: pass.placeOfVisit.isNotEmpty
+                  ? '${pass.placeOfVisit} (${pass.type})'
+                  : '${pass.type} Outpass',
+              subtitle:
+                  '${pass.type} · ${pass.fromDate} · ${pass.status}',
+              fileName: fileData.fileName,
+              category: DownloadCategory.passes,
+              bytes: fileData.bytes,
+            );
+        return (item: saved, error: null);
       },
     );
   }

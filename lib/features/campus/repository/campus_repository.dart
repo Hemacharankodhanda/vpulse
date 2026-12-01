@@ -40,6 +40,10 @@ abstract interface class CampusRepository {
     required String contactPhone,
     UserSession? session,
   });
+  Future<Either<Failure, ({Uint8List bytes, String fileName})>> downloadOutpass({
+    required OutingPass pass,
+    UserSession? session,
+  });
 }
 
 class RemoteCampusRepository implements CampusRepository {
@@ -466,5 +470,19 @@ class RemoteCampusRepository implements CampusRepository {
       (failure) => Left(failure),
       (_) => const Right(true),
     );
+  }
+
+  @override
+  Future<Either<Failure, ({Uint8List bytes, String fileName})>> downloadOutpass({
+    required OutingPass pass,
+    UserSession? session,
+  }) async {
+    if (session == null) {
+      return const Left(
+        UnexpectedFailure('Please sign in to download outpass.'),
+      );
+    }
+    final scraper = _directScraper ?? VtopDirectScraper();
+    return scraper.downloadOutpass(session: session, pass: pass);
   }
 }

@@ -193,6 +193,9 @@ void main() {
     await tester.pumpWidget(createWidgetUnderTest());
     await tester.pumpAndSettle();
 
+    expect(find.text('Academics'), findsOneWidget);
+    expect(find.text('Course Page'), findsOneWidget);
+    expect(find.text('Downloads'), findsOneWidget);
     expect(find.text('Outings'), findsOneWidget);
     expect(find.text('Biometric'), findsOneWidget);
     expect(find.text('Finance'), findsOneWidget);

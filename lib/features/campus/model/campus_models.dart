@@ -11,6 +11,7 @@ class OutingPass {
   final String status;
   final String? roomNumber;
   final String? hostelBlock;
+  final String? downloadUrl;
 
   const OutingPass({
     required this.id,
@@ -22,6 +23,7 @@ class OutingPass {
     required this.status,
     this.roomNumber,
     this.hostelBlock,
+    this.downloadUrl,
   });
 
   factory OutingPass.fromJson(Map<String, dynamic> json) {
@@ -35,6 +37,7 @@ class OutingPass {
       status: (json['status'] as String?) ?? 'Pending',
       roomNumber: json['room_number']?.toString() ?? json['roomNumber']?.toString(),
       hostelBlock: json['hostel_block']?.toString() ?? json['hostelBlock']?.toString(),
+      downloadUrl: json['download_url']?.toString() ?? json['downloadUrl']?.toString(),
     );
   }
 
@@ -47,6 +50,7 @@ class OutingPass {
       fromDate: '${json['from_date']} ${json['from_time']}'.trim(),
       toDate: '${json['to_date']} ${json['to_time']}'.trim(),
       status: (json['status'] as String?) ?? 'Pending',
+      downloadUrl: json['download_url']?.toString() ?? json['downloadUrl']?.toString(),
     );
   }
 
@@ -61,6 +65,7 @@ class OutingPass {
       status: (json['status'] as String?) ?? 'Pending',
       roomNumber: json['room_number'] as String?,
       hostelBlock: json['hostel_block'] as String?,
+      downloadUrl: json['download_url']?.toString() ?? json['downloadUrl']?.toString(),
     );
   }
 
@@ -74,6 +79,7 @@ class OutingPass {
     'status': status,
     if (roomNumber != null) 'roomNumber': roomNumber,
     if (hostelBlock != null) 'hostelBlock': hostelBlock,
+    if (downloadUrl != null) 'downloadUrl': downloadUrl,
   };
 
   bool get isApproved => status.toLowerCase() == 'approved';
