@@ -237,7 +237,17 @@ void main() {
     expect(find.text('ACADEMIC SCHEDULE'), findsOneWidget);
     expect(find.text('Timetable'), findsWidgets);
 
-    // Navigate to Academics tab
+    // Navigate to Services tab
+    await tester.tap(find.text('Services').first);
+    await tester.pumpAndSettle();
+
+    // Verify Services rendered with light surface and Academics item
+    expect(find.text('CAMPUS SERVICES'), findsOneWidget);
+    expect(find.text('Academics'), findsOneWidget);
+    expect(find.text('Outings'), findsOneWidget);
+    expect(find.text('Biometric'), findsOneWidget);
+
+    // Navigate to Academics from Services
     await tester.tap(find.text('Academics').first);
     await tester.pumpAndSettle();
 
@@ -258,14 +268,5 @@ void main() {
           (c.decoration as BoxDecoration).border != null,
     );
     expect(hasLightMarksCard, isTrue);
-
-    // Navigate to Services tab
-    await tester.tap(find.text('Services').first);
-    await tester.pumpAndSettle();
-
-    // Verify Services 2-column tiles rendered with light surface (#FFFFFF)
-    expect(find.text('CAMPUS SERVICES'), findsOneWidget);
-    expect(find.text('Outings'), findsOneWidget);
-    expect(find.text('Biometric'), findsOneWidget);
   });
 }

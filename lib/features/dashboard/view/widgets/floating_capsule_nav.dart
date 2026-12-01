@@ -49,11 +49,6 @@ class FloatingCapsuleNav extends StatelessWidget {
       label: 'Timetable',
     ),
     NavTabItem(
-      icon: Icons.school_outlined,
-      activeIcon: Icons.school_rounded,
-      label: 'Academics',
-    ),
-    NavTabItem(
       icon: Icons.grid_view_outlined,
       activeIcon: Icons.grid_view_rounded,
       label: 'Services',
@@ -134,7 +129,7 @@ class FloatingCapsuleNav extends StatelessWidget {
             AnimatedContainer(
               duration: const Duration(milliseconds: 280),
               curve: Curves.easeOutBack,
-              width: isSelected ? 50 : 28,
+              width: isSelected ? 56 : 28,
               height: 30,
               decoration: BoxDecoration(
                 color: isSelected

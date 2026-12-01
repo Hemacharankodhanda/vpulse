@@ -35,12 +35,15 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage> {
       PulseHomePage(
         onNavigateToAttendance: () => _onTabSelected(1),
         onNavigateToSchedule: () => _onTabSelected(2),
-        onNavigateToAcademics: () => _onTabSelected(3),
-        onNavigateToCampus: () => _onTabSelected(4),
+        onNavigateToAcademics: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const AcademicsAnalyticsPage(),
+          ),
+        ),
+        onNavigateToCampus: () => _onTabSelected(3),
       ),
       const AttendanceMatrixPage(),
       const TimetableSchedulePage(),
-      const AcademicsAnalyticsPage(),
       const CampusWalletPage(),
     ];
 

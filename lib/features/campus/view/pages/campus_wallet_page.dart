@@ -9,6 +9,7 @@ import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
+import '../../../academics/view/pages/academics_analytics_page.dart';
 import '../../../dashboard/viewmodel/dashboard_viewmodel.dart';
 import '../../../timetable/model/timetable_class.dart';
 import '../../../timetable/view/widgets/calendar_sync_sheet.dart';
@@ -316,20 +317,45 @@ class CampusWalletPage extends ConsumerWidget {
 
               const SizedBox(height: 14),
 
-              // 2. Pixel Settings-style grouped service list
-              for (int i = 0; i < services.length; i++) ...[
-                _ServiceOptionCard(
-                  type: services[i],
-                  shape: _shapeFor(services[i]),
-                  subtitle: _subtitleFor(services[i], data),
-                  statusColor: _statusColorFor(context, services[i], data),
-                  badgeColors: _badgeColorsFor(context, services[i]),
-                  isFirst: i == 0,
-                  isLast: i == services.length - 1,
-                  onTap: () => _openService(context, services[i]),
-                ),
-                if (i < services.length - 1) const SizedBox(height: 3),
-              ],
+              // 2. Pixel Settings-style grouped service list (Academics + 7 Campus Services)
+              ...() {
+                final totalItems = services.length + 1;
+                return [
+                  _ServiceOptionCard(
+                    title: 'Academics',
+                    icon: Icons.school_outlined,
+                    shape: PixelShapeKind.scallop12,
+                    subtitle: 'Grades, CGPA, marks & exam schedule',
+                    statusColor: null,
+                    badgeColors: (
+                      colors.tertiaryContainer,
+                      colors.onTertiaryContainer,
+                    ),
+                    isFirst: true,
+                    isLast: false,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AcademicsAnalyticsPage(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  for (int i = 0; i < services.length; i++) ...[
+                    _ServiceOptionCard(
+                      title: services[i].title,
+                      icon: services[i].icon,
+                      shape: _shapeFor(services[i]),
+                      subtitle: _subtitleFor(services[i], data),
+                      statusColor: _statusColorFor(context, services[i], data),
+                      badgeColors: _badgeColorsFor(context, services[i]),
+                      isFirst: false,
+                      isLast: (i + 1) == totalItems - 1,
+                      onTap: () => _openService(context, services[i]),
+                    ),
+                    if (i < services.length - 1) const SizedBox(height: 3),
+                  ],
+                ];
+              }(),
             ],
           ),
         ),
@@ -339,7 +365,8 @@ class CampusWalletPage extends ConsumerWidget {
 }
 
 class _ServiceOptionCard extends StatelessWidget {
-  final CampusServiceType type;
+  final String title;
+  final IconData icon;
   final PixelShapeKind shape;
   final String subtitle;
   final Color? statusColor;
@@ -349,7 +376,8 @@ class _ServiceOptionCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _ServiceOptionCard({
-    required this.type,
+    required this.title,
+    required this.icon,
     required this.shape,
     required this.subtitle,
     required this.statusColor,
@@ -380,7 +408,7 @@ class _ServiceOptionCard extends StatelessWidget {
               kind: shape,
               size: 44,
               backgroundColor: badgeColors.$1,
-              icon: type.icon,
+              icon: icon,
               iconSize: 20,
               iconColor: badgeColors.$2,
             ),
@@ -393,7 +421,7 @@ class _ServiceOptionCard extends StatelessWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          type.title,
+                          title,
                           style: context.rowTitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

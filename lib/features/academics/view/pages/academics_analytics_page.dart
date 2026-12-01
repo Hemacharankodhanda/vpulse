@@ -116,6 +116,7 @@ class _AcademicsAnalyticsPageState
     }
 
     final currentSemester = ref.watch(selectedSemesterProvider);
+    final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
       backgroundColor: context.canvasColor,
@@ -140,7 +141,14 @@ class _AcademicsAnalyticsPageState
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Flexible(
+                      if (canPop) ...[
+                        RoundedIconButton(
+                          icon: Icons.arrow_back_rounded,
+                          onTap: () => Navigator.of(context).maybePop(),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
                         child: Text(
                           'Academics',
                           style: context.pageTitle,
