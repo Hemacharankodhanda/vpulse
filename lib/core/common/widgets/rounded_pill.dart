@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../theme/radii.dart';
@@ -31,13 +33,14 @@ class RoundedEyebrow extends StatelessWidget {
 }
 
 /// Authentic Google Pixel Material 3 SegmentedButton-style capsule switcher
-/// with subtle `outlineVariant` border, tonal `secondaryContainer` selection,
-/// and animated checkmark icon.
-class RoundedSegmentedTabs extends StatelessWidget {
+/// with a continuous sliding `secondaryContainer` pill that tracks
+/// [pageController] swipes in real time (or animates smoothly on tap).
+class RoundedSegmentedTabs extends StatefulWidget {
   final List<String> labels;
   final int selectedIndex;
   final ValueChanged<int> onChanged;
   final bool expandItems;
+  final PageController? pageController;
 
   const RoundedSegmentedTabs({
     super.key,
@@ -45,53 +48,203 @@ class RoundedSegmentedTabs extends StatelessWidget {
     required this.selectedIndex,
     required this.onChanged,
     this.expandItems = false,
+    this.pageController,
   });
+
+  @override
+  State<RoundedSegmentedTabs> createState() => _RoundedSegmentedTabsState();
+}
+
+class _RoundedSegmentedTabsState extends State<RoundedSegmentedTabs> {
+  final GlobalKey _stackKey = GlobalKey();
+  late List<GlobalKey> _tabKeys;
+  List<({double left, double width})> _measuredRects = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabKeys = List.generate(widget.labels.length, (_) => GlobalKey());
+    _scheduleMeasure();
+  }
+
+  @override
+  void didUpdateWidget(covariant RoundedSegmentedTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.labels.length != widget.labels.length) {
+      _tabKeys = List.generate(widget.labels.length, (_) => GlobalKey());
+      _measuredRects = const [];
+    }
+    if (!widget.expandItems &&
+        (oldWidget.selectedIndex != widget.selectedIndex ||
+            oldWidget.labels != widget.labels)) {
+      _scheduleMeasure();
+    }
+  }
+
+  void _scheduleMeasure() {
+    if (widget.expandItems) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureTabs());
+  }
+
+  void _measureTabs() {
+    if (!mounted || widget.expandItems) return;
+    final stackBox =
+        _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox == null || !stackBox.hasSize) return;
+
+    final next = <({double left, double width})>[];
+    for (final key in _tabKeys) {
+      final box = key.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final dx = box.localToGlobal(Offset.zero, ancestor: stackBox).dx;
+      next.add((left: dx, width: box.size.width));
+    }
+
+    if (_measuredRects.length == next.length) {
+      bool changed = false;
+      for (int i = 0; i < next.length; i++) {
+        if ((_measuredRects[i].left - next[i].left).abs() > 0.5 ||
+            (_measuredRects[i].width - next[i].width).abs() > 0.5) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) return;
+    }
+
+    setState(() => _measuredRects = next);
+  }
+
+  double _currentPage() {
+    final pc = widget.pageController;
+    if (pc != null && pc.hasClients && pc.position.hasContentDimensions) {
+      final p = pc.page;
+      if (p != null) {
+        return p.clamp(0.0, math.max(0, widget.labels.length - 1).toDouble());
+      }
+    }
+    return widget.selectedIndex
+        .toDouble()
+        .clamp(0.0, math.max(0, widget.labels.length - 1).toDouble());
+  }
+
+  ({double left, double width})? _pillBoundsFor(
+    double page,
+    double totalWidth,
+  ) {
+    final count = widget.labels.length;
+    if (count == 0) return null;
+
+    if (widget.expandItems) {
+      final dividerTotal = math.max(0, count - 1) * 1.0;
+      final slotW = math.max(0.0, (totalWidth - dividerTotal) / count);
+      final left = page * (slotW + 1.0);
+      return (left: left, width: slotW);
+    }
+
+    if (_measuredRects.length != count) return null;
+    final i0 = page.floor().clamp(0, count - 1);
+    final i1 = page.ceil().clamp(0, count - 1);
+    final t = page - i0;
+    final left = lerpDouble(_measuredRects[i0].left, _measuredRects[i1].left, t)!;
+    final width =
+        lerpDouble(_measuredRects[i0].width, _measuredRects[i1].width, t)!;
+    return (left: left, width: width);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    final rowChildren = <Widget>[];
-    for (int i = 0; i < labels.length; i++) {
-      final option = _SegmentedTabOption(
-        label: labels[i],
-        isSelected: selectedIndex == i,
-        onTap: () => onChanged(i),
-      );
-      rowChildren.add(expandItems ? Expanded(child: option) : option);
+    Widget buildWithPage(double page) {
+      final count = widget.labels.length;
 
-      if (i < labels.length - 1) {
-        final hideDivider = selectedIndex == i || selectedIndex == i + 1;
-        rowChildren.add(
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 1,
-            height: 20,
-            color: hideDivider
-                ? Colors.transparent
-                : colors.outlineVariant.withValues(alpha: 0.65),
+      return Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: context.surfaceColor,
+          borderRadius: AppRadii.pillBorder,
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.75),
+            width: 1.0,
           ),
-        );
-      }
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bounds = _pillBoundsFor(page, constraints.maxWidth);
+
+            final rowChildren = <Widget>[];
+            for (int i = 0; i < count; i++) {
+              final closeness = (1.0 - (page - i).abs()).clamp(0.0, 1.0);
+              final option = _SegmentedTabOption(
+                key: _tabKeys[i],
+                label: widget.labels[i],
+                isSelected: widget.selectedIndex == i,
+                closeness: closeness,
+                onTap: () => widget.onChanged(i),
+              );
+              rowChildren.add(widget.expandItems ? Expanded(child: option) : option);
+
+              if (i < count - 1) {
+                final nextCloseness =
+                    (1.0 - (page - (i + 1)).abs()).clamp(0.0, 1.0);
+                final dividerAlpha =
+                    (1.0 - math.max(closeness, nextCloseness)).clamp(0.0, 1.0);
+                rowChildren.add(
+                  Container(
+                    width: 1,
+                    height: 20,
+                    color: colors.outlineVariant
+                        .withValues(alpha: 0.65 * dividerAlpha),
+                  ),
+                );
+              }
+            }
+
+            return Stack(
+              key: _stackKey,
+              children: [
+                if (bounds != null)
+                  Positioned(
+                    left: bounds.left,
+                    top: 0,
+                    bottom: 0,
+                    width: bounds.width,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.secondaryContainer,
+                        borderRadius: AppRadii.pillBorder,
+                      ),
+                    ),
+                  ),
+                Row(
+                  mainAxisSize:
+                      widget.expandItems ? MainAxisSize.max : MainAxisSize.min,
+                  children: rowChildren,
+                ),
+              ],
+            );
+          },
+        ),
+      );
     }
 
-    final capsule = Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: context.surfaceColor,
-        borderRadius: AppRadii.pillBorder,
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.75),
-          width: 1.0,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: expandItems ? MainAxisSize.max : MainAxisSize.min,
-        children: rowChildren,
-      ),
-    );
+    final Widget capsule;
+    if (widget.pageController != null) {
+      capsule = AnimatedBuilder(
+        animation: widget.pageController!,
+        builder: (context, _) => buildWithPage(_currentPage()),
+      );
+    } else {
+      capsule = TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: widget.selectedIndex.toDouble()),
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        builder: (context, animatedPage, _) => buildWithPage(animatedPage),
+      );
+    }
 
-    if (expandItems) {
+    if (widget.expandItems) {
       return capsule;
     }
 
@@ -106,33 +259,34 @@ class RoundedSegmentedTabs extends StatelessWidget {
 class _SegmentedTabOption extends StatelessWidget {
   final String label;
   final bool isSelected;
+  final double closeness;
   final VoidCallback onTap;
 
   const _SegmentedTabOption({
+    super.key,
     required this.label,
     required this.isSelected,
+    required this.closeness,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final fg = isSelected ? colors.onSecondaryContainer : context.textSecondaryColor;
+    final fg = Color.lerp(
+      context.textSecondaryColor,
+      colors.onSecondaryContainer,
+      closeness,
+    )!;
 
     return PressableScale(
       onTap: () {
         HapticFeedback.selectionClick();
         onTap();
       },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
+      child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isSelected ? colors.secondaryContainer : Colors.transparent,
-          borderRadius: AppRadii.pillBorder,
-        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,

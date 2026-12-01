@@ -305,6 +305,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
             labels: const ['Theory', 'Lab'],
             selectedIndex: _selectedCategory.index,
             expandItems: true,
+            pageController: _pageController,
             onChanged: (index) =>
                 _onCategoryTapped(AttendanceCategory.values[index]),
           ),

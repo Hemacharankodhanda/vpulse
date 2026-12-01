@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/common/widgets/app_card.dart';
+import '../../../../core/common/widgets/pixel_app_logo.dart';
 import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pixel_motion.dart';
-import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
@@ -69,24 +69,9 @@ class _AuthLoginPageState extends ConsumerState<AuthLoginPage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  PixelEntrance(
+                  const PixelEntrance(
                     index: 0,
-                    child: PixelShapeBadge(
-                      kind: PixelShapeKind.scallop12,
-                      size: 74,
-                      backgroundColor: colors.primaryContainer,
-                      child: ClipPath(
-                        clipper: const PixelShapeClipper(
-                          kind: PixelShapeKind.squircle,
-                        ),
-                        child: Image.asset(
-                          'assets/icons/app_logo.png',
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
+                    child: PixelAppLogo(size: 80),
                   ),
 
                   const SizedBox(height: 16),

@@ -164,7 +164,6 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   final dayName = TimetableState.dayNames[index];
-                  final isSelected = state.selectedDayIndex == index;
 
                   final currentMonday =
                       now.subtract(Duration(days: now.weekday - 1));
@@ -174,59 +173,84 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                       now.year == dayDate.year;
                   final shortDay = dayName.substring(0, 3).toUpperCase();
 
-                  return Center(
-                    child: PressableScale(
-                      onTap: () => _onDayTapped(index),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutCubic,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 15,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              isSelected ? colors.primary : context.surfaceColor,
-                          borderRadius: AppRadii.pillBorder,
-                          border: isSelected
-                              ? null
-                              : Border.all(
-                                  color: colors.outlineVariant
-                                      .withValues(alpha: 0.55),
-                                ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '$shortDay ${dayDate.day}',
-                              style: TextStyle(
-                                fontFamily: context.rowTitle.fontFamily,
-                                fontSize: 13,
-                                fontWeight: isSelected
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                color: isSelected
-                                    ? colors.onPrimary
-                                    : context.textSecondaryColor,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
+                  return AnimatedBuilder(
+                    animation: _pageController,
+                    builder: (context, _) {
+                      final double currentPage = (_pageController.hasClients &&
+                              _pageController.position.hasContentDimensions)
+                          ? (_pageController.page ??
+                              state.selectedDayIndex.toDouble())
+                          : state.selectedDayIndex.toDouble();
+                      final closeness =
+                          (1.0 - (currentPage - index).abs()).clamp(0.0, 1.0);
+                      final pillColor = Color.lerp(
+                        context.surfaceColor,
+                        colors.primary,
+                        closeness,
+                      )!;
+                      final textColor = Color.lerp(
+                        context.textSecondaryColor,
+                        colors.onPrimary,
+                        closeness,
+                      )!;
+                      final dotColor = Color.lerp(
+                        status.healthy,
+                        colors.onPrimary,
+                        closeness,
+                      )!;
+                      final borderAlpha = 0.55 * (1.0 - closeness);
+
+                      return Center(
+                        child: Transform.scale(
+                          scale: 1.0 + 0.04 * closeness,
+                          child: PressableScale(
+                            onTap: () => _onDayTapped(index),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 15,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: pillColor,
+                                borderRadius: AppRadii.pillBorder,
+                                border: borderAlpha > 0.02
+                                    ? Border.all(
+                                        color: colors.outlineVariant
+                                            .withValues(alpha: borderAlpha),
+                                      )
+                                    : null,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '$shortDay ${dayDate.day}',
+                                    style: TextStyle(
+                                      fontFamily: context.rowTitle.fontFamily,
+                                      fontSize: 13,
+                                      fontWeight: closeness > 0.5
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      color: textColor,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isToday) ...[
+                                    const SizedBox(width: 6),
+                                    StatusDot(
+                                      color: dotColor,
+                                      size: 5.5,
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
-                            if (isToday) ...[
-                              const SizedBox(width: 6),
-                              StatusDot(
-                                color: isSelected
-                                    ? colors.onPrimary
-                                    : status.healthy,
-                                size: 5.5,
-                              ),
-                            ],
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   );
                 },
               ),

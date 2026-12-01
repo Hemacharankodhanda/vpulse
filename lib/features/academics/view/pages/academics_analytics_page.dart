@@ -180,6 +180,7 @@ class _AcademicsAnalyticsPageState
               child: RoundedSegmentedTabs(
                 labels: const ['Grades & CGPA', 'Marks', 'Exams'],
                 selectedIndex: _selectedSubTab,
+                pageController: _pageController,
                 onChanged: _onTabSelected,
               ),
             ),

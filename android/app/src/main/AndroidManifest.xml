@@ -5,9 +5,10 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <application
-        android:label="vitap_pulse"
+        android:label="VIT-AP Pulse"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round">
         <activity
             android:name=".MainActivity"
             android:exported="true"
