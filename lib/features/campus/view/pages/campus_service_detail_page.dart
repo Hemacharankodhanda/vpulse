@@ -1075,183 +1075,227 @@ class _CampusServiceDetailPageState
   // 5. FACULTY DIRECTORY
   // ==========================================
   Widget _buildFaculty(BuildContext context, List<FacultyMember> allFaculty) {
-    final filtered = allFaculty.where((f) {
-      final matchesQuery = _facultyQuery.isEmpty ||
-          f.name.toLowerCase().contains(_facultyQuery.toLowerCase()) ||
-          f.school.toLowerCase().contains(_facultyQuery.toLowerCase()) ||
-          f.designation.toLowerCase().contains(_facultyQuery.toLowerCase()) ||
-          f.cabin.toLowerCase().contains(_facultyQuery.toLowerCase());
-      final matchesSchool = _facultySchoolFilter == 'All' ||
-          f.school.toLowerCase().contains(_facultySchoolFilter.toLowerCase());
-      return matchesQuery && matchesSchool;
-    }).toList();
+    final queryLower = _facultyQuery.toLowerCase();
+    final schoolLower = _facultySchoolFilter.toLowerCase();
+    final isAllSchools = _facultySchoolFilter == 'All';
+
+    final filtered = (queryLower.isEmpty && isAllSchools)
+        ? allFaculty
+        : allFaculty.where((f) {
+            final matchesSchool = isAllSchools ||
+                f.school.toLowerCase().contains(schoolLower);
+            if (!matchesSchool) return false;
+            if (queryLower.isEmpty) return true;
+            return f.name.toLowerCase().contains(queryLower) ||
+                f.school.toLowerCase().contains(queryLower) ||
+                f.designation.toLowerCase().contains(queryLower) ||
+                f.cabin.toLowerCase().contains(queryLower);
+          }).toList();
+
+    final colors = context.colors;
 
     return RefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
-      color: context.textPrimaryColor,
+      color: colors.primary,
       backgroundColor: context.surfaceColor,
-      child: ListView(
+      child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding:
-            const EdgeInsets.fromLTRB(AppSpacing.gutter, 16, AppSpacing.gutter, 28),
-        children: [
-          // Search Field (Pixel M3 pill)
-          Container(
-            decoration: BoxDecoration(
-              color: context.surfaceColor,
-              borderRadius: AppRadii.pillBorder,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.gutter,
+              16,
+              AppSpacing.gutter,
+              16,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-            child: Row(
-              children: [
-                Icon(Icons.search, size: 20, color: context.colors.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _facultySearchController,
-                    style: context.rowTitle,
-                    decoration: InputDecoration(
-                      hintText: 'Search faculty by name, department...',
-                      hintStyle: context.secondary,
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Search Field (Pixel M3 pill)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: context.surfaceColor,
+                      borderRadius: AppRadii.pillBorder,
+                    ),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                    child: Row(
+                      children: [
+                        Icon(Icons.search, size: 20, color: colors.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _facultySearchController,
+                            style: context.rowTitle,
+                            decoration: InputDecoration(
+                              hintText: 'Search faculty by name, department...',
+                              hintStyle: context.secondary,
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding:
+                                  const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                          ),
+                        ),
+                        if (_facultyQuery.isNotEmpty)
+                          GestureDetector(
+                            onTap: () => _facultySearchController.clear(),
+                            child: Icon(
+                              Icons.close,
+                              size: 18,
+                              color: context.iconGrayColor,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-                if (_facultyQuery.isNotEmpty)
-                  GestureDetector(
-                    onTap: () => _facultySearchController.clear(),
-                    child:
-                        Icon(Icons.close, size: 18, color: context.iconGrayColor),
+
+                  const SizedBox(height: 12),
+
+                  // School Filter Pills
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: Row(
+                      children: [
+                        RoundedFilterChip(
+                          label: 'All Schools',
+                          isSelected: _facultySchoolFilter == 'All',
+                          onTap: () =>
+                              setState(() => _facultySchoolFilter = 'All'),
+                        ),
+                        const SizedBox(width: 8),
+                        RoundedFilterChip(
+                          label: 'SCOPE',
+                          isSelected: _facultySchoolFilter == 'SCOPE',
+                          onTap: () =>
+                              setState(() => _facultySchoolFilter = 'SCOPE'),
+                        ),
+                        const SizedBox(width: 8),
+                        RoundedFilterChip(
+                          label: 'SENSE',
+                          isSelected: _facultySchoolFilter == 'SENSE',
+                          onTap: () =>
+                              setState(() => _facultySchoolFilter = 'SENSE'),
+                        ),
+                        const SizedBox(width: 8),
+                        RoundedFilterChip(
+                          label: 'SAS',
+                          isSelected: _facultySchoolFilter == 'SAS',
+                          onTap: () =>
+                              setState(() => _facultySchoolFilter = 'SAS'),
+                        ),
+                        const SizedBox(width: 8),
+                        RoundedFilterChip(
+                          label: 'VSL',
+                          isSelected: _facultySchoolFilter == 'VSL',
+                          onTap: () =>
+                              setState(() => _facultySchoolFilter = 'VSL'),
+                        ),
+                      ],
+                    ),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
-
-          const SizedBox(height: 12),
-
-          // School Filter Pills
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                RoundedFilterChip(
-                  label: 'All Schools',
-                  isSelected: _facultySchoolFilter == 'All',
-                  onTap: () => setState(() => _facultySchoolFilter = 'All'),
-                ),
-                const SizedBox(width: 8),
-                RoundedFilterChip(
-                  label: 'SCOPE',
-                  isSelected: _facultySchoolFilter == 'SCOPE',
-                  onTap: () => setState(() => _facultySchoolFilter = 'SCOPE'),
-                ),
-                const SizedBox(width: 8),
-                RoundedFilterChip(
-                  label: 'SENSE',
-                  isSelected: _facultySchoolFilter == 'SENSE',
-                  onTap: () => setState(() => _facultySchoolFilter = 'SENSE'),
-                ),
-                const SizedBox(width: 8),
-                RoundedFilterChip(
-                  label: 'SAS',
-                  isSelected: _facultySchoolFilter == 'SAS',
-                  onTap: () => setState(() => _facultySchoolFilter = 'SAS'),
-                ),
-                const SizedBox(width: 8),
-                RoundedFilterChip(
-                  label: 'VSL',
-                  isSelected: _facultySchoolFilter == 'VSL',
-                  onTap: () => setState(() => _facultySchoolFilter = 'VSL'),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 16),
 
           if (filtered.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
-              child: AppEmptyState(
-                icon: Icons.person_search_outlined,
-                title: 'No faculty found',
-                description: 'Try adjusting your search terms or school filter.',
+            const SliverPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: AppSpacing.gutter,
+                vertical: 40,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: AppEmptyState(
+                  icon: Icons.person_search_outlined,
+                  title: 'No faculty found',
+                  description:
+                      'Try adjusting your search terms or school filter.',
+                ),
               ),
             )
           else
-            PixelGroupedList(
-              children: [
-                for (int i = 0; i < filtered.length; i++)
-                  Builder(
-                    builder: (_) {
-                      final f = filtered[i];
-                      return PixelGroupedItem(
-                        index: i,
-                        total: filtered.length,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: FlatRow(
-                          showDivider: false,
-                          leading: Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: context.colors.secondaryContainer,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.person_outline_rounded,
-                              size: 18,
-                              color: context.colors.onSecondaryContainer,
-                            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.gutter,
+                0,
+                AppSpacing.gutter,
+                28,
+              ),
+              sliver: SliverList.builder(
+                itemCount: filtered.length,
+                addAutomaticKeepAlives: false,
+                itemBuilder: (context, i) {
+                  final f = filtered[i];
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i < filtered.length - 1 ? 3.0 : 0.0,
+                    ),
+                    child: PixelGroupedItem(
+                      index: i,
+                      total: filtered.length,
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      child: FlatRow(
+                        showDivider: false,
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: colors.secondaryContainer,
+                            shape: BoxShape.circle,
                           ),
-                          title: f.name,
-                          subtitle:
-                              '${f.designation} · ${f.school} · Cabin: ${f.cabin}',
-                          trailing: f.email.isNotEmpty
-                              ? PressableScale(
-                                  onTap: () {
-                                    Clipboard.setData(
-                                        ClipboardData(text: f.email));
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                          content: Text('Copied ${f.email}')),
-                                    );
-                                  },
-                                  child: Container(
-                                    constraints:
-                                        const BoxConstraints(maxWidth: 132),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: context.colors.secondaryContainer,
-                                      borderRadius: AppRadii.pillBorder,
-                                    ),
-                                    child: Text(
-                                      f.email,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: context.meta.copyWith(
-                                        color:
-                                            context.colors.onSecondaryContainer,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.person_outline_rounded,
+                            size: 18,
+                            color: colors.onSecondaryContainer,
+                          ),
+                        ),
+                        title: f.name,
+                        subtitle:
+                            '${f.designation} · ${f.school} · Cabin: ${f.cabin}',
+                        trailing: f.email.isNotEmpty
+                            ? PressableScale(
+                                onTap: () {
+                                  Clipboard.setData(
+                                      ClipboardData(text: f.email));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                        content: Text('Copied ${f.email}')),
+                                  );
+                                },
+                                child: Container(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 132),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.secondaryContainer,
+                                    borderRadius: AppRadii.pillBorder,
+                                  ),
+                                  child: Text(
+                                    f.email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.meta.copyWith(
+                                      color: colors.onSecondaryContainer,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                )
-                              : null,
-                        ),
-                      );
-                    },
-                  ),
-              ],
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
         ],
       ),
