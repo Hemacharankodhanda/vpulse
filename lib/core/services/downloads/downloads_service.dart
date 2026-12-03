@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../features/downloads/view/pages/pdf_viewer_page.dart';
 import '../../providers/core_providers.dart';
 import 'downloaded_item.dart';
 
@@ -146,6 +149,42 @@ class DownloadsService {
     }
     final remaining = existing.where((e) => e.id != id).toList();
     await _persist(remaining);
+  }
+
+  /// Opens PDFs directly inside the app via [PdfViewerPage], and opens all
+  /// other file formats externally via [OpenFilex] (with share fallback).
+  Future<void> openItem(BuildContext context, DownloadedItem item) async {
+    final file = File(item.filePath);
+    if (!await file.exists()) return;
+
+    bool isPdf = item.fileName.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      try {
+        final header = await file.openRead(0, 5).fold<List<int>>(
+          <int>[],
+          (prev, chunk) => prev..addAll(chunk),
+        );
+        if (header.length >= 4 &&
+            String.fromCharCodes(header.take(4)) == '%PDF') {
+          isPdf = true;
+        }
+      } catch (_) {}
+    }
+
+    if (isPdf) {
+      if (!context.mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PdfViewerPage(item: item),
+        ),
+      );
+      return;
+    }
+
+    final result = await OpenFilex.open(item.filePath);
+    if (result.type != ResultType.done) {
+      await shareOrOpen(item);
+    }
   }
 
   Future<void> shareOrOpen(DownloadedItem item) async {

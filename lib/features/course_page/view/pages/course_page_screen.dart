@@ -9,17 +9,15 @@ import '../../../../core/common/widgets/pixel_motion.dart';
 import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
-import '../../../../core/services/downloads/downloaded_item.dart';
-import '../../../../core/services/downloads/downloads_service.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
-import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../auth/view/pages/semester_selection_page.dart';
 import '../../../auth/viewmodel/semester_viewmodel.dart';
 import '../../../downloads/view/pages/downloads_page.dart';
 import '../../model/course_page_models.dart';
 import '../../viewmodel/course_page_viewmodel.dart';
+import 'course_materials_page.dart';
 
 /// Google Pixel Material You Course Page:
 /// Browse courses for the selected semester, inspect VTOP course materials,
@@ -44,10 +42,10 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
         _expandedCourses.remove(course.courseCode);
       }
     });
-    if (isOpening && !course.materialsLoaded && !course.isLoading) {
+    if (isOpening && !course.teachersLoaded && !course.isLoadingTeachers) {
       ref
           .read(coursePageViewModelProvider.notifier)
-          .loadMaterialsForCourse(course.courseCode);
+          .loadTeachersForCourse(course.courseCode);
     }
   }
 
@@ -80,52 +78,10 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
     );
   }
 
-  Future<void> _downloadSingle(CourseMaterialItem material) async {
-    unawaited(HapticFeedback.lightImpact());
-    final res = await ref
-        .read(coursePageViewModelProvider.notifier)
-        .downloadMaterial(material);
-    if (!mounted) return;
-    if (res.item != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved ${res.item!.fileName}')),
-      );
-    } else if (res.error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res.error!)),
-      );
-    }
-  }
-
-  Future<void> _downloadCourseAll(CoursePageCourse course) async {
-    unawaited(HapticFeedback.mediumImpact());
-    final count = await ref
-        .read(coursePageViewModelProvider.notifier)
-        .downloadAllForCourse(course.courseCode);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          count > 0
-              ? 'Saved $count files from ${course.courseCode}'
-              : 'No materials available for ${course.courseCode}',
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(coursePageViewModelProvider);
     final semester = ref.watch(selectedSemesterProvider);
-    final downloadedList = switch (ref.watch(downloadsProvider)) {
-      AsyncData(:final value) => value,
-      _ => const <DownloadedItem>[],
-    };
-    final downloadedById = {
-      for (final d in downloadedList) d.id: d,
-    };
-
     final colors = context.colors;
 
     return Scaffold(
@@ -338,15 +294,19 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
                         course: state.courses[i],
                         isExpanded: _expandedCourses
                             .contains(state.courses[i].courseCode),
-                        activeDownloadId: state.activeDownloadId,
-                        downloadedById: downloadedById,
                         onToggle: () => _toggleCourse(state.courses[i]),
-                        onDownloadAll: () =>
-                            _downloadCourseAll(state.courses[i]),
-                        onDownloadMaterial: _downloadSingle,
-                        onOpenDownloaded: (item) => ref
-                            .read(downloadsServiceProvider)
-                            .shareOrOpen(item),
+                        onOpenFacultyMaterials: (teacher) {
+                          unawaited(HapticFeedback.selectionClick());
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CourseMaterialsPage(
+                                courseCode: state.courses[i].courseCode,
+                                courseTitle: state.courses[i].courseTitle,
+                                teacher: teacher,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                   ],
                 ),
@@ -363,30 +323,21 @@ class _CourseAccordionCard extends StatelessWidget {
   final int total;
   final CoursePageCourse course;
   final bool isExpanded;
-  final String? activeDownloadId;
-  final Map<String, DownloadedItem> downloadedById;
   final VoidCallback onToggle;
-  final VoidCallback onDownloadAll;
-  final ValueChanged<CourseMaterialItem> onDownloadMaterial;
-  final ValueChanged<DownloadedItem> onOpenDownloaded;
+  final ValueChanged<CourseTeacherSlot> onOpenFacultyMaterials;
 
   const _CourseAccordionCard({
     required this.index,
     required this.total,
     required this.course,
     required this.isExpanded,
-    required this.activeDownloadId,
-    required this.downloadedById,
     required this.onToggle,
-    required this.onDownloadAll,
-    required this.onDownloadMaterial,
-    required this.onOpenDownloaded,
+    required this.onOpenFacultyMaterials,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final status = context.statusColors;
 
     return Container(
       decoration: BoxDecoration(
@@ -461,7 +412,7 @@ class _CourseAccordionCard extends StatelessWidget {
                       children: [
                         Divider(color: context.hairlineColor, height: 1),
                         const SizedBox(height: 12),
-                        if (course.isLoading)
+                        if (course.isLoadingTeachers)
                           const Center(
                             child: Padding(
                               padding: EdgeInsets.symmetric(vertical: 16),
@@ -471,70 +422,32 @@ class _CourseAccordionCard extends StatelessWidget {
                               ),
                             ),
                           )
-                        else if (course.materials.isEmpty)
+                        else if (course.teachers.isEmpty)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             child: Text(
-                              'No materials uploaded on VTOP Course Page for this course.',
+                              'No faculty slots found for this course.',
                               style: context.secondary,
                             ),
                           )
                         else ...[
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${course.materials.length} Materials',
-                                style: context.meta.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.primary,
-                                ),
-                              ),
-                              PressableScale(
-                                onTap: onDownloadAll,
+                          Text(
+                            'Select Faculty',
+                            style: context.meta.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          for (final t in course.teachers)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: PressableScale(
+                                onTap: () => onOpenFacultyMaterials(t),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.secondaryContainer,
-                                    borderRadius: AppRadii.pillBorder,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.download_rounded,
-                                        size: 14,
-                                        color: colors.onSecondaryContainer,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Text(
-                                        'Download All',
-                                        style: context.meta.copyWith(
-                                          color: colors.onSecondaryContainer,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          for (final m in course.materials) ...[
-                            Builder(
-                              builder: (_) {
-                                final savedItem = downloadedById[m.id];
-                                final isDownloading = activeDownloadId == m.id;
-
-                                return Container(
-                                  margin: const EdgeInsets.only(bottom: 8),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 10,
+                                    horizontal: 14,
+                                    vertical: 12,
                                   ),
                                   decoration: BoxDecoration(
                                     color: context.surfaceWellColor,
@@ -542,99 +455,46 @@ class _CourseAccordionCard extends StatelessWidget {
                                   ),
                                   child: Row(
                                     children: [
-                                      Icon(
-                                        Icons.description_outlined,
-                                        size: 18,
-                                        color: colors.primary,
+                                      PixelShapeBadge(
+                                        kind: PixelShapeKind.clover4,
+                                        size: 36,
+                                        backgroundColor:
+                                            colors.primaryContainer,
+                                        icon: Icons.person_outline_rounded,
+                                        iconSize: 18,
+                                        iconColor: colors.onPrimaryContainer,
                                       ),
-                                      const SizedBox(width: 10),
+                                      const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              m.title,
+                                              t.facultyName,
                                               style: context.rowTitle
-                                                  .copyWith(fontSize: 14),
+                                                  .copyWith(fontSize: 14.5),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),
-                                            Text(
-                                              [
-                                                m.topic,
-                                                if (m.date.isNotEmpty) m.date,
-                                              ].join(' · '),
-                                              style: context.meta,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                            if (t.slot.isNotEmpty)
+                                              Text(
+                                                'Slot ${t.slot}',
+                                                style: context.meta,
+                                              ),
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      if (isDownloading)
-                                        const Padding(
-                                          padding: EdgeInsets.all(6),
-                                          child: PixelLoadingIndicator(size: 20),
-                                        )
-                                      else if (savedItem != null)
-                                        PressableScale(
-                                          onTap: () =>
-                                              onOpenDownloaded(savedItem),
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 6,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: status.healthyContainer,
-                                              borderRadius: AppRadii.pillBorder,
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(
-                                                  Icons.check_circle_rounded,
-                                                  size: 14,
-                                                  color:
-                                                      status.onHealthyContainer,
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  'Open',
-                                                  style: context.meta.copyWith(
-                                                    color: status
-                                                        .onHealthyContainer,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        )
-                                      else
-                                        PressableScale(
-                                          onTap: () => onDownloadMaterial(m),
-                                          child: Container(
-                                            padding: const EdgeInsets.all(8),
-                                            decoration: BoxDecoration(
-                                              color: colors.primaryContainer,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: Icon(
-                                              Icons.download_rounded,
-                                              size: 16,
-                                              color: colors.onPrimaryContainer,
-                                            ),
-                                          ),
-                                        ),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 18,
+                                        color: context.textMetaColor,
+                                      ),
                                     ],
                                   ),
-                                );
-                              },
+                                ),
+                              ),
                             ),
-                          ],
                         ],
                       ],
                     ),

@@ -136,11 +136,13 @@ class RemoteDashboardRepository implements DashboardRepository {
 
       final cached = _getCachedDashboardData(cacheKey) ?? _getCachedDashboardData(_baseCacheKey);
 
+      final hasLiveTimetable =
+          timetable.values.any((dayClasses) => dayClasses.isNotEmpty);
       final effectiveProfile = (profile.studentName.isNotEmpty && profile.studentName != regNumber)
           ? profile
           : (cached?.profile ?? profile);
       final effectiveAttendance = attendance.isNotEmpty ? attendance : (cached?.attendance ?? attendance);
-      final effectiveTimetable = timetable.isNotEmpty ? timetable : (cached?.timetable ?? timetable);
+      final effectiveTimetable = hasLiveTimetable ? timetable : (cached?.timetable ?? timetable);
       final effectiveGradeHistory = (gradeHistory.courses.isNotEmpty || gradeHistory.cgpa > 0)
           ? gradeHistory
           : (cached?.gradeHistory ?? gradeHistory);
@@ -156,19 +158,23 @@ class RemoteDashboardRepository implements DashboardRepository {
         marks: effectiveMarks,
       );
 
+      final hasEffectiveTimetable =
+          effectiveTimetable.values.any((dayClasses) => dayClasses.isNotEmpty);
+
       // Only persist if we have valid data (never wipe existing valid cache with completely empty data)
-      if (effectiveAttendance.isNotEmpty || effectiveTimetable.isNotEmpty || effectiveGradeHistory.courses.isNotEmpty) {
-        await _preferences.setString(
-          cacheKey,
-          jsonEncode({
-            'profile': effectiveProfile.toJson(),
-            'attendance': effectiveAttendance.map((e) => e.toJson()).toList(),
-            'timetable': effectiveTimetable.map((k, v) => MapEntry(k, v.map((e) => e.toJson()).toList())),
-            'gradeHistory': effectiveGradeHistory.toJson(),
-            'marks': effectiveMarks.map((m) => m.toJson()).toList(),
-            'examSchedule': effectiveExamSchedule.map((e) => e.toJson()).toList(),
-          }),
-        );
+      if (effectiveAttendance.isNotEmpty || hasEffectiveTimetable || effectiveGradeHistory.courses.isNotEmpty) {
+        final encoded = jsonEncode({
+          'profile': effectiveProfile.toJson(),
+          'attendance': effectiveAttendance.map((e) => e.toJson()).toList(),
+          'timetable': effectiveTimetable.map((k, v) => MapEntry(k, v.map((e) => e.toJson()).toList())),
+          'gradeHistory': effectiveGradeHistory.toJson(),
+          'marks': effectiveMarks.map((m) => m.toJson()).toList(),
+          'examSchedule': effectiveExamSchedule.map((e) => e.toJson()).toList(),
+        });
+        await _preferences.setString(cacheKey, encoded);
+        if (cacheKey != _baseCacheKey) {
+          await _preferences.setString(_baseCacheKey, encoded);
+        }
       }
 
       return Right(dashboard);

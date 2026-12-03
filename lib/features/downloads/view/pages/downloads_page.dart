@@ -263,8 +263,9 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                   index: i,
                   total: items.length,
                   item: items[i],
-                  onOpen: () =>
-                      ref.read(downloadsServiceProvider).shareOrOpen(items[i]),
+                  onOpen: () => ref
+                      .read(downloadsServiceProvider)
+                      .openItem(context, items[i]),
                   onDelete: () async {
                     unawaited(HapticFeedback.lightImpact());
                     await ref

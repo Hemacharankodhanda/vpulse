@@ -1730,12 +1730,11 @@ class VtopDirectScraper {
     return courses;
   }
 
-  /// Direct Scrape: Fetches lecture materials for a single course on VTOP Course Page.
-  Future<Either<Failure, List<CourseMaterialItem>>> fetchCourseMaterials({
+  /// Direct Scrape: Fetches available teachers & slots for a course on VTOP Course Page.
+  Future<Either<Failure, List<CourseTeacherSlot>>> fetchCourseTeachers({
     required UserSession session,
     required String semesterSubId,
     required String courseCode,
-    required String courseTitle,
     String? classId,
   }) async {
     try {
@@ -1750,30 +1749,178 @@ class VtopDirectScraper {
         },
       );
 
-      final slotDoc = html_parser.parse(slotResp.body);
-      final classInputs = slotDoc.querySelectorAll('a[data-classid], button[onclick], tr');
-      String resolvedClassId = classId ?? '';
-      String resolvedErpId = '';
+      if (slotResp.statusCode != 200) {
+        return Left(
+          UnexpectedFailure(
+              'Course teachers returned HTTP ${slotResp.statusCode}'),
+        );
+      }
 
-      for (final el in classInputs) {
-        final cId = el.attributes['data-classid'] ?? '';
-        final eId = el.attributes['data-erpid'] ?? '';
-        if (cId.isNotEmpty) {
-          resolvedClassId = cId;
-          resolvedErpId = eId;
-          break;
-        }
-        final onclick = el.attributes['onclick'] ?? '';
-        final match = RegExp(
-          r'''processViewStudentCourseDetail\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]+)['"]''',
+      return Right(
+        parseCourseTeachersHtml(
+          slotResp.body,
+          fallbackClassId: classId ?? '',
+        ),
+      );
+    } catch (e) {
+      return Left(UnexpectedFailure('Failed to load course teachers: $e'));
+    }
+  }
+
+  static List<CourseTeacherSlot> parseCourseTeachersHtml(
+    String html, {
+    String fallbackClassId = '',
+  }) {
+    final doc = html_parser.parse(html);
+    final teachers = <CourseTeacherSlot>[];
+    final seenKeys = <String>{};
+
+    // 1. Check table rows with action buttons / links / radios FIRST
+    //    (VTOP returns faculty & slot rows inside a table).
+    final rows = doc.querySelectorAll('table tr');
+    for (final row in rows) {
+      final tds = row.querySelectorAll('td');
+      final actionEl = row.querySelector(
+        'a[data-classid], button[data-classid], button[onclick], a[onclick], input[type="radio"]',
+      );
+      if (actionEl == null) continue;
+
+      String cId = (actionEl.attributes['data-classid'] ?? '').trim();
+      String eId = (actionEl.attributes['data-erpid'] ?? '').trim();
+      final onclick = actionEl.attributes['onclick'] ?? '';
+      if (cId.isEmpty && onclick.isNotEmpty) {
+        final match3 = RegExp(
+          r'''(?:processViewStudentCourseDetail|viewCourseDetail|getCourseDetail)\s*\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]''',
         ).firstMatch(onclick);
-        if (match != null) {
-          resolvedErpId = match.group(1) ?? '';
-          resolvedClassId = match.group(2) ?? '';
-          break;
+        if (match3 != null) {
+          cId = (match3.group(2) ?? '').trim();
+          eId = (match3.group(3) ?? '').trim();
+        } else {
+          final match2 = RegExp(
+            r'''(?:processViewStudentCourseDetail|viewCourseDetail|getCourseDetail)\s*\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]''',
+          ).firstMatch(onclick);
+          if (match2 != null) {
+            eId = (match2.group(1) ?? '').trim();
+            cId = (match2.group(2) ?? '').trim();
+          }
+        }
+      }
+      if (cId.isEmpty) {
+        cId = (actionEl.attributes['value'] ?? fallbackClassId).trim();
+      }
+      if (cId.isEmpty && eId.isEmpty) continue;
+
+      String faculty = '';
+      String slot = '';
+      String type = '';
+      for (final td in tds) {
+        if (td.querySelector('button, a, input') != null) continue;
+        final txt = td.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (txt.isEmpty || RegExp(r'^\d+$').hasMatch(txt)) continue;
+        if (RegExp(r'^[A-G]\d(\+[A-G]\d|\+T[A-G]\d|\+L\d+)*$').hasMatch(txt)) {
+          slot = txt;
+        } else if (txt.contains('Theory') ||
+            txt.contains('Lab') ||
+            txt.contains('Project') ||
+            txt == 'ETH' ||
+            txt == 'ELA' ||
+            txt == 'TH') {
+          type = txt;
+        } else if (txt.length > 3 &&
+            !txt.startsWith('AP20') &&
+            !txt.toLowerCase().contains('semester')) {
+          faculty = txt;
         }
       }
 
+      if (faculty.isEmpty) {
+        faculty = slot.isNotEmpty ? 'Slot $slot' : 'Course Faculty';
+      }
+
+      final key = '$cId|$eId|$faculty';
+      if (seenKeys.add(key)) {
+        teachers.add(
+          CourseTeacherSlot(
+            classId: cId,
+            erpId: eId,
+            facultyName: faculty,
+            slot: slot,
+            courseType: type,
+          ),
+        );
+      }
+    }
+
+    if (teachers.isNotEmpty) return teachers;
+
+    // 2. Fallback: Check <select> dropdowns ONLY if they are slot/faculty/class
+    //    dropdowns — explicitly ignore semesterSubId and courseCode selects.
+    final selects = doc.querySelectorAll('select');
+    for (final select in selects) {
+      final id = (select.attributes['id'] ?? '').toLowerCase();
+      final name = (select.attributes['name'] ?? '').toLowerCase();
+      if (id.contains('semester') ||
+          name.contains('semester') ||
+          id.contains('course') ||
+          name.contains('course')) {
+        continue;
+      }
+
+      for (final opt in select.querySelectorAll('option')) {
+        final val = (opt.attributes['value'] ?? '').trim();
+        final text = opt.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (val.isEmpty ||
+            val.toLowerCase().contains('select') ||
+            text.toLowerCase().contains('choose') ||
+            text.toLowerCase().contains('select') ||
+            text.toLowerCase().contains('semester')) {
+          continue;
+        }
+
+        String cId = val;
+        String eId = '';
+        if (val.contains('/')) {
+          final parts = val.split('/');
+          cId = parts.first.trim();
+          if (parts.length > 1) eId = parts[1].trim();
+        } else if (val.contains('|')) {
+          final parts = val.split('|');
+          cId = parts.first.trim();
+          if (parts.length > 1) eId = parts[1].trim();
+        }
+
+        final segments = text.split(' - ').map((s) => s.trim()).toList();
+        final slot = segments.isNotEmpty ? segments.first : '';
+        final faculty = segments.length > 1 ? segments[1] : text;
+        final type = segments.length > 2 ? segments[2] : '';
+        final key = '$cId|$eId|$faculty';
+        if (seenKeys.add(key)) {
+          teachers.add(
+            CourseTeacherSlot(
+              classId: cId,
+              erpId: eId,
+              facultyName: faculty,
+              slot: slot,
+              courseType: type,
+            ),
+          );
+        }
+      }
+    }
+
+    return teachers;
+  }
+
+  /// Direct Scrape: Fetches lecture materials for a specific teacher/class on VTOP Course Page.
+  Future<Either<Failure, List<CourseMaterialItem>>> fetchCourseMaterials({
+    required UserSession session,
+    required String semesterSubId,
+    required String courseCode,
+    required String courseTitle,
+    required String classId,
+    String erpId = '',
+  }) async {
+    try {
       final detailResp = await _client.post(
         Uri.parse('$baseUrl/vtop/processViewStudentCourseDetail'),
         headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
@@ -1781,8 +1928,8 @@ class VtopDirectScraper {
           '_csrf': _effectiveCsrf(session),
           'semesterSubId': semesterSubId,
           'courseCode': courseCode,
-          if (resolvedClassId.isNotEmpty) 'classId': resolvedClassId,
-          if (resolvedErpId.isNotEmpty) 'erpId': resolvedErpId,
+          if (classId.isNotEmpty) 'classId': classId,
+          if (erpId.isNotEmpty) 'erpId': erpId,
           'authorizedID': session.registrationNumber,
         },
       );
@@ -1814,7 +1961,7 @@ class VtopDirectScraper {
     final rows = doc.querySelectorAll('table tr');
     for (int r = 0; r < rows.length; r++) {
       final links = rows[r].querySelectorAll(
-        'a[href*="download"], a[data-url], a[onclick*="download"]',
+        'a[href], a[data-url], a[onclick], button[onclick], button[data-url]',
       );
       if (links.isEmpty) continue;
 
@@ -1827,14 +1974,23 @@ class VtopDirectScraper {
       for (final a in links) {
         String url =
             (a.attributes['data-url'] ?? a.attributes['href'] ?? '').trim();
-        if (url.isEmpty || url.startsWith('javascript')) {
+        if (url.isEmpty || url == '#' || url.startsWith('javascript')) {
           final onclick = a.attributes['onclick'] ?? '';
           final match = RegExp(r'''['"](/vtop/[^'"]+)['"]''').firstMatch(onclick);
           if (match != null) {
             url = match.group(1) ?? '';
           }
         }
-        if (url.isEmpty || !seenUrls.add(url)) continue;
+        if (url.isEmpty || url == '#' || url.startsWith('javascript')) continue;
+        final lowerUrl = url.toLowerCase();
+        if (!lowerUrl.contains('download') &&
+            !lowerUrl.contains('material') &&
+            !lowerUrl.contains('syllabus') &&
+            !lowerUrl.contains('file') &&
+            !lowerUrl.contains('.pdf')) {
+          continue;
+        }
+        if (!seenUrls.add(url)) continue;
 
         final linkText = a.text.replaceAll(RegExp(r'\s+'), ' ').trim();
         final title = linkText.isNotEmpty

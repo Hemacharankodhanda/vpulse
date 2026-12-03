@@ -553,6 +553,18 @@ class VtopClient {
     return results;
   }
 
+  void _throwIfSessionExpired(String html) {
+    final lower = html.toLowerCase();
+    if (_lastResponseUri?.path.contains('/login') == true ||
+        lower.contains('session expired') ||
+        lower.contains('id="vtoploginform"') ||
+        lower.contains('name="captchastr"')) {
+      throw const VtopSessionExpiredException(
+        'VTOP session expired. Re-authenticating...',
+      );
+    }
+  }
+
   /// Scrapes attendance records for the given semesterSubId
   Future<List<AttendanceItem>> getAttendance(String semesterSubId) async {
     if (_csrfToken == null) throw const VtopSessionExpiredException();
@@ -566,6 +578,7 @@ class VtopClient {
       },
     );
 
+    _throwIfSessionExpired(html);
     return parseAttendanceHtml(html);
   }
 
@@ -582,6 +595,7 @@ class VtopClient {
       },
     );
 
+    _throwIfSessionExpired(html);
     return parseTimetableHtml(html);
   }
 
@@ -598,6 +612,7 @@ class VtopClient {
       },
     );
 
+    _throwIfSessionExpired(html);
     return parseProfileHtml(html, registrationNumber: authorizedId);
   }
 
@@ -615,6 +630,7 @@ class VtopClient {
       },
     );
 
+    _throwIfSessionExpired(html);
     return parseGradeHistoryHtml(html);
   }
 
@@ -632,6 +648,7 @@ class VtopClient {
       referer: '$baseUrl/vtop/openPage',
     );
 
+    _throwIfSessionExpired(html);
     return parseMarksHtml(html);
   }
 
@@ -649,6 +666,7 @@ class VtopClient {
       referer: '$baseUrl/vtop/openPage',
     );
 
+    _throwIfSessionExpired(html);
     return parseExamScheduleHtml(html);
   }
 

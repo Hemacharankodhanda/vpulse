@@ -515,7 +515,7 @@ class _CampusServiceDetailPageState
                                       PressableScale(
                                         onTap: () => ref
                                             .read(downloadsServiceProvider)
-                                            .shareOrOpen(savedPass),
+                                            .openItem(context, savedPass),
                                         child: Container(
                                           padding: const EdgeInsets.all(7),
                                           decoration: BoxDecoration(

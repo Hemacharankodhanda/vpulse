@@ -113,7 +113,15 @@ void main() {
     when(() => mockVtop.fetchAttendance(any(), username: any(named: 'username'), password: any(named: 'password')))
         .thenAnswer((_) async => <AttendanceItem>[]);
     when(() => mockVtop.fetchTimetable(any(), username: any(named: 'username'), password: any(named: 'password')))
-        .thenAnswer((_) async => <String, List<TimetableClass>>{});
+        .thenAnswer((_) async => <String, List<TimetableClass>>{
+              'Monday': [],
+              'Tuesday': [],
+              'Wednesday': [],
+              'Thursday': [],
+              'Friday': [],
+              'Saturday': [],
+              'Sunday': [],
+            });
     when(() => mockVtop.fetchGradeHistory(username: any(named: 'username'), password: any(named: 'password')))
         .thenAnswer((_) async => const GradeHistory(cgpa: 0.0, creditsEarned: 0, creditsRegistered: 0, courses: []));
     when(() => mockVtop.fetchMarks(any(), username: any(named: 'username'), password: any(named: 'password')))

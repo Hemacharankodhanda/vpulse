@@ -158,16 +158,93 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     );
   }
 
-  Future<List<CourseMaterialItem>> loadMaterialsForCourse(
+  Future<List<CourseTeacherSlot>> loadTeachersForCourse(
     String courseCode,
   ) async {
     final idx = state.courses.indexWhere((c) => c.courseCode == courseCode);
     if (idx == -1) return const [];
 
     final course = state.courses[idx];
-    if (course.materialsLoaded) return course.materials;
+    if (course.teachersLoaded) return course.teachers;
 
-    _updateCourse(idx, course.copyWith(isLoading: true));
+    _updateCourse(idx, course.copyWith(isLoadingTeachers: true));
+
+    final semester = ref.read(selectedSemesterProvider);
+    final session = _currentSession();
+
+    List<CourseTeacherSlot> teachers = const [];
+
+    if (session != null && !session.isDemo && semester != null) {
+      final res = await _scraper.fetchCourseTeachers(
+        session: session,
+        semesterSubId: semester.id,
+        courseCode: course.courseCode,
+        classId: course.classId,
+      );
+      res.fold(
+        (_) {},
+        (list) => teachers = list,
+      );
+    }
+
+    if (session == null || session.isDemo) {
+      teachers = _demoTeachersFor(course);
+    }
+
+    final latestIdx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    if (latestIdx != -1) {
+      _updateCourse(
+        latestIdx,
+        state.courses[latestIdx].copyWith(
+          teachers: teachers,
+          teachersLoaded: true,
+          isLoadingTeachers: false,
+        ),
+      );
+    }
+    return teachers;
+  }
+
+  Future<void> selectTeacherForCourse(
+    String courseCode,
+    CourseTeacherSlot teacher,
+  ) async {
+    final idx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    if (idx == -1) return;
+
+    _updateCourse(
+      idx,
+      state.courses[idx].copyWith(
+        selectedTeacher: teacher,
+        materials: const [],
+        materialsLoaded: false,
+      ),
+    );
+    await loadMaterialsForCourse(courseCode, teacher: teacher);
+  }
+
+  Future<List<CourseMaterialItem>> loadMaterialsForCourse(
+    String courseCode, {
+    CourseTeacherSlot? teacher,
+  }) async {
+    final idx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    if (idx == -1) return const [];
+
+    final course = state.courses[idx];
+    final effectiveTeacher =
+        teacher ?? course.selectedTeacher ?? course.teachers.firstOrNull;
+    if (course.materialsLoaded &&
+        (teacher == null || course.selectedTeacher == teacher)) {
+      return course.materials;
+    }
+
+    _updateCourse(
+      idx,
+      course.copyWith(
+        selectedTeacher: effectiveTeacher,
+        isLoading: true,
+      ),
+    );
 
     final semester = ref.read(selectedSemesterProvider);
     final session = _currentSession();
@@ -180,7 +257,8 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
         semesterSubId: semester.id,
         courseCode: course.courseCode,
         courseTitle: course.courseTitle,
-        classId: course.classId,
+        classId: effectiveTeacher?.classId ?? course.classId,
+        erpId: effectiveTeacher?.erpId ?? course.erpId,
       );
       res.fold(
         (_) {},
@@ -189,17 +267,21 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     }
 
     if (session == null || session.isDemo) {
-      items = _demoMaterialsFor(course);
+      items = _demoMaterialsFor(course, teacher: effectiveTeacher);
     }
 
-    _updateCourse(
-      idx,
-      course.copyWith(
-        materials: items,
-        materialsLoaded: true,
-        isLoading: false,
-      ),
-    );
+    final latestIdx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    if (latestIdx != -1) {
+      _updateCourse(
+        latestIdx,
+        state.courses[latestIdx].copyWith(
+          selectedTeacher: effectiveTeacher,
+          materials: items,
+          materialsLoaded: true,
+          isLoading: false,
+        ),
+      );
+    }
     return items;
   }
 
@@ -314,7 +396,13 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
       state = state.copyWith(
         batchCurrentTitle: 'Loading ${allCourses[i].courseCode}...',
       );
-      final mats = await loadMaterialsForCourse(allCourses[i].courseCode);
+      final teachers = await loadTeachersForCourse(allCourses[i].courseCode);
+      final chosenTeacher =
+          allCourses[i].selectedTeacher ?? teachers.firstOrNull;
+      final mats = await loadMaterialsForCourse(
+        allCourses[i].courseCode,
+        teacher: chosenTeacher,
+      );
       allMaterials.addAll(mats);
     }
 
@@ -358,34 +446,62 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     state = state.copyWith(courses: next);
   }
 
-  List<CourseMaterialItem> _demoMaterialsFor(CoursePageCourse course) {
+  List<CourseTeacherSlot> _demoTeachersFor(CoursePageCourse course) {
+    final primaryFaculty =
+        course.faculty.isNotEmpty ? course.faculty : 'Dr. Arvind Kumar';
+    final primarySlot = course.slot.isNotEmpty ? course.slot : 'A1+TA1';
+    return [
+      CourseTeacherSlot(
+        classId: '${course.courseCode}_T1',
+        erpId: 'FAC101',
+        facultyName: primaryFaculty,
+        slot: primarySlot,
+        courseType: course.courseType,
+      ),
+      CourseTeacherSlot(
+        classId: '${course.courseCode}_T2',
+        erpId: 'FAC102',
+        facultyName: 'Dr. Priya Nair',
+        slot: 'B1+TB1',
+        courseType: course.courseType,
+      ),
+    ];
+  }
+
+  List<CourseMaterialItem> _demoMaterialsFor(
+    CoursePageCourse course, {
+    CourseTeacherSlot? teacher,
+  }) {
+    final teacherSuffix =
+        teacher != null ? ' (${teacher.facultyName})' : '';
+    final idTag = teacher?.erpId ?? 'default';
     return [
       CourseMaterialItem(
-        id: '${course.courseCode}_syllabus',
+        id: '${course.courseCode}_${idTag}_syllabus',
         courseCode: course.courseCode,
         courseTitle: course.courseTitle,
         title: 'Course Syllabus & Outcomes',
-        topic: 'Syllabus',
+        topic: 'Syllabus$teacherSuffix',
         date: '01-Aug-2026',
         downloadUrl: '',
         fileName: '${course.courseCode}_Syllabus.pdf',
       ),
       CourseMaterialItem(
-        id: '${course.courseCode}_mod1',
+        id: '${course.courseCode}_${idTag}_mod1',
         courseCode: course.courseCode,
         courseTitle: course.courseTitle,
         title: 'Module 1 - Lecture Notes',
-        topic: 'Core Foundations',
+        topic: 'Core Foundations$teacherSuffix',
         date: '14-Aug-2026',
         downloadUrl: '',
         fileName: '${course.courseCode}_Module_1.pdf',
       ),
       CourseMaterialItem(
-        id: '${course.courseCode}_mod2',
+        id: '${course.courseCode}_${idTag}_mod2',
         courseCode: course.courseCode,
         courseTitle: course.courseTitle,
         title: 'Module 2 - Reference Slides',
-        topic: 'Applied Concepts',
+        topic: 'Applied Concepts$teacherSuffix',
         date: '02-Sep-2026',
         downloadUrl: '',
         fileName: '${course.courseCode}_Module_2.pdf',

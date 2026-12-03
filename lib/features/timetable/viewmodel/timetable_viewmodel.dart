@@ -39,8 +39,10 @@ class TimetableNotifier extends Notifier<TimetableState> {
       AsyncData(:final value) => value.timetable,
       _ => <String, List<TimetableClass>>{},
     };
+    final preservedIndex = stateOrNull?.selectedDayIndex ??
+        (DateTime.now().weekday - 1).clamp(0, 6);
     return TimetableState(
-      selectedDayIndex: (DateTime.now().weekday - 1).clamp(0, 6),
+      selectedDayIndex: preservedIndex,
       weeklyClasses: weekly,
     );
   }

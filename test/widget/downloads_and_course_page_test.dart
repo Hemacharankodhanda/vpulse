@@ -121,6 +121,31 @@ void main() {
         '/vtop/academics/common/downloadCourseMaterial/101',
       );
     });
+
+    test('parseCourseTeachersHtml ignores semester dropdown and parses faculty rows', () {
+      const tableHtml = '''
+      <select id="semesterSubId" name="semesterSubId">
+        <option value="AP2026271">Fall Semester 2026-27</option>
+        <option value="AP2025262">Winter Semester 2025-26</option>
+      </select>
+      <table>
+        <tr>
+          <th>Sl.No</th><th>Class ID</th><th>Slot</th><th>Faculty</th><th>Action</th>
+        </tr>
+        <tr>
+          <td>1</td><td>AP2026271001</td><td>A1+TA1</td><td>Dr. Arvind Kumar</td>
+          <td><button onclick="processViewStudentCourseDetail('EMP101', 'AP2026271001')">View</button></td>
+        </tr>
+      </table>
+      ''';
+
+      final teachers = VtopDirectScraper.parseCourseTeachersHtml(tableHtml);
+      expect(teachers.length, 1);
+      expect(teachers.first.facultyName, 'Dr. Arvind Kumar');
+      expect(teachers.first.slot, 'A1+TA1');
+      expect(teachers.first.classId, 'AP2026271001');
+      expect(teachers.first.erpId, 'EMP101');
+    });
   });
 
   group('DownloadsPage & CoursePageScreen', () {
@@ -256,9 +281,16 @@ void main() {
       expect(find.text('Download All Semester Materials'), findsOneWidget);
       expect(find.text('Object Oriented Programming'), findsOneWidget);
 
-      // Expand course to inspect materials
+      // Expand course -> lists faculties -> tap faculty -> opens CourseMaterialsPage
       await tester.tap(find.text('Object Oriented Programming'));
       await tester.pumpAndSettle();
+      expect(find.text('Select Faculty'), findsOneWidget);
+      expect(find.text('Dr. Arvind Kumar'), findsOneWidget);
+
+      await tester.tap(find.text('Dr. Arvind Kumar'));
+      await tester.pumpAndSettle();
+      expect(find.text('FACULTY MATERIALS'), findsOneWidget);
+      expect(find.text('Download All Materials'), findsOneWidget);
       expect(find.text('Course Syllabus & Outcomes'), findsOneWidget);
     });
   });

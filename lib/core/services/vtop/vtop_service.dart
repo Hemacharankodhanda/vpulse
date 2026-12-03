@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../features/academics/model/academic_models.dart';
@@ -238,7 +239,7 @@ class VtopClientService {
     _inFlightSemesters = null;
   }
 
-  /// Automatically retries a VTOP operation on session expiry
+  /// Automatically retries a VTOP operation on session expiry or transient network drops
   Future<T> executeWithRetry<T>({
     required String username,
     required String password,
@@ -257,12 +258,53 @@ class VtopClientService {
         if (e is VtopSessionExpiredException) {
           if (!_otpPending) resetClient();
           await Future<void>.delayed(const Duration(milliseconds: 500));
+        } else if (e is SocketException ||
+            e is TimeoutException ||
+            e is HttpException ||
+            e is VtopNetworkException) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
         } else {
           rethrow;
         }
       }
     }
     throw const VtopAuthenticationException('Max retries exceeded while communicating with VTOP.');
+  }
+
+  Future<T> _runWithAutoRelogin<T>({
+    required Future<T> Function(VtopClient client) operation,
+    String? username,
+    String? password,
+  }) async {
+    if (_client != null && _isInitialized) {
+      try {
+        return await operation(_client!);
+      } on VtopSessionExpiredException {
+        if (!_otpPending) resetClient();
+        if (username == null || password == null) rethrow;
+      } catch (e) {
+        if (username != null &&
+            password != null &&
+            (e is SocketException ||
+                e is TimeoutException ||
+                e is HttpException ||
+                e is VtopNetworkException)) {
+          // Fall through to executeWithRetry
+        } else {
+          rethrow;
+        }
+      }
+    }
+
+    if (username != null && password != null) {
+      return await executeWithRetry(
+        username: username,
+        password: password,
+        operation: operation,
+      );
+    }
+
+    throw const VtopSessionExpiredException('No active VTOP session.');
   }
 
   // Convenience methods using active client:
@@ -306,88 +348,52 @@ class VtopClientService {
     throw const VtopSessionExpiredException('No active VTOP session.');
   }
 
-  Future<List<AttendanceItem>> fetchAttendance(String semesterSubId, {String? username, String? password}) async {
-    if (_client != null && _isInitialized) {
-      return await _client!.getAttendance(semesterSubId);
-    }
-    if (username != null && password != null) {
-      return await executeWithRetry(
-        username: username,
-        password: password,
-        operation: (client) => client.getAttendance(semesterSubId),
-      );
-    }
-    throw const VtopSessionExpiredException('No active VTOP session.');
+  Future<List<AttendanceItem>> fetchAttendance(String semesterSubId, {String? username, String? password}) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getAttendance(semesterSubId),
+    );
   }
 
-  Future<Map<String, List<TimetableClass>>> fetchTimetable(String semesterSubId, {String? username, String? password}) async {
-    if (_client != null && _isInitialized) {
-      return await _client!.getTimetable(semesterSubId);
-    }
-    if (username != null && password != null) {
-      return await executeWithRetry(
-        username: username,
-        password: password,
-        operation: (client) => client.getTimetable(semesterSubId),
-      );
-    }
-    throw const VtopSessionExpiredException('No active VTOP session.');
+  Future<Map<String, List<TimetableClass>>> fetchTimetable(String semesterSubId, {String? username, String? password}) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getTimetable(semesterSubId),
+    );
   }
 
-  Future<StudentProfile> fetchProfile({String? username, String? password}) async {
-    if (_client != null && _isInitialized) {
-      return await _client!.getProfile();
-    }
-    if (username != null && password != null) {
-      return await executeWithRetry(
-        username: username,
-        password: password,
-        operation: (client) => client.getProfile(),
-      );
-    }
-    throw const VtopSessionExpiredException('No active VTOP session.');
+  Future<StudentProfile> fetchProfile({String? username, String? password}) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getProfile(),
+    );
   }
 
-  Future<GradeHistory> fetchGradeHistory({String? username, String? password}) async {
-    if (_client != null && _isInitialized) {
-      return await _client!.getGradeHistory();
-    }
-    if (username != null && password != null) {
-      return await executeWithRetry(
-        username: username,
-        password: password,
-        operation: (client) => client.getGradeHistory(),
-      );
-    }
-    throw const VtopSessionExpiredException('No active VTOP session.');
+  Future<GradeHistory> fetchGradeHistory({String? username, String? password}) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getGradeHistory(),
+    );
   }
 
-  Future<List<CourseMarks>> fetchMarks(String semesterSubId, {String? username, String? password}) async {
-    if (_client != null && _isInitialized) {
-      return await _client!.getMarks(semesterSubId);
-    }
-    if (username != null && password != null) {
-      return await executeWithRetry(
-        username: username,
-        password: password,
-        operation: (client) => client.getMarks(semesterSubId),
-      );
-    }
-    throw const VtopSessionExpiredException('No active VTOP session.');
+  Future<List<CourseMarks>> fetchMarks(String semesterSubId, {String? username, String? password}) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getMarks(semesterSubId),
+    );
   }
 
-  Future<List<ExamScheduleGroup>> fetchExamSchedule(String semesterSubId, {String? username, String? password}) async {
-    if (_client != null && _isInitialized) {
-      return await _client!.getExamSchedule(semesterSubId);
-    }
-    if (username != null && password != null) {
-      return await executeWithRetry(
-        username: username,
-        password: password,
-        operation: (client) => client.getExamSchedule(semesterSubId),
-      );
-    }
-    throw const VtopSessionExpiredException('No active VTOP session.');
+  Future<List<ExamScheduleGroup>> fetchExamSchedule(String semesterSubId, {String? username, String? password}) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getExamSchedule(semesterSubId),
+    );
   }
 
   Future<List<AttendanceDetailRecord>> fetchAttendanceDetail({

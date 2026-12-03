@@ -1,6 +1,23 @@
 import 'package:flutter/foundation.dart';
 
 @immutable
+class CourseTeacherSlot {
+  final String classId;
+  final String erpId;
+  final String facultyName;
+  final String slot;
+  final String courseType;
+
+  const CourseTeacherSlot({
+    required this.classId,
+    this.erpId = '',
+    required this.facultyName,
+    this.slot = '',
+    this.courseType = '',
+  });
+}
+
+@immutable
 class CourseMaterialItem {
   final String id;
   final String courseCode;
@@ -32,6 +49,10 @@ class CoursePageCourse {
   final String slot;
   final String classId;
   final String erpId;
+  final List<CourseTeacherSlot> teachers;
+  final bool teachersLoaded;
+  final bool isLoadingTeachers;
+  final CourseTeacherSlot? selectedTeacher;
   final List<CourseMaterialItem> materials;
   final bool materialsLoaded;
   final bool isLoading;
@@ -44,6 +65,10 @@ class CoursePageCourse {
     this.slot = '',
     this.classId = '',
     this.erpId = '',
+    this.teachers = const [],
+    this.teachersLoaded = false,
+    this.isLoadingTeachers = false,
+    this.selectedTeacher,
     this.materials = const [],
     this.materialsLoaded = false,
     this.isLoading = false,
@@ -54,6 +79,11 @@ class CoursePageCourse {
     String? slot,
     String? classId,
     String? erpId,
+    List<CourseTeacherSlot>? teachers,
+    bool? teachersLoaded,
+    bool? isLoadingTeachers,
+    CourseTeacherSlot? selectedTeacher,
+    bool clearSelectedTeacher = false,
     List<CourseMaterialItem>? materials,
     bool? materialsLoaded,
     bool? isLoading,
@@ -66,6 +96,12 @@ class CoursePageCourse {
       slot: slot ?? this.slot,
       classId: classId ?? this.classId,
       erpId: erpId ?? this.erpId,
+      teachers: teachers ?? this.teachers,
+      teachersLoaded: teachersLoaded ?? this.teachersLoaded,
+      isLoadingTeachers: isLoadingTeachers ?? this.isLoadingTeachers,
+      selectedTeacher: clearSelectedTeacher
+          ? null
+          : (selectedTeacher ?? this.selectedTeacher),
       materials: materials ?? this.materials,
       materialsLoaded: materialsLoaded ?? this.materialsLoaded,
       isLoading: isLoading ?? this.isLoading,
