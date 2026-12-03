@@ -61,7 +61,10 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
 
   void _scrollToDay(int index) {
     if (!_dayStripController.hasClients) return;
-    final targetOffset = (index * 72.0 - 100.0).clamp(
+    const slotWidth = 84.0;
+    final viewport = _dayStripController.position.viewportDimension;
+    final targetOffset =
+        (index * slotWidth - (viewport - slotWidth) / 2).clamp(
       0.0,
       _dayStripController.position.maxScrollExtent,
     );
@@ -151,108 +154,137 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
               ),
             ),
 
-            // 2. Material You Day Strip
-            SizedBox(
-              height: 46,
-              child: ListView.separated(
-                controller: _dayStripController,
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
-                itemCount: TimetableState.dayNames.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final dayName = TimetableState.dayNames[index];
+            // 2. Material You Segmented Day Capsule Strip
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: context.surfaceWellColor,
+                  borderRadius: AppRadii.pillBorder,
+                ),
+                child: ClipRRect(
+                  borderRadius: AppRadii.pillBorder,
+                  child: SingleChildScrollView(
+                    controller: _dayStripController,
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: AnimatedBuilder(
+                      animation: _pageController,
+                      builder: (context, _) {
+                        const slotWidth = 84.0;
+                        final count = TimetableState.dayNames.length;
+                        final double currentPage = (_pageController.hasClients &&
+                                _pageController.position.hasContentDimensions)
+                            ? (_pageController.page ??
+                                    state.selectedDayIndex.toDouble())
+                                .clamp(0.0, (count - 1).toDouble())
+                            : state.selectedDayIndex
+                                .toDouble()
+                                .clamp(0.0, (count - 1).toDouble());
+                        final currentMonday =
+                            now.subtract(Duration(days: now.weekday - 1));
 
-                  final currentMonday =
-                      now.subtract(Duration(days: now.weekday - 1));
-                  final dayDate = currentMonday.add(Duration(days: index));
-                  final isToday = now.day == dayDate.day &&
-                      now.month == dayDate.month &&
-                      now.year == dayDate.year;
-                  final shortDay = dayName.substring(0, 3).toUpperCase();
-
-                  return AnimatedBuilder(
-                    animation: _pageController,
-                    builder: (context, _) {
-                      final double currentPage = (_pageController.hasClients &&
-                              _pageController.position.hasContentDimensions)
-                          ? (_pageController.page ??
-                              state.selectedDayIndex.toDouble())
-                          : state.selectedDayIndex.toDouble();
-                      final closeness =
-                          (1.0 - (currentPage - index).abs()).clamp(0.0, 1.0);
-                      final pillColor = Color.lerp(
-                        context.surfaceColor,
-                        colors.primary,
-                        closeness,
-                      )!;
-                      final textColor = Color.lerp(
-                        context.textSecondaryColor,
-                        colors.onPrimary,
-                        closeness,
-                      )!;
-                      final dotColor = Color.lerp(
-                        status.healthy,
-                        colors.onPrimary,
-                        closeness,
-                      )!;
-                      final borderAlpha = 0.55 * (1.0 - closeness);
-
-                      return Center(
-                        child: Transform.scale(
-                          scale: 1.0 + 0.04 * closeness,
-                          child: PressableScale(
-                            onTap: () => _onDayTapped(index),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 15,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: pillColor,
-                                borderRadius: AppRadii.pillBorder,
-                                border: borderAlpha > 0.02
-                                    ? Border.all(
-                                        color: colors.outlineVariant
-                                            .withValues(alpha: borderAlpha),
-                                      )
-                                    : null,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '$shortDay ${dayDate.day}',
-                                    style: TextStyle(
-                                      fontFamily: context.rowTitle.fontFamily,
-                                      fontSize: 13,
-                                      fontWeight: closeness > 0.5
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                      color: textColor,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
+                        return SizedBox(
+                          width: slotWidth * count,
+                          height: 40,
+                          child: Stack(
+                            children: [
+                              Positioned(
+                                left: currentPage * slotWidth,
+                                top: 0,
+                                bottom: 0,
+                                width: slotWidth,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: colors.secondaryContainer,
+                                    borderRadius: AppRadii.pillBorder,
                                   ),
-                                  if (isToday) ...[
-                                    const SizedBox(width: 6),
-                                    StatusDot(
-                                      color: dotColor,
-                                      size: 5.5,
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  for (int index = 0;
+                                      index < count;
+                                      index++) ...[
+                                    Builder(
+                                      builder: (context) {
+                                        final dayName =
+                                            TimetableState.dayNames[index];
+                                        final dayDate = currentMonday
+                                            .add(Duration(days: index));
+                                        final isToday = now.day ==
+                                                dayDate.day &&
+                                            now.month == dayDate.month &&
+                                            now.year == dayDate.year;
+                                        final shortDay = dayName
+                                            .substring(0, 3)
+                                            .toUpperCase();
+                                        final closeness =
+                                            (1.0 - (currentPage - index).abs())
+                                                .clamp(0.0, 1.0);
+                                        final textColor = Color.lerp(
+                                          context.textSecondaryColor,
+                                          colors.onSecondaryContainer,
+                                          closeness,
+                                        )!;
+                                        final dotColor = Color.lerp(
+                                          colors.primary,
+                                          colors.onSecondaryContainer,
+                                          closeness,
+                                        )!;
+
+                                        return SizedBox(
+                                          width: slotWidth,
+                                          height: 40,
+                                          child: PressableScale(
+                                            onTap: () => _onDayTapped(index),
+                                            child: Center(
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    '$shortDay ${dayDate.day}',
+                                                    style: TextStyle(
+                                                      fontFamily: context
+                                                          .rowTitle.fontFamily,
+                                                      fontSize: 12.5,
+                                                      fontWeight:
+                                                          closeness > 0.5
+                                                              ? FontWeight.w700
+                                                              : FontWeight.w500,
+                                                      color: textColor,
+                                                      fontFeatures: const [
+                                                        FontFeature
+                                                            .tabularFigures(),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  if (isToday) ...[
+                                                    const SizedBox(width: 4),
+                                                    StatusDot(
+                                                      color: dotColor,
+                                                      size: 5,
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ],
                                 ],
                               ),
-                            ),
+                            ],
                           ),
-                        ),
-                      );
-                    },
-                  );
-                },
+                        );
+                      },
+                    ),
+                  ),
+                ),
               ),
             ),
 
@@ -399,13 +431,19 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                                       const SizedBox(height: 3),
                                   itemBuilder: (context, index) {
                                     final c = dayClasses[index];
-                                    final isOngoing =
-                                        c.isOngoingAt(now, dayName);
+                                    final todayIndex =
+                                        (now.weekday - 1).clamp(0, 6);
+                                    final todayName =
+                                        TimetableState.dayNames[todayIndex];
+                                    final isTodayTab = dayIndex == todayIndex;
+                                    final isOngoing = isTodayTab &&
+                                        c.isOngoingAt(now, todayName);
                                     final currentMinutes =
                                         now.hour * 60 + now.minute;
-                                    final isPast =
-                                        currentMinutes >= c.endMinutes &&
-                                            !isOngoing;
+                                    final isPast = (dayIndex < todayIndex) ||
+                                        (isTodayTab &&
+                                            currentMinutes >= c.endMinutes &&
+                                            !isOngoing);
                                     final durationMins =
                                         c.endMinutes - c.startMinutes;
 
