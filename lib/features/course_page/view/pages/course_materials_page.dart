@@ -24,12 +24,16 @@ import '../../viewmodel/course_page_viewmodel.dart';
 class CourseMaterialsPage extends ConsumerStatefulWidget {
   final String courseCode;
   final String courseTitle;
+  final String courseType;
+  final String classId;
   final CourseTeacherSlot teacher;
 
   const CourseMaterialsPage({
     super.key,
     required this.courseCode,
     required this.courseTitle,
+    this.courseType = '',
+    this.classId = '',
     required this.teacher,
   });
 
@@ -46,6 +50,8 @@ class _CourseMaterialsPageState extends ConsumerState<CourseMaterialsPage> {
       ref.read(coursePageViewModelProvider.notifier).selectTeacherForCourse(
             widget.courseCode,
             widget.teacher,
+            courseType: widget.courseType,
+            classId: widget.classId,
           );
     });
   }
@@ -71,7 +77,11 @@ class _CourseMaterialsPageState extends ConsumerState<CourseMaterialsPage> {
     unawaited(HapticFeedback.mediumImpact());
     final count = await ref
         .read(coursePageViewModelProvider.notifier)
-        .downloadAllForCourse(widget.courseCode);
+        .downloadAllForCourse(
+          widget.courseCode,
+          courseType: widget.courseType,
+          classId: widget.classId,
+        );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -100,8 +110,17 @@ class _CourseMaterialsPageState extends ConsumerState<CourseMaterialsPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(coursePageViewModelProvider);
     final course = state.courses
-        .where((c) => c.courseCode == widget.courseCode)
-        .firstOrNull;
+            .where(
+              (c) =>
+                  c.courseCode == widget.courseCode &&
+                  ((widget.classId.isNotEmpty && c.classId == widget.classId) ||
+                      (widget.courseType.isNotEmpty &&
+                          c.courseType == widget.courseType)),
+            )
+            .firstOrNull ??
+        state.courses
+            .where((c) => c.courseCode == widget.courseCode)
+            .firstOrNull;
     final materials = course?.materials ?? const <CourseMaterialItem>[];
     final isLoading = course?.isLoading ?? true;
 
@@ -122,7 +141,12 @@ class _CourseMaterialsPageState extends ConsumerState<CourseMaterialsPage> {
         child: RefreshIndicator(
           onRefresh: () => ref
               .read(coursePageViewModelProvider.notifier)
-              .selectTeacherForCourse(widget.courseCode, widget.teacher),
+              .selectTeacherForCourse(
+                widget.courseCode,
+                widget.teacher,
+                courseType: widget.courseType,
+                classId: widget.classId,
+              ),
           color: colors.primary,
           backgroundColor: context.surfaceColor,
           child: ListView(

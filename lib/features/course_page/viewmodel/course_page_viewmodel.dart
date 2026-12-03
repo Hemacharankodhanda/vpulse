@@ -176,10 +176,36 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     );
   }
 
+  int _findCourseIndex(
+    String courseCode, {
+    String? courseType,
+    String? classId,
+  }) {
+    if (classId != null && classId.isNotEmpty) {
+      final byClass = state.courses.indexWhere(
+        (c) => c.courseCode == courseCode && c.classId == classId,
+      );
+      if (byClass != -1) return byClass;
+    }
+    if (courseType != null && courseType.isNotEmpty) {
+      final byType = state.courses.indexWhere(
+        (c) => c.courseCode == courseCode && c.courseType == courseType,
+      );
+      if (byType != -1) return byType;
+    }
+    return state.courses.indexWhere((c) => c.courseCode == courseCode);
+  }
+
   Future<List<CourseTeacherSlot>> loadTeachersForCourse(
-    String courseCode,
-  ) async {
-    final idx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    String courseCode, {
+    String? courseType,
+    String? classId,
+  }) async {
+    final idx = _findCourseIndex(
+      courseCode,
+      courseType: courseType,
+      classId: classId,
+    );
     if (idx == -1) return const [];
 
     final course = state.courses[idx];
@@ -209,7 +235,11 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
       teachers = _demoTeachersFor(course);
     }
 
-    final latestIdx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    final latestIdx = _findCourseIndex(
+      courseCode,
+      courseType: courseType ?? course.courseType,
+      classId: classId ?? course.classId,
+    );
     if (latestIdx != -1) {
       _updateCourse(
         latestIdx,
@@ -225,9 +255,15 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
 
   Future<void> selectTeacherForCourse(
     String courseCode,
-    CourseTeacherSlot teacher,
-  ) async {
-    final idx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    CourseTeacherSlot teacher, {
+    String? courseType,
+    String? classId,
+  }) async {
+    final idx = _findCourseIndex(
+      courseCode,
+      courseType: courseType,
+      classId: classId,
+    );
     if (idx == -1) return;
 
     _updateCourse(
@@ -238,14 +274,25 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
         materialsLoaded: false,
       ),
     );
-    await loadMaterialsForCourse(courseCode, teacher: teacher);
+    await loadMaterialsForCourse(
+      courseCode,
+      teacher: teacher,
+      courseType: courseType ?? state.courses[idx].courseType,
+      classId: classId ?? state.courses[idx].classId,
+    );
   }
 
   Future<List<CourseMaterialItem>> loadMaterialsForCourse(
     String courseCode, {
     CourseTeacherSlot? teacher,
+    String? courseType,
+    String? classId,
   }) async {
-    final idx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    final idx = _findCourseIndex(
+      courseCode,
+      courseType: courseType,
+      classId: classId,
+    );
     if (idx == -1) return const [];
 
     final course = state.courses[idx];
@@ -288,7 +335,11 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
       items = _demoMaterialsFor(course, teacher: effectiveTeacher);
     }
 
-    final latestIdx = state.courses.indexWhere((c) => c.courseCode == courseCode);
+    final latestIdx = _findCourseIndex(
+      courseCode,
+      courseType: courseType ?? course.courseType,
+      classId: classId ?? course.classId,
+    );
     if (latestIdx != -1) {
       _updateCourse(
         latestIdx,
@@ -347,10 +398,14 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
         );
       }
 
+      final courseLabel = material.courseTitle.isNotEmpty
+          ? '${material.courseCode} · ${material.courseTitle}'
+          : material.courseCode;
       final saved = await ref.read(downloadsProvider.notifier).saveBytes(
             id: material.id,
             title: material.title,
             subtitle: '${material.courseCode} · ${material.topic}',
+            courseName: courseLabel,
             fileName: fileName,
             category: DownloadCategory.materials,
             bytes: bytes,
@@ -363,8 +418,16 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     }
   }
 
-  Future<int> downloadAllForCourse(String courseCode) async {
-    final materials = await loadMaterialsForCourse(courseCode);
+  Future<int> downloadAllForCourse(
+    String courseCode, {
+    String? courseType,
+    String? classId,
+  }) async {
+    final materials = await loadMaterialsForCourse(
+      courseCode,
+      courseType: courseType,
+      classId: classId,
+    );
     if (materials.isEmpty) return 0;
 
     state = state.copyWith(
@@ -414,12 +477,18 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
       state = state.copyWith(
         batchCurrentTitle: 'Loading ${allCourses[i].courseCode}...',
       );
-      final teachers = await loadTeachersForCourse(allCourses[i].courseCode);
+      final teachers = await loadTeachersForCourse(
+        allCourses[i].courseCode,
+        courseType: allCourses[i].courseType,
+        classId: allCourses[i].classId,
+      );
       final chosenTeacher =
           allCourses[i].selectedTeacher ?? teachers.firstOrNull;
       final mats = await loadMaterialsForCourse(
         allCourses[i].courseCode,
         teacher: chosenTeacher,
+        courseType: allCourses[i].courseType,
+        classId: allCourses[i].classId,
       );
       allMaterials.addAll(mats);
     }

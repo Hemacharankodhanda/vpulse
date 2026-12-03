@@ -10,6 +10,7 @@ class DownloadedItem {
   final String id;
   final String title;
   final String subtitle;
+  final String courseName;
   final String fileName;
   final String filePath;
   final DownloadCategory category;
@@ -20,6 +21,7 @@ class DownloadedItem {
     required this.id,
     required this.title,
     required this.subtitle,
+    this.courseName = '',
     required this.fileName,
     required this.filePath,
     required this.category,
@@ -37,6 +39,7 @@ class DownloadedItem {
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? '',
       subtitle: (json['subtitle'] as String?) ?? '',
+      courseName: (json['courseName'] as String?) ?? '',
       fileName: (json['fileName'] as String?) ?? 'file.pdf',
       filePath: (json['filePath'] as String?) ?? '',
       category: category,
@@ -52,6 +55,7 @@ class DownloadedItem {
         'id': id,
         'title': title,
         'subtitle': subtitle,
+        if (courseName.isNotEmpty) 'courseName': courseName,
         'fileName': fileName,
         'filePath': filePath,
         'category': category.name,

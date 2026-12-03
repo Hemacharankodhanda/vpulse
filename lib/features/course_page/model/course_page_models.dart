@@ -74,6 +74,8 @@ class CoursePageCourse {
     this.isLoading = false,
   });
 
+  String get uniqueKey => '${courseCode}_${courseType}_$classId';
+
   CoursePageCourse copyWith({
     String? courseType,
     String? faculty,

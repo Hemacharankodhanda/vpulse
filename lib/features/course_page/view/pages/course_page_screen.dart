@@ -34,18 +34,21 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
 
   void _toggleCourse(CoursePageCourse course) {
     HapticFeedback.selectionClick();
-    final isOpening = !_expandedCourses.contains(course.courseCode);
+    final key = course.uniqueKey;
+    final isOpening = !_expandedCourses.contains(key);
     setState(() {
       if (isOpening) {
-        _expandedCourses.add(course.courseCode);
+        _expandedCourses.add(key);
       } else {
-        _expandedCourses.remove(course.courseCode);
+        _expandedCourses.remove(key);
       }
     });
     if (isOpening && !course.teachersLoaded && !course.isLoadingTeachers) {
-      ref
-          .read(coursePageViewModelProvider.notifier)
-          .loadTeachersForCourse(course.courseCode);
+      ref.read(coursePageViewModelProvider.notifier).loadTeachersForCourse(
+            course.courseCode,
+            courseType: course.courseType,
+            classId: course.classId,
+          );
     }
   }
 
@@ -293,7 +296,7 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
                         total: state.courses.length,
                         course: state.courses[i],
                         isExpanded: _expandedCourses
-                            .contains(state.courses[i].courseCode),
+                            .contains(state.courses[i].uniqueKey),
                         onToggle: () => _toggleCourse(state.courses[i]),
                         onOpenFacultyMaterials: (teacher) {
                           unawaited(HapticFeedback.selectionClick());
@@ -302,6 +305,8 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
                               builder: (_) => CourseMaterialsPage(
                                 courseCode: state.courses[i].courseCode,
                                 courseTitle: state.courses[i].courseTitle,
+                                courseType: state.courses[i].courseType,
+                                classId: state.courses[i].classId,
                                 teacher: teacher,
                               ),
                             ),

@@ -236,6 +236,10 @@ void main() {
 
       final matFile = File('${tempDir.path}/CSE2001_Mod1.pdf')
         ..writeAsBytesSync([1, 2, 3, 4]);
+      final matFile2 = File('${tempDir.path}/CSE2001_Mod2.pdf')
+        ..writeAsBytesSync([1, 2, 3, 4]);
+      final matFile3 = File('${tempDir.path}/CSE1008_Mod1.pdf')
+        ..writeAsBytesSync([1, 2, 3, 4]);
       final passFile = File('${tempDir.path}/General_Outpass.pdf')
         ..writeAsBytesSync([5, 6, 7, 8, 9]);
 
@@ -244,11 +248,34 @@ void main() {
           id: 'mat_1',
           title: 'Module 1 - Lecture Notes',
           subtitle: 'CSE2001 · Core Foundations',
+          courseName: 'CSE2001 · Object Oriented Programming',
           fileName: 'CSE2001_Mod1.pdf',
           filePath: matFile.path,
           category: DownloadCategory.materials,
           sizeBytes: 2048,
           downloadedAt: DateTime(2026, 11, 20),
+        ),
+        DownloadedItem(
+          id: 'mat_2',
+          title: 'Module 2 - Inheritance',
+          subtitle: 'CSE2001 · OOP',
+          courseName: 'CSE2001 · Object Oriented Programming',
+          fileName: 'CSE2001_Mod2.pdf',
+          filePath: matFile2.path,
+          category: DownloadCategory.materials,
+          sizeBytes: 3072,
+          downloadedAt: DateTime(2026, 11, 20),
+        ),
+        DownloadedItem(
+          id: 'mat_3',
+          title: 'Finite Automata',
+          subtitle: 'CSE1008 · Intro',
+          courseName: 'CSE1008 · Theory of Computation',
+          fileName: 'CSE1008_Mod1.pdf',
+          filePath: matFile3.path,
+          category: DownloadCategory.materials,
+          sizeBytes: 1024,
+          downloadedAt: DateTime(2026, 11, 19),
         ),
         DownloadedItem(
           id: 'pass_1',
@@ -281,6 +308,23 @@ void main() {
 
       expect(find.text('Materials'), findsOneWidget);
       expect(find.text('Passes'), findsOneWidget);
+      expect(
+        find.text('CSE2001 · Object Oriented Programming'),
+        findsOneWidget,
+      );
+      expect(find.text('CSE1008 · Theory of Computation'), findsOneWidget);
+      expect(find.text('Module 1 - Lecture Notes'), findsOneWidget);
+      expect(find.text('Module 2 - Inheritance'), findsOneWidget);
+      expect(find.text('Finite Automata'), findsOneWidget);
+
+      // Tapping a subject section header collapses and re-expands only that subject's files
+      await tester.tap(find.text('CSE2001 · Object Oriented Programming'));
+      await tester.pumpAndSettle();
+      expect(find.text('Module 1 - Lecture Notes'), findsNothing);
+      expect(find.text('Finite Automata'), findsOneWidget);
+
+      await tester.tap(find.text('CSE2001 · Object Oriented Programming'));
+      await tester.pumpAndSettle();
       expect(find.text('Module 1 - Lecture Notes'), findsOneWidget);
 
       // Swipe left to Passes tab
@@ -324,6 +368,20 @@ void main() {
             attendancePercentage: 90.0,
             debarStatus: 'Allowed',
           ),
+          AttendanceItem(
+            courseId: 'C2',
+            classNumber: 'AP2026271002',
+            courseCode: 'CSE2001',
+            courseName: 'Object Oriented Programming Lab',
+            courseType: 'Lab',
+            courseTypeCode: 'ELA',
+            courseSlot: 'L1+L2',
+            faculty: 'Dr. Lab Faculty',
+            attendedClasses: 10,
+            totalClasses: 10,
+            attendancePercentage: 100.0,
+            debarStatus: 'Allowed',
+          ),
         ],
         timetable: {},
         gradeHistory: GradeHistory(
@@ -361,7 +419,7 @@ void main() {
       expect(find.text('Download All Semester Materials'), findsOneWidget);
       expect(find.text('Object Oriented Programming'), findsOneWidget);
 
-      // Expand course -> lists faculties -> tap faculty -> opens CourseMaterialsPage
+      // Expand only Theory -> lists faculties once (does not expand Lab)
       await tester.tap(find.text('Object Oriented Programming'));
       await tester.pumpAndSettle();
       expect(find.text('Select Faculty'), findsOneWidget);
