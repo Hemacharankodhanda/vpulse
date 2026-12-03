@@ -75,6 +75,7 @@ class CoursePageCourse {
   });
 
   CoursePageCourse copyWith({
+    String? courseType,
     String? faculty,
     String? slot,
     String? classId,
@@ -91,7 +92,7 @@ class CoursePageCourse {
     return CoursePageCourse(
       courseCode: courseCode,
       courseTitle: courseTitle,
-      courseType: courseType,
+      courseType: courseType ?? this.courseType,
       faculty: faculty ?? this.faculty,
       slot: slot ?? this.slot,
       classId: classId ?? this.classId,

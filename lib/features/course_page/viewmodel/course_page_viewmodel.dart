@@ -85,6 +85,11 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     );
   }
 
+  String _courseKey(String courseCode, String courseType) {
+    final t = courseType.trim();
+    return t.isEmpty ? courseCode : '${courseCode}_$t';
+  }
+
   List<CoursePageCourse> _coursesFromDashboard() {
     final dashboard = switch (ref.read(dashboardViewModelProvider)) {
       AsyncData(:final value) => value,
@@ -94,16 +99,19 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     if (dashboard != null) {
       for (final a in dashboard.attendance) {
         if (a.courseCode.isEmpty) continue;
-        merged[a.courseCode] = CoursePageCourse(
+        final key = _courseKey(a.courseCode, a.courseType);
+        merged[key] = CoursePageCourse(
           courseCode: a.courseCode,
           courseTitle: a.courseName,
           courseType: a.courseType,
+          classId: a.classNumber,
         );
       }
       for (final m in dashboard.marks) {
         if (m.courseCode.isEmpty) continue;
+        final key = _courseKey(m.courseCode, m.courseType);
         merged.putIfAbsent(
-          m.courseCode,
+          key,
           () => CoursePageCourse(
             courseCode: m.courseCode,
             courseTitle: m.courseTitle,
@@ -131,7 +139,8 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     final semester = ref.read(selectedSemesterProvider);
     final session = _currentSession();
     final Map<String, CoursePageCourse> merged = {
-      for (final c in _coursesFromDashboard()) c.courseCode: c,
+      for (final c in _coursesFromDashboard())
+        _courseKey(c.courseCode, c.courseType): c,
     };
 
     if (session != null && !session.isDemo && semester != null) {
@@ -143,10 +152,19 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
         (_) {},
         (remoteCourses) {
           for (final rc in remoteCourses) {
-            final existing = merged[rc.courseCode];
-            merged[rc.courseCode] = existing != null
-                ? existing.copyWith(classId: rc.classId)
-                : rc;
+            final exactKey = _courseKey(rc.courseCode, rc.courseType);
+            final existing = merged[exactKey] ?? merged[rc.courseCode];
+            if (existing != null) {
+              merged.remove(rc.courseCode);
+              merged[exactKey] = existing.copyWith(
+                classId: rc.classId.isNotEmpty ? rc.classId : existing.classId,
+                courseType: rc.courseType.isNotEmpty
+                    ? rc.courseType
+                    : existing.courseType,
+              );
+            } else {
+              merged[exactKey] = rc;
+            }
           }
         },
       );
@@ -298,7 +316,7 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
       if (session != null &&
           !session.isDemo &&
           material.downloadUrl.isNotEmpty) {
-        final res = await _scraper.downloadAuthenticatedFile(
+        final res = await _scraper.downloadCourseMaterial(
           session: session,
           pathOrUrl: material.downloadUrl,
           defaultFileName: material.fileName,

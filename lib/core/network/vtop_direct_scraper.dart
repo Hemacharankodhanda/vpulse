@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -1669,9 +1670,9 @@ class VtopDirectScraper {
         headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
         body: {
           'verifyMenu': 'true',
-          '_csrf': _effectiveCsrf(session),
           'authorizedID': session.registrationNumber,
-          'nocache': DateTime.now().millisecondsSinceEpoch.toString(),
+          '_csrf': _effectiveCsrf(session),
+          'nocache': '@(new Date().getTime())',
         },
       );
 
@@ -1680,9 +1681,10 @@ class VtopDirectScraper {
         headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
         body: {
           '_csrf': _effectiveCsrf(session),
-          'semesterSubId': semesterSubId,
+          'paramReturnId': 'getCourseForCoursePage',
+          'semSubId': semesterSubId,
           'authorizedID': session.registrationNumber,
-          'paramCheck': 'true',
+          'x': HttpDate.format(DateTime.now().toUtc()),
         },
       );
 
@@ -1703,7 +1705,9 @@ class VtopDirectScraper {
     final courses = <CoursePageCourse>[];
     final seen = <String>{};
 
-    final options = doc.querySelectorAll('select#courseCode option, select option');
+    final options = doc.querySelectorAll(
+      'select#courseCode option, select[name="courseCode"] option, select option',
+    );
     for (final opt in options) {
       final value = (opt.attributes['value'] ?? '').trim();
       final label = opt.text.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -1715,13 +1719,23 @@ class VtopDirectScraper {
 
       final parts = label.split(' - ');
       final code = parts.isNotEmpty ? parts.first.trim() : value;
-      final title = parts.length > 1 ? parts.sublist(1).join(' - ').trim() : label;
+      String title;
+      String courseType = '';
+      if (parts.length >= 3) {
+        courseType = parts.last.trim();
+        title = parts.sublist(1, parts.length - 1).join(' - ').trim();
+      } else if (parts.length == 2) {
+        title = parts[1].trim();
+      } else {
+        title = label;
+      }
       final key = value.isNotEmpty ? value : code;
       if (seen.add(key)) {
         courses.add(
           CoursePageCourse(
             courseCode: code,
             courseTitle: title,
+            courseType: courseType,
             classId: value,
           ),
         );
@@ -1738,14 +1752,19 @@ class VtopDirectScraper {
     String? classId,
   }) async {
     try {
+      final effectiveClassId =
+          classId?.isNotEmpty == true ? classId! : courseCode;
       final slotResp = await _client.post(
         Uri.parse('$baseUrl/vtop/getSlotIdForCoursePage'),
         headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
         body: {
           '_csrf': _effectiveCsrf(session),
-          'semesterSubId': semesterSubId,
-          'courseCode': classId?.isNotEmpty == true ? classId! : courseCode,
+          'classId': effectiveClassId,
+          'praType': 'source',
+          'paramReturnId': 'getSlotIdForCoursePage',
+          'semSubId': semesterSubId,
           'authorizedID': session.registrationNumber,
+          'x': HttpDate.format(DateTime.now().toUtc()),
         },
       );
 
@@ -1759,7 +1778,7 @@ class VtopDirectScraper {
       return Right(
         parseCourseTeachersHtml(
           slotResp.body,
-          fallbackClassId: classId ?? '',
+          fallbackClassId: effectiveClassId,
         ),
       );
     } catch (e) {
@@ -1776,7 +1795,7 @@ class VtopDirectScraper {
     final seenKeys = <String>{};
 
     // 1. Check table rows with action buttons / links / radios FIRST
-    //    (VTOP returns faculty & slot rows inside a table).
+    //    (VTOP returns faculty & slot rows inside a 9-column table).
     final rows = doc.querySelectorAll('table tr');
     for (final row in rows) {
       final tds = row.querySelectorAll('td');
@@ -1788,50 +1807,69 @@ class VtopDirectScraper {
       String cId = (actionEl.attributes['data-classid'] ?? '').trim();
       String eId = (actionEl.attributes['data-erpid'] ?? '').trim();
       final onclick = actionEl.attributes['onclick'] ?? '';
-      if (cId.isEmpty && onclick.isNotEmpty) {
+      if ((cId.isEmpty || eId.isEmpty) && onclick.isNotEmpty) {
+        // VTOP: processViewStudentCourseDetail('AP2025264','70001','AP2025264000449')
+        // group(1)=semSubId, group(2)=erpId, group(3)=classId
         final match3 = RegExp(
           r'''(?:processViewStudentCourseDetail|viewCourseDetail|getCourseDetail)\s*\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]''',
         ).firstMatch(onclick);
         if (match3 != null) {
-          cId = (match3.group(2) ?? '').trim();
-          eId = (match3.group(3) ?? '').trim();
+          eId = eId.isEmpty ? (match3.group(2) ?? '').trim() : eId;
+          cId = cId.isEmpty ? (match3.group(3) ?? '').trim() : cId;
         } else {
           final match2 = RegExp(
             r'''(?:processViewStudentCourseDetail|viewCourseDetail|getCourseDetail)\s*\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]''',
           ).firstMatch(onclick);
           if (match2 != null) {
-            eId = (match2.group(1) ?? '').trim();
-            cId = (match2.group(2) ?? '').trim();
+            eId = eId.isEmpty ? (match2.group(1) ?? '').trim() : eId;
+            cId = cId.isEmpty ? (match2.group(2) ?? '').trim() : cId;
           }
         }
       }
-      if (cId.isEmpty) {
-        cId = (actionEl.attributes['value'] ?? fallbackClassId).trim();
-      }
-      if (cId.isEmpty && eId.isEmpty) continue;
 
       String faculty = '';
       String slot = '';
       String type = '';
-      for (final td in tds) {
-        if (td.querySelector('button, a, input') != null) continue;
-        final txt = td.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-        if (txt.isEmpty || RegExp(r'^\d+$').hasMatch(txt)) continue;
-        if (RegExp(r'^[A-G]\d(\+[A-G]\d|\+T[A-G]\d|\+L\d+)*$').hasMatch(txt)) {
-          slot = txt;
-        } else if (txt.contains('Theory') ||
-            txt.contains('Lab') ||
-            txt.contains('Project') ||
-            txt == 'ETH' ||
-            txt == 'ELA' ||
-            txt == 'TH') {
-          type = txt;
-        } else if (txt.length > 3 &&
-            !txt.startsWith('AP20') &&
-            !txt.toLowerCase().contains('semester')) {
-          faculty = txt;
+
+      if (tds.length >= 8) {
+        type = tds[4].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        final colClassId = tds[5].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (cId.isEmpty && colClassId.isNotEmpty) {
+          cId = colClassId;
+        }
+        slot = tds[6].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        faculty = tds[7]
+            .text
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim()
+            .replaceFirst(RegExp(r'^\d+\s*-\s*'), '');
+      } else {
+        for (final td in tds) {
+          if (td.querySelector('button, a, input') != null) continue;
+          final txt = td.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+          if (txt.isEmpty || RegExp(r'^\d+$').hasMatch(txt)) continue;
+          if (RegExp(r'^[A-G]\d([+/][A-G]\d|[+/]T[A-G]\d|[+/]L\d+)*$')
+              .hasMatch(txt)) {
+            slot = txt;
+          } else if (txt.contains('Theory') ||
+              txt.contains('Lab') ||
+              txt.contains('Project') ||
+              txt == 'ETH' ||
+              txt == 'ELA' ||
+              txt == 'TH') {
+            type = txt;
+          } else if (txt.length > 3 &&
+              !txt.startsWith('AP20') &&
+              !txt.toLowerCase().contains('semester')) {
+            faculty = txt.replaceFirst(RegExp(r'^\d+\s*-\s*'), '');
+          }
         }
       }
+
+      if (cId.isEmpty) {
+        cId = (actionEl.attributes['value'] ?? fallbackClassId).trim();
+      }
+      if (cId.isEmpty && eId.isEmpty) continue;
 
       if (faculty.isEmpty) {
         faculty = slot.isNotEmpty ? 'Slot $slot' : 'Course Faculty';
@@ -1926,11 +1964,11 @@ class VtopDirectScraper {
         headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
         body: {
           '_csrf': _effectiveCsrf(session),
-          'semesterSubId': semesterSubId,
-          'courseCode': courseCode,
-          if (classId.isNotEmpty) 'classId': classId,
+          'semSubId': semesterSubId,
           if (erpId.isNotEmpty) 'erpId': erpId,
+          if (classId.isNotEmpty) 'classId': classId,
           'authorizedID': session.registrationNumber,
+          'x': HttpDate.format(DateTime.now().toUtc()),
         },
       );
 
@@ -1949,6 +1987,47 @@ class VtopDirectScraper {
     }
   }
 
+  /// Downloads a course material file using VTOP's authenticated GET query
+  /// parameters (`authorizedID`, `_csrf`, `x`).
+  Future<Either<Failure, ({Uint8List bytes, String fileName})>>
+      downloadCourseMaterial({
+    required UserSession session,
+    required String pathOrUrl,
+    required String defaultFileName,
+  }) async {
+    var resolved = pathOrUrl.trim();
+    if (!resolved.startsWith('http') && !resolved.contains('authorizedID=')) {
+      final sep = resolved.contains('?') ? '&' : '?';
+      final reg = Uri.encodeQueryComponent(session.registrationNumber);
+      final csrf = Uri.encodeQueryComponent(_effectiveCsrf(session));
+      final x = Uri.encodeQueryComponent(HttpDate.format(DateTime.now().toUtc()));
+      resolved = '$resolved${sep}authorizedID=$reg&_csrf=$csrf&x=$x';
+    }
+    return downloadAuthenticatedFile(
+      session: session,
+      pathOrUrl: resolved,
+      defaultFileName: defaultFileName,
+    );
+  }
+
+  static String? _extractVtopDownloadPath(String raw) {
+    if (raw.isEmpty) return null;
+    final cleaned = raw.replaceAll('&#39;', "'").replaceAll('&quot;', '"');
+    final match = RegExp(
+      r'''vtopDownload\s*\(\s*['"]([^'"]+)['"]\s*\)''',
+    ).firstMatch(cleaned);
+    return match?.group(1)?.trim();
+  }
+
+  static String _normalizeVtopMaterialUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('http')) return trimmed;
+    if (trimmed.startsWith('/vtop/')) return trimmed;
+    if (trimmed.startsWith('vtop/')) return '/$trimmed';
+    if (trimmed.startsWith('/')) return '/vtop$trimmed';
+    return '/vtop/$trimmed';
+  }
+
   static List<CourseMaterialItem> parseCourseMaterialsHtml(
     String html,
     String courseCode,
@@ -1958,60 +2037,128 @@ class VtopDirectScraper {
     final results = <CourseMaterialItem>[];
     final seenUrls = <String>{};
 
-    final rows = doc.querySelectorAll('table tr');
-    for (int r = 0; r < rows.length; r++) {
-      final links = rows[r].querySelectorAll(
-        'a[href], a[data-url], a[onclick], button[onclick], button[data-url]',
-      );
-      if (links.isEmpty) continue;
+    void tryAddLink({
+      required dom.Element element,
+      required String dateText,
+      required String topicText,
+      bool allowNonDownload = false,
+    }) {
+      final href = (element.attributes['href'] ?? '').trim();
+      final dataUrl = (element.attributes['data-url'] ?? '').trim();
+      final onclick = (element.attributes['onclick'] ?? '').trim();
 
-      final tds = rows[r].querySelectorAll('td');
-      final dateText =
-          tds.length > 1 ? tds[1].text.replaceAll(RegExp(r'\s+'), ' ').trim() : '';
-      final topicText =
-          tds.length > 2 ? tds[2].text.replaceAll(RegExp(r'\s+'), ' ').trim() : '';
+      String rawUrl = _extractVtopDownloadPath(href) ??
+          _extractVtopDownloadPath(onclick) ??
+          '';
 
-      for (final a in links) {
-        String url =
-            (a.attributes['data-url'] ?? a.attributes['href'] ?? '').trim();
-        if (url.isEmpty || url == '#' || url.startsWith('javascript')) {
-          final onclick = a.attributes['onclick'] ?? '';
-          final match = RegExp(r'''['"](/vtop/[^'"]+)['"]''').firstMatch(onclick);
+      if (rawUrl.isEmpty) {
+        if (dataUrl.isNotEmpty && !dataUrl.startsWith('javascript')) {
+          rawUrl = dataUrl;
+        } else if (href.isNotEmpty &&
+            href != '#' &&
+            !href.startsWith('javascript')) {
+          rawUrl = href;
+        } else if (onclick.isNotEmpty) {
+          final match =
+              RegExp(r'''['"](/vtop/[^'"]+)['"]''').firstMatch(onclick);
           if (match != null) {
-            url = match.group(1) ?? '';
+            rawUrl = match.group(1) ?? '';
           }
         }
-        if (url.isEmpty || url == '#' || url.startsWith('javascript')) continue;
-        final lowerUrl = url.toLowerCase();
-        if (!lowerUrl.contains('download') &&
-            !lowerUrl.contains('material') &&
-            !lowerUrl.contains('syllabus') &&
-            !lowerUrl.contains('file') &&
-            !lowerUrl.contains('.pdf')) {
-          continue;
-        }
-        if (!seenUrls.add(url)) continue;
+      }
 
-        final linkText = a.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-        final title = linkText.isNotEmpty
-            ? linkText
-            : (topicText.isNotEmpty ? topicText : 'Material ${results.length + 1}');
-        final cleanFile =
-            '${courseCode}_${title.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_')}.pdf';
+      if (rawUrl.isEmpty ||
+          rawUrl == '#' ||
+          rawUrl.startsWith('javascript')) {
+        return;
+      }
 
-        results.add(
-          CourseMaterialItem(
-            id: '${courseCode}_${url.hashCode}',
-            courseCode: courseCode,
-            courseTitle: courseTitle,
-            title: title,
-            topic: topicText.isNotEmpty ? topicText : 'Course Material',
-            date: dateText,
-            downloadUrl: url,
-            fileName: cleanFile,
-          ),
+      final url = _normalizeVtopMaterialUrl(rawUrl);
+      final lowerUrl = url.toLowerCase();
+      // Skip the bulk "Download All" zip button when listing individual materials.
+      if (lowerUrl.contains('allcoursemeterialdownload') ||
+          lowerUrl.contains('allcoursematerialdownload')) {
+        return;
+      }
+      if (!allowNonDownload &&
+          !lowerUrl.contains('download') &&
+          !lowerUrl.contains('material') &&
+          !lowerUrl.contains('syllabus') &&
+          !lowerUrl.contains('file') &&
+          !lowerUrl.contains('.pdf')) {
+        return;
+      }
+      if (!seenUrls.add(url)) return;
+
+      final linkText = element.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final isSyllabus = lowerUrl.contains('syllabus');
+      final title = linkText.isNotEmpty
+          ? linkText
+          : (isSyllabus
+              ? 'Course Syllabus'
+              : (topicText.isNotEmpty
+                  ? topicText
+                  : 'Material ${results.length + 1}'));
+      final cleanFile =
+          '${courseCode}_${title.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_')}.pdf';
+
+      results.add(
+        CourseMaterialItem(
+          id: '${courseCode}_${url.hashCode}',
+          courseCode: courseCode,
+          courseTitle: courseTitle,
+          title: title,
+          topic: isSyllabus
+              ? 'Syllabus'
+              : (topicText.isNotEmpty ? topicText : 'Course Material'),
+          date: dateText,
+          downloadUrl: url,
+          fileName: cleanFile,
+        ),
+      );
+    }
+
+    // 1. Parse lecture / material table rows first.
+    final rows = doc.querySelectorAll('table tr');
+    for (int r = 0; r < rows.length; r++) {
+      final tds = rows[r].querySelectorAll('td');
+      if (tds.isEmpty) continue;
+
+      String dateText = '';
+      String topicText = '';
+      Iterable<dom.Element> links;
+
+      if (tds.length >= 5) {
+        final spans = tds[1].querySelectorAll('span');
+        dateText = (spans.isNotEmpty ? spans.first.text : tds[1].text)
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        topicText = tds[3].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        links = tds[4].querySelectorAll(
+          'a[href], a[data-url], a[onclick], button[onclick], button[data-url]',
+        );
+      } else {
+        dateText = tds.length > 1
+            ? tds[1].text.replaceAll(RegExp(r'\s+'), ' ').trim()
+            : '';
+        topicText = tds.length > 2
+            ? tds[2].text.replaceAll(RegExp(r'\s+'), ' ').trim()
+            : '';
+        links = rows[r].querySelectorAll(
+          'a[href], a[data-url], a[onclick], button[onclick], button[data-url]',
         );
       }
+
+      for (final a in links) {
+        tryAddLink(element: a, dateText: dateText, topicText: topicText);
+      }
+    }
+
+    // 2. Also capture any top-level syllabus / vtopDownload links outside lecture rows.
+    for (final a in doc.querySelectorAll(
+      'a[href*="vtopDownload"], a[onclick*="vtopDownload"], button[onclick*="vtopDownload"]',
+    )) {
+      tryAddLink(element: a, dateText: '', topicText: 'Course Material');
     }
 
     return results;

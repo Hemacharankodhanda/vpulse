@@ -146,6 +146,86 @@ void main() {
       expect(teachers.first.classId, 'AP2026271001');
       expect(teachers.first.erpId, 'EMP101');
     });
+
+    test('parses real VTOP Course Page courses, 9-col teachers & vtopDownload materials', () {
+      const coursesHtml = '''
+      <select id="courseCode" name="courseCode">
+        <option value="">-- Choose Course --</option>
+        <option value="AP2025264000388">CSE1008 - Theory of Computation - TH</option>
+        <option value="AP2025264000421">CSE4004 - Web Technologies - ELA</option>
+      </select>
+      ''';
+      final courses = VtopDirectScraper.parseCoursePageCoursesHtml(coursesHtml);
+      expect(courses.length, 2);
+      expect(courses[0].courseCode, 'CSE1008');
+      expect(courses[0].courseTitle, 'Theory of Computation');
+      expect(courses[0].courseType, 'TH');
+      expect(courses[0].classId, 'AP2025264000388');
+      expect(courses[1].courseType, 'ELA');
+
+      const slotsHtml = '''
+      <table>
+        <tr>
+          <th>Sl.No.</th><th>Class Group</th><th>Course Code</th><th>Course Title</th>
+          <th>Course Type</th><th>Class Id</th><th>Slot</th><th>Faculty</th><th>View</th>
+        </tr>
+        <tr>
+          <td>1</td><td>ALL</td><td>CSE1008</td><td>Theory of Computation</td>
+          <td>TH</td><td>AP2025264000449</td><td>A1/TA1/TAA1</td>
+          <td>70001 - Test Faculty - SCOPE</td>
+          <td>
+            <button onclick="javascript: processViewStudentCourseDetail('AP2025264','70001','AP2025264000449');">View</button>
+          </td>
+        </tr>
+      </table>
+      ''';
+      final teachers = VtopDirectScraper.parseCourseTeachersHtml(slotsHtml);
+      expect(teachers.length, 1);
+      expect(teachers.first.erpId, '70001');
+      expect(teachers.first.classId, 'AP2025264000449');
+      expect(teachers.first.slot, 'A1/TA1/TAA1');
+      expect(teachers.first.courseType, 'TH');
+      expect(teachers.first.facultyName, 'Test Faculty - SCOPE');
+
+      const detailHtml = '''
+      <div>
+        <a href="javascript:vtopDownload('academics/common/allCourseMeterialDownload/1/1/AP2025264/AP2025264000421')">Download All</a>
+        <a href="javascript:vtopDownload('courseSyllabusDownload/AM_CSE1008_00200/TH')">Course Syllabus</a>
+      </div>
+      <table>
+        <tr>
+          <th>Sl.No.</th><th>Lecture Date</th><th>Lecture Day</th><th>Lecture Topic</th><th>Reference Material</th>
+        </tr>
+        <tr>
+          <td>1</td>
+          <td><span>10-Dec-2025</span><span>[10-12-2025]</span></td>
+          <td>Wednesday</td>
+          <td>Finite Automata Introduction</td>
+          <td>
+            <a href="javascript:vtopDownload('downloadPdf/AP2025264/AP2025264000421/19/10-12-2025')">Lecture 1 Notes</a>
+          </td>
+        </tr>
+      </table>
+      ''';
+      final materials = VtopDirectScraper.parseCourseMaterialsHtml(
+        detailHtml,
+        'CSE1008',
+        'Theory of Computation',
+      );
+      expect(materials.length, 2);
+      expect(materials[0].title, 'Lecture 1 Notes');
+      expect(materials[0].topic, 'Finite Automata Introduction');
+      expect(materials[0].date, '10-Dec-2025');
+      expect(
+        materials[0].downloadUrl,
+        '/vtop/downloadPdf/AP2025264/AP2025264000421/19/10-12-2025',
+      );
+      expect(materials[1].title, 'Course Syllabus');
+      expect(
+        materials[1].downloadUrl,
+        '/vtop/courseSyllabusDownload/AM_CSE1008_00200/TH',
+      );
+    });
   });
 
   group('DownloadsPage & CoursePageScreen', () {
