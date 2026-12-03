@@ -2151,18 +2151,67 @@ class _ApplyOutingBottomSheet extends StatefulWidget {
 }
 
 class _ApplyOutingBottomSheetState extends State<_ApplyOutingBottomSheet> {
+  static final DateFormat _dateFormat = DateFormat('dd-MMM-yyyy');
+
   int _outingType = 0; // 0: General, 1: Weekend
+  late DateTime _fromDate;
+  late DateTime _toDate;
 
   final _placeController = TextEditingController();
   final _purposeController = TextEditingController();
-  final _fromDateController = TextEditingController(text: 'Today');
+  late final TextEditingController _fromDateController;
   final _fromTimeController = TextEditingController(text: '09:00 AM');
-  final _toDateController = TextEditingController(text: 'Today');
+  late final TextEditingController _toDateController;
   final _toTimeController = TextEditingController(text: '06:00 PM');
   final _contactPersonController = TextEditingController();
   final _contactPhoneController = TextEditingController();
 
   bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _fromDate = DateTime(now.year, now.month, now.day);
+    _toDate = _fromDate;
+    _fromDateController =
+        TextEditingController(text: _dateFormat.format(_fromDate));
+    _toDateController =
+        TextEditingController(text: _dateFormat.format(_toDate));
+  }
+
+  Future<void> _pickDate({required bool isFrom}) async {
+    unawaited(HapticFeedback.selectionClick());
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final firstDate = isFrom ? today : _fromDate;
+    final initial = isFrom
+        ? (_fromDate.isBefore(today) ? today : _fromDate)
+        : (_toDate.isBefore(_fromDate) ? _fromDate : _toDate);
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: firstDate,
+      lastDate: today.add(const Duration(days: 365)),
+      helpText: isFrom ? 'Select Departure Date' : 'Select Return Date',
+    );
+    if (picked == null || !mounted) return;
+
+    setState(() {
+      if (isFrom) {
+        _fromDate = picked;
+        _fromDateController.text = _dateFormat.format(_fromDate);
+        if (_toDate.isBefore(_fromDate)) {
+          _toDate = _fromDate;
+          _toDateController.text = _dateFormat.format(_toDate);
+        }
+      } else {
+        _toDate = picked;
+        _toDateController.text = _dateFormat.format(_toDate);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -2272,6 +2321,9 @@ class _ApplyOutingBottomSheetState extends State<_ApplyOutingBottomSheet> {
                     'Departure Date',
                     _fromDateController,
                     'dd-MMM-yyyy',
+                    readOnly: true,
+                    suffixIcon: Icons.calendar_today_rounded,
+                    onTap: () => _pickDate(isFrom: true),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -2293,6 +2345,9 @@ class _ApplyOutingBottomSheetState extends State<_ApplyOutingBottomSheet> {
                     'Return Date',
                     _toDateController,
                     'dd-MMM-yyyy',
+                    readOnly: true,
+                    suffixIcon: Icons.calendar_today_rounded,
+                    onTap: () => _pickDate(isFrom: false),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -2358,8 +2413,12 @@ class _ApplyOutingBottomSheetState extends State<_ApplyOutingBottomSheet> {
   Widget _buildInputField(
     String label,
     TextEditingController controller,
-    String hint,
-  ) {
+    String hint, {
+    bool readOnly = false,
+    VoidCallback? onTap,
+    IconData? suffixIcon,
+  }) {
+    final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2376,6 +2435,8 @@ class _ApplyOutingBottomSheetState extends State<_ApplyOutingBottomSheet> {
           ),
           child: TextField(
             controller: controller,
+            readOnly: readOnly,
+            onTap: onTap,
             style: context.rowTitle,
             decoration: InputDecoration(
               hintText: hint,
@@ -2383,6 +2444,13 @@ class _ApplyOutingBottomSheetState extends State<_ApplyOutingBottomSheet> {
               border: InputBorder.none,
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              suffixIcon: suffixIcon != null
+                  ? Icon(suffixIcon, size: 17, color: colors.primary)
+                  : null,
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 28,
+                minHeight: 28,
+              ),
             ),
           ),
         ),
