@@ -108,7 +108,6 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
 
   Widget _buildContent(BuildContext context, List<AttendanceItem> list) {
     final currentSemester = ref.watch(selectedSemesterProvider);
-    final status = context.statusColors;
     final colors = context.colors;
 
     final theoryList = list.where((a) => a.isTheory).toList();
@@ -144,7 +143,6 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
       AttendanceCategory.theory => (theoryPct, theoryList.length),
       AttendanceCategory.lab => (labPct, labList.length),
     };
-    final isSafe = activePct >= 75.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -197,14 +195,14 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
           ),
         ),
 
-        // 2. Material You Tonal Compliance Hero Card
+        // 2. Material You Overall Attendance Hero Card
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
           child: PixelEntrance(
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: isSafe ? colors.primaryContainer : colors.errorContainer,
+                color: colors.primaryContainer,
                 borderRadius: AppRadii.heroBorder,
               ),
               child: Column(
@@ -220,9 +218,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                             Text(
                               '${activePct.toStringAsFixed(1)}%',
                               style: context.keyNumber.copyWith(
-                                color: isSafe
-                                    ? colors.onPrimaryContainer
-                                    : colors.onErrorContainer,
+                                color: colors.onPrimaryContainer,
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -232,20 +228,18 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: isSafe ? status.healthy : colors.error,
+                                color: colors.primary,
                                 borderRadius: AppRadii.pillBorder,
                               ),
                               child: Text(
-                                isSafe
-                                    ? 'Safe · 75% required'
-                                    : 'At risk · 75% required',
+                                'Overall Attendance',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontFamily: context.rowTitle.fontFamily,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: isSafe ? Colors.white : colors.onError,
+                                  color: colors.onPrimary,
                                 ),
                               ),
                             ),
@@ -259,17 +253,13 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                         strokeWidth: 3.5,
                         waveAmplitude: 1.6,
                         waveCount: 7,
-                        color: isSafe ? status.healthy : colors.error,
-                        trackColor: (isSafe
-                                ? colors.onPrimaryContainer
-                                : colors.onErrorContainer)
-                            .withValues(alpha: 0.16),
+                        color: colors.primary,
+                        trackColor:
+                            colors.onPrimaryContainer.withValues(alpha: 0.16),
                         centerChild: Icon(
-                          isSafe
-                              ? Icons.verified_rounded
-                              : Icons.warning_amber_rounded,
+                          Icons.fact_check_outlined,
                           size: 20,
-                          color: isSafe ? status.healthy : colors.error,
+                          color: colors.primary,
                         ),
                       ),
                     ],
@@ -280,15 +270,9 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                     height: 12,
                     strokeWidth: 3.5,
                     waveAmplitude: 2.3,
-                    color: isSafe ? status.healthy : colors.error,
-                    trackColor: (isSafe
-                            ? colors.onPrimaryContainer
-                            : colors.onErrorContainer)
-                        .withValues(alpha: 0.16),
-                    threshold: 0.75,
-                    thresholdColor: isSafe
-                        ? colors.onPrimaryContainer
-                        : colors.onErrorContainer,
+                    color: colors.primary,
+                    trackColor:
+                        colors.onPrimaryContainer.withValues(alpha: 0.16),
                   ),
                 ],
               ),
