@@ -271,12 +271,22 @@ class VtopClientService {
     throw const VtopAuthenticationException('Max retries exceeded while communicating with VTOP.');
   }
 
+  Future<VtopClient> refreshSession({
+    required String username,
+    required String password,
+  }) {
+    if (!_otpPending) {
+      resetClient();
+    }
+    return getClient(username: username, password: password);
+  }
+
   Future<T> _runWithAutoRelogin<T>({
     required Future<T> Function(VtopClient client) operation,
     String? username,
     String? password,
   }) async {
-    if (_client != null && _isInitialized) {
+    if (_client != null && _isInitialized && !_isSessionNearExpiry()) {
       try {
         return await operation(_client!);
       } on VtopSessionExpiredException {

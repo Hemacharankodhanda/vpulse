@@ -1,10 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fpdart/fpdart.dart';
+import '../../../core/errors/failure.dart';
 import '../../../core/models/user_session.dart';
 import '../../../core/network/vtop_direct_scraper.dart';
+import '../../../core/providers/core_providers.dart';
 import '../../../core/services/downloads/downloaded_item.dart';
 import '../../../core/services/downloads/downloads_service.dart';
 import '../../../core/services/downloads/pdf_document_builder.dart';
+import '../../../core/services/vtop/vtop_service.dart';
 import '../../auth/viewmodel/auth_viewmodel.dart';
 import '../../auth/viewmodel/semester_viewmodel.dart';
 import '../../dashboard/viewmodel/dashboard_viewmodel.dart';
@@ -133,6 +137,76 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     return authState is AuthAuthenticated ? authState.session : null;
   }
 
+  UserSession _withActiveVtopSession(UserSession session) {
+    final vtop = VtopClientService.instance;
+    final cookie = vtop.activeCookieHeader;
+    final csrf = vtop.activeCsrfToken;
+    if (vtop.isAuthenticated &&
+        cookie != null &&
+        cookie.isNotEmpty &&
+        csrf != null &&
+        csrf.isNotEmpty) {
+      return UserSession(
+        registrationNumber: session.registrationNumber,
+        cookie: cookie,
+        csrfToken: csrf,
+        userAgent: session.userAgent,
+      );
+    }
+    return session;
+  }
+
+  Future<(String, String?)> _readSavedCredentials(UserSession session) async {
+    try {
+      final storage = ref.read(secureStorageProvider);
+      final savedUser = await storage.read(key: 'vtop_saved_username');
+      final savedPass = await storage.read(key: 'vtop_saved_password');
+      return (
+        (savedUser != null && savedUser.isNotEmpty)
+            ? savedUser
+            : session.registrationNumber,
+        savedPass,
+      );
+    } catch (_) {
+      return (session.registrationNumber, null);
+    }
+  }
+
+  Future<Either<Failure, T>> _runWithSessionRecovery<T>(
+    UserSession session,
+    Future<Either<Failure, T>> Function(UserSession activeSession) action,
+  ) async {
+    final vtop = VtopClientService.instance;
+    final (savedUser, savedPass) = await _readSavedCredentials(session);
+
+    if (savedPass != null &&
+        savedPass.isNotEmpty &&
+        (!vtop.isAuthenticated || vtop.isSessionExpired())) {
+      try {
+        await vtop.getClient(username: savedUser, password: savedPass);
+      } catch (e) {
+        return Left(AuthenticationFailure('Session refresh failed: $e'));
+      }
+    }
+
+    var res = await action(_withActiveVtopSession(session));
+    final isExpired = res.fold(
+      (failure) => failure is AuthenticationFailure,
+      (_) => false,
+    );
+
+    if (isExpired && savedPass != null && savedPass.isNotEmpty) {
+      try {
+        await vtop.refreshSession(username: savedUser, password: savedPass);
+        res = await action(_withActiveVtopSession(session));
+      } catch (e) {
+        return Left(AuthenticationFailure('Session refresh failed: $e'));
+      }
+    }
+
+    return res;
+  }
+
   Future<void> loadCourses() async {
     state = state.copyWith(isLoadingCourses: true, clearError: true);
 
@@ -144,9 +218,12 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     };
 
     if (session != null && !session.isDemo && semester != null) {
-      final res = await _scraper.fetchCoursePageCourses(
-        session: session,
-        semesterSubId: semester.id,
+      final res = await _runWithSessionRecovery(
+        session,
+        (active) => _scraper.fetchCoursePageCourses(
+          session: active,
+          semesterSubId: semester.id,
+        ),
       );
       res.fold(
         (_) {},
@@ -217,16 +294,24 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     final session = _currentSession();
 
     List<CourseTeacherSlot> teachers = const [];
+    bool succeeded = true;
+    String? errorMsg;
 
     if (session != null && !session.isDemo && semester != null) {
-      final res = await _scraper.fetchCourseTeachers(
-        session: session,
-        semesterSubId: semester.id,
-        courseCode: course.courseCode,
-        classId: course.classId,
+      final res = await _runWithSessionRecovery(
+        session,
+        (active) => _scraper.fetchCourseTeachers(
+          session: active,
+          semesterSubId: semester.id,
+          courseCode: course.courseCode,
+          classId: course.classId,
+        ),
       );
       res.fold(
-        (_) {},
+        (f) {
+          succeeded = false;
+          errorMsg = f.message;
+        },
         (list) => teachers = list,
       );
     }
@@ -245,10 +330,13 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
         latestIdx,
         state.courses[latestIdx].copyWith(
           teachers: teachers,
-          teachersLoaded: true,
+          teachersLoaded: succeeded,
           isLoadingTeachers: false,
         ),
       );
+    }
+    if (errorMsg != null) {
+      state = state.copyWith(errorMessage: errorMsg);
     }
     return teachers;
   }
@@ -315,18 +403,26 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     final session = _currentSession();
 
     List<CourseMaterialItem> items = const [];
+    bool succeeded = true;
+    String? errorMsg;
 
     if (session != null && !session.isDemo && semester != null) {
-      final res = await _scraper.fetchCourseMaterials(
-        session: session,
-        semesterSubId: semester.id,
-        courseCode: course.courseCode,
-        courseTitle: course.courseTitle,
-        classId: effectiveTeacher?.classId ?? course.classId,
-        erpId: effectiveTeacher?.erpId ?? course.erpId,
+      final res = await _runWithSessionRecovery(
+        session,
+        (active) => _scraper.fetchCourseMaterials(
+          session: active,
+          semesterSubId: semester.id,
+          courseCode: course.courseCode,
+          courseTitle: course.courseTitle,
+          classId: effectiveTeacher?.classId ?? course.classId,
+          erpId: effectiveTeacher?.erpId ?? course.erpId,
+        ),
       );
       res.fold(
-        (_) {},
+        (f) {
+          succeeded = false;
+          errorMsg = f.message;
+        },
         (list) => items = list,
       );
     }
@@ -346,10 +442,13 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
         state.courses[latestIdx].copyWith(
           selectedTeacher: effectiveTeacher,
           materials: items,
-          materialsLoaded: true,
+          materialsLoaded: succeeded,
           isLoading: false,
         ),
       );
+    }
+    if (errorMsg != null) {
+      state = state.copyWith(errorMessage: errorMsg);
     }
     return items;
   }
@@ -367,10 +466,13 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
       if (session != null &&
           !session.isDemo &&
           material.downloadUrl.isNotEmpty) {
-        final res = await _scraper.downloadCourseMaterial(
-          session: session,
-          pathOrUrl: material.downloadUrl,
-          defaultFileName: material.fileName,
+        final res = await _runWithSessionRecovery(
+          session,
+          (active) => _scraper.downloadCourseMaterial(
+            session: active,
+            pathOrUrl: material.downloadUrl,
+            defaultFileName: material.fileName,
+          ),
         );
         final failureOrData = res.fold(
           (f) => f,

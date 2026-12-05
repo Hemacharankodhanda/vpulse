@@ -96,9 +96,9 @@ class _GlobalOtpSheetState extends ConsumerState<GlobalOtpSheet>
   }
 
   Future<void> _submitOtp() async {
-    final pin = _pinController.text.trim();
-    if (pin.length != 6) {
-      setState(() => _errorMessage = 'Please enter all 6 digits of the OTP.');
+    final pin = _pinController.text.replaceAll(RegExp(r'\s+'), '');
+    if (pin.isEmpty) {
+      setState(() => _errorMessage = 'Please enter the OTP.');
       return;
     }
 
@@ -251,7 +251,7 @@ class _GlobalOtpSheetState extends ConsumerState<GlobalOtpSheet>
             const SizedBox(height: 16),
 
             Text(
-              'VTOP has dispatched a 6-digit verification code to your registered email/mobile. Please enter it below to proceed.',
+              'VTOP has dispatched a verification OTP to your registered email/mobile. Enter it exactly as shown (case-sensitive).',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.4,
@@ -321,23 +321,27 @@ class _GlobalOtpSheetState extends ConsumerState<GlobalOtpSheet>
             TextField(
               controller: _pinController,
               focusNode: _focusNode,
-              keyboardType: TextInputType.number,
+              keyboardType: TextInputType.visiblePassword,
+              autocorrect: false,
+              enableSuggestions: false,
+              textCapitalization: TextCapitalization.none,
               inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
+                LengthLimitingTextInputFormatter(24),
               ],
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 24,
+                fontSize: 20,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 14,
+                letterSpacing: 3,
                 fontFeatures: [FontFeature.tabularFigures()],
               ),
               decoration: InputDecoration(
-                hintText: '••••••',
+                hintText: 'Enter VTOP OTP',
                 hintStyle: TextStyle(
-                  letterSpacing: 14,
-                  color: colors.onSurfaceVariant.withValues(alpha: 0.4),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.5,
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.45),
                 ),
                 filled: true,
                 fillColor: context.surfaceWellColor,
@@ -356,11 +360,6 @@ class _GlobalOtpSheetState extends ConsumerState<GlobalOtpSheet>
                   borderSide: BorderSide(color: colors.primary, width: 1.5),
                 ),
               ),
-              onChanged: (value) {
-                if (value.trim().length == 6 && !_isSubmitting) {
-                  _submitOtp();
-                }
-              },
               onSubmitted: (_) => _submitOtp(),
             ),
             const SizedBox(height: 18),

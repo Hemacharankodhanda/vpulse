@@ -1538,6 +1538,19 @@ class VtopDirectScraper {
     return results;
   }
 
+  bool _isSessionExpiredResponse(http.Response response) {
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      return true;
+    }
+    final path = response.request?.url.path.toLowerCase() ?? '';
+    if (path.contains('/login')) return true;
+    final lower = response.body.toLowerCase();
+    return lower.contains('session expired') ||
+        lower.contains('session timed out') ||
+        lower.contains('id="vtoploginform"') ||
+        lower.contains('name="captchastr"');
+  }
+
   /// Downloads raw bytes from an authenticated VTOP endpoint (GET or POST).
   Future<Either<Failure, ({Uint8List bytes, String fileName})>>
       downloadAuthenticatedFile({
@@ -1569,6 +1582,11 @@ class VtopDirectScraper {
       final contentType = (response.headers['content-type'] ?? '').toLowerCase();
       if (contentType.contains('text/html') &&
           !defaultFileName.toLowerCase().endsWith('.html')) {
+        if (_isSessionExpiredResponse(response)) {
+          return const Left(
+            AuthenticationFailure('VTOP session expired. Re-authenticating...'),
+          );
+        }
         return const Left(
           UnexpectedFailure('VTOP returned an HTML page instead of a file.'),
         );
@@ -1665,7 +1683,7 @@ class VtopDirectScraper {
     required String semesterSubId,
   }) async {
     try {
-      await _client.post(
+      final initResp = await _client.post(
         Uri.parse('$baseUrl/vtop/academics/common/StudentCoursePage'),
         headers: _buildHeaders(session: session, referer: '$baseUrl/vtop/content'),
         body: {
@@ -1675,6 +1693,11 @@ class VtopDirectScraper {
           'nocache': '@(new Date().getTime())',
         },
       );
+      if (_isSessionExpiredResponse(initResp)) {
+        return const Left(
+          AuthenticationFailure('VTOP session expired. Re-authenticating...'),
+        );
+      }
 
       final response = await _client.post(
         Uri.parse('$baseUrl/vtop/getCourseForCoursePage'),
@@ -1688,6 +1711,11 @@ class VtopDirectScraper {
         },
       );
 
+      if (_isSessionExpiredResponse(response)) {
+        return const Left(
+          AuthenticationFailure('VTOP session expired. Re-authenticating...'),
+        );
+      }
       if (response.statusCode != 200) {
         return Left(
           UnexpectedFailure('Course Page returned HTTP ${response.statusCode}'),
@@ -1768,6 +1796,11 @@ class VtopDirectScraper {
         },
       );
 
+      if (_isSessionExpiredResponse(slotResp)) {
+        return const Left(
+          AuthenticationFailure('VTOP session expired. Re-authenticating...'),
+        );
+      }
       if (slotResp.statusCode != 200) {
         return Left(
           UnexpectedFailure(
@@ -1972,6 +2005,11 @@ class VtopDirectScraper {
         },
       );
 
+      if (_isSessionExpiredResponse(detailResp)) {
+        return const Left(
+          AuthenticationFailure('VTOP session expired. Re-authenticating...'),
+        );
+      }
       if (detailResp.statusCode != 200) {
         return Left(
           UnexpectedFailure(

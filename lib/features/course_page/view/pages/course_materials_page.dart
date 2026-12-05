@@ -329,10 +329,25 @@ class _CourseMaterialsPageState extends ConsumerState<CourseMaterialsPage> {
                 )
               else if (materials.isEmpty)
                 AppEmptyState(
-                  icon: Icons.folder_off_outlined,
-                  title: 'No materials found',
-                  description:
+                  icon: state.errorMessage != null
+                      ? Icons.refresh_rounded
+                      : Icons.folder_off_outlined,
+                  title: state.errorMessage != null
+                      ? 'Could not load materials'
+                      : 'No materials found',
+                  description: state.errorMessage ??
                       '${widget.teacher.facultyName} has not uploaded materials for this course yet.',
+                  actionLabel: state.errorMessage != null ? 'Retry' : null,
+                  onAction: state.errorMessage != null
+                      ? () => ref
+                          .read(coursePageViewModelProvider.notifier)
+                          .selectTeacherForCourse(
+                            widget.courseCode,
+                            widget.teacher,
+                            courseType: widget.courseType,
+                            classId: widget.classId,
+                          )
+                      : null,
                 )
               else
                 PixelGroupedList(

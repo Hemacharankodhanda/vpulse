@@ -187,7 +187,7 @@ class _AuthLoginPageState extends ConsumerState<AuthLoginPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Enter the 6-digit code dispatched to your registered email.',
+                            'Enter the OTP dispatched to your registered email (case-sensitive).',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -196,10 +196,13 @@ class _AuthLoginPageState extends ConsumerState<AuthLoginPage> {
                           const SizedBox(height: 16),
                           TextField(
                             controller: _otpController,
-                            keyboardType: TextInputType.number,
+                            keyboardType: TextInputType.visiblePassword,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            textCapitalization: TextCapitalization.none,
                             decoration: _fieldDecoration(
                               context,
-                              labelText: '6-digit OTP',
+                              labelText: 'VTOP OTP',
                               prefixIcon: Icons.pin_outlined,
                             ),
                           ),
@@ -320,7 +323,7 @@ class _AuthLoginPageState extends ConsumerState<AuthLoginPage> {
   }
 
   void _submitOtp(Map<String, dynamic> challenge) {
-    final otp = _otpController.text.trim();
+    final otp = _otpController.text.replaceAll(RegExp(r'\s+'), '');
     if (otp.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
