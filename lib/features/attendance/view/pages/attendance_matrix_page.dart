@@ -138,11 +138,6 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
     }
     final labPct = labConducted > 0 ? (labAttended / labConducted * 100) : 0.0;
 
-    final (activePct, _) = switch (_selectedCategory) {
-      AttendanceCategory.theory => (theoryPct, theoryList.length),
-      AttendanceCategory.lab => (labPct, labList.length),
-    };
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -194,111 +189,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
           ),
         ),
 
-        // 2. Material You Overall Attendance Hero Card
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
-          child: PixelEntrance(
-            child: Container(
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: AppRadii.heroBorder,
-                boxShadow: context.cardShadow,
-              ),
-              child: ClipRRect(
-                borderRadius: AppRadii.heroBorder,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      right: -30,
-                      top: -40,
-                      child: PixelWatermarkShape(
-                        kind: PixelShapeKind.scallop12,
-                        size: 165,
-                        color: colors.primary.withValues(alpha: 0.11),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    RollingText(
-                                      '${activePct.toStringAsFixed(1)}%',
-                                      style: context.keyNumber.copyWith(
-                                        color: colors.onPrimaryContainer,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 11,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: colors.primary,
-                                        borderRadius: AppRadii.pillBorder,
-                                      ),
-                                      child: Text(
-                                        'Overall Attendance',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontFamily: context.rowTitle.fontFamily,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: colors.onPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              PixelWavyRing(
-                                value: (activePct / 100.0).clamp(0.0, 1.0),
-                                size: 54,
-                                strokeWidth: 3.5,
-                                waveAmplitude: 1.6,
-                                waveCount: 7,
-                                color: colors.primary,
-                                trackColor: colors.onPrimaryContainer
-                                    .withValues(alpha: 0.16),
-                                centerChild: Icon(
-                                  Icons.fact_check_outlined,
-                                  size: 20,
-                                  color: colors.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          PixelLinearProgress(
-                            value: (activePct / 100.0).clamp(0.0, 1.0),
-                            height: 10,
-                            color: colors.primary,
-                            trackColor: colors.onPrimaryContainer
-                                .withValues(alpha: 0.16),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        const SizedBox(height: AppSpacing.md),
-
-        // 3. Theory / Lab M3 pill segmented switcher
+        // 2. Theory / Lab M3 pill segmented switcher
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
           child: RoundedSegmentedTabs(
@@ -483,8 +374,6 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
               PixelLoadingIndicator(contained: true, size: 42),
             ],
           ),
-          SizedBox(height: 18),
-          ShimmerSkeleton(height: 108, borderRadius: AppRadii.heroBorder),
           SizedBox(height: 16),
           ShimmerSkeleton(height: 46, borderRadius: AppRadii.pillBorder),
           SizedBox(height: 20),
