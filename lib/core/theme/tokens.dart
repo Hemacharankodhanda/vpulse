@@ -46,47 +46,92 @@ abstract final class AppTheme {
     final generated = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
-      dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
+      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
     );
 
+    final hsl = HSLColor.fromColor(seed);
+
     if (brightness == Brightness.light) {
+      final purePrimary = hsl
+          .withSaturation((hsl.saturation * 1.05).clamp(0.65, 1.0))
+          .withLightness(hsl.lightness.clamp(0.38, 0.50))
+          .toColor();
+      final purePrimaryContainer = hsl
+          .withSaturation((hsl.saturation * 0.85).clamp(0.50, 0.95))
+          .withLightness(0.90)
+          .toColor();
+      final onPurePrimaryContainer = hsl
+          .withSaturation(0.85)
+          .withLightness(0.18)
+          .toColor();
+
       return generated.copyWith(
-        surface: const Color(0xFFFBF9F9),
-        onSurface: const Color(0xFF1B1C1C),
-        onSurfaceVariant: const Color(0xFF464747),
+        primary: purePrimary,
+        onPrimary: Colors.white,
+        primaryContainer: purePrimaryContainer,
+        onPrimaryContainer: onPurePrimaryContainer,
+        secondary: purePrimary,
+        onSecondary: Colors.white,
+        secondaryContainer: const Color(0xFFEAEAF4),
+        onSecondaryContainer: const Color(0xFF000000),
+        surface: const Color(0xFFF8F8FA),
+        onSurface: const Color(0xFF000000),
+        onSurfaceVariant: const Color(0xFF3A3A44),
         surfaceContainerLowest: const Color(0xFFFFFFFF),
-        surfaceContainerLow: const Color(0xFFF5F3F3),
-        surfaceContainer: const Color(0xFFEFEDED),
-        surfaceContainerHigh: const Color(0xFFE9E8E7),
-        surfaceContainerHighest: const Color(0xFFE3E2E2),
-        outline: const Color(0xFF777777),
-        outlineVariant: const Color(0xFFC7C6C6),
-        tertiary: const Color(0xFF00696E),
+        surfaceContainerLow: const Color(0xFFF2F2F7),
+        surfaceContainer: const Color(0xFFEAEAF0),
+        surfaceContainerHigh: const Color(0xFFE0E0E8),
+        surfaceContainerHighest: const Color(0xFFD6D6E0),
+        outline: const Color(0xFF6B6B76),
+        outlineVariant: const Color(0xFFC8C8D2),
+        tertiary: const Color(0xFF0097A7),
         onTertiary: Colors.white,
-        tertiaryContainer: const Color(0xFFBFFCFF),
-        onTertiaryContainer: const Color(0xFF003739),
-        error: const Color(0xFFBF0715),
+        tertiaryContainer: const Color(0xFFCFFAFE),
+        onTertiaryContainer: const Color(0xFF083344),
+        error: const Color(0xFFD50000),
         onError: Colors.white,
-        errorContainer: const Color(0xFFFFDAD6),
-        onErrorContainer: const Color(0xFF410002),
+        errorContainer: const Color(0xFFFFE4E6),
+        onErrorContainer: const Color(0xFF881337),
       );
     }
 
+    // Pure Black AMOLED dark mode + pure saturated jewel-tone accents
+    final pureDarkPrimary = hsl
+        .withSaturation((hsl.saturation * 1.05).clamp(0.72, 1.0))
+        .withLightness(hsl.lightness.clamp(0.56, 0.66))
+        .toColor();
+    final pureDarkPrimaryContainer = hsl
+        .withSaturation((hsl.saturation * 0.92).clamp(0.65, 1.0))
+        .withLightness(0.28)
+        .toColor();
+
     return generated.copyWith(
-      surface: const Color(0xFF121414),
-      onSurface: const Color(0xFFE3E2E2),
-      onSurfaceVariant: const Color(0xFFC7C6C6),
-      surfaceContainerLowest: const Color(0xFF0D0E0F),
-      surfaceContainerLow: const Color(0xFF1B1C1C),
-      surfaceContainer: const Color(0xFF1F2020),
-      surfaceContainerHigh: const Color(0xFF292A2A),
-      surfaceContainerHighest: const Color(0xFF343535),
-      outline: const Color(0xFF919090),
-      outlineVariant: const Color(0xFF464747),
-      tertiary: const Color(0xFF69D7DD),
-      onTertiary: const Color(0xFF003739),
-      tertiaryContainer: const Color(0xFF273F41),
-      onTertiaryContainer: const Color(0xFF87F3F9),
+      primary: pureDarkPrimary,
+      onPrimary: Colors.white,
+      primaryContainer: pureDarkPrimaryContainer,
+      onPrimaryContainer: Colors.white,
+      secondary: pureDarkPrimary,
+      onSecondary: Colors.white,
+      secondaryContainer: const Color(0xFF1A1A22),
+      onSecondaryContainer: Colors.white,
+      surface: const Color(0xFF000000),
+      onSurface: const Color(0xFFFFFFFF),
+      onSurfaceVariant: const Color(0xFFB4B4C0),
+      surfaceContainerLowest: const Color(0xFF000000),
+      surfaceContainerLow: const Color(0xFF0B0B0E),
+      surfaceContainer: const Color(0xFF121216),
+      surfaceContainerHigh: const Color(0xFF18181E),
+      surfaceContainerHighest: const Color(0xFF22222A),
+      outline: const Color(0xFF6E6E7A),
+      outlineVariant: const Color(0xFF262630),
+      tertiary: const Color(0xFF00E5FF),
+      onTertiary: const Color(0xFF002026),
+      tertiaryContainer: const Color(0xFF062E38),
+      onTertiaryContainer: const Color(0xFF67E8F9),
+      error: const Color(0xFFFF1744),
+      onError: Colors.white,
+      errorContainer: const Color(0xFF3B0712),
+      onErrorContainer: const Color(0xFFFFB3C1),
     );
   }
 
