@@ -974,7 +974,6 @@ class _TimetableAgendaRow extends StatelessWidget {
     final status = context.statusColors;
     final countdown = _countdownLabel();
     final room = _roomParts();
-    final isLab = item.isLab;
     final att = attendance;
 
     final cardColor = isOngoing
@@ -988,19 +987,6 @@ class _TimetableAgendaRow extends StatelessWidget {
     final secondaryText = (isOngoing
             ? colors.onPrimaryContainer.withValues(alpha: 0.82)
             : context.textSecondaryColor)
-        .withValues(alpha: fade);
-
-    final roomBg = (isOngoing
-            ? colors.primary
-            : isLab
-                ? colors.tertiaryContainer
-                : context.surfaceWellColor)
-        .withValues(alpha: isPast ? 0.65 : 1.0);
-    final roomFg = (isOngoing
-            ? colors.onPrimary
-            : isLab
-                ? colors.onTertiaryContainer
-                : context.textPrimaryColor)
         .withValues(alpha: fade);
 
     return PressableScale(
@@ -1120,87 +1106,76 @@ class _TimetableAgendaRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                if (att != null) ...[
-                  Container(
-                    constraints: const BoxConstraints(minWidth: 60),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
+                const SizedBox(width: 12),
+                // Circular pure-black room badge with attendance ring around it
+                () {
+                  final Widget roomCircle = Container(
+                    width: 48,
+                    height: 48,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: isPast ? 0.72 : 1.0),
+                      shape: BoxShape.circle,
                     ),
-                    decoration: const BoxDecoration(
-                      color: Colors.black,
-                      borderRadius: AppRadii.pillBorder,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        StatRing(
-                          progress: (att.attendancePercentage / 100.0)
-                              .clamp(0.0, 1.0),
-                          size: 15,
-                          strokeWidth: 2.2,
-                          color: att.attendancePercentage >= 75
-                              ? status.healthy
-                              : colors.error,
-                          trackColor: Colors.white.withValues(alpha: 0.22),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              room.primary,
+                              style: TextStyle(
+                                fontFamily: context.rowTitle.fontFamily,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.05,
+                                color: Colors.white.withValues(alpha: fade),
+                              ),
+                              maxLines: 1,
+                              textAlign: TextAlign.center,
+                            ),
+                            if (room.secondary.isNotEmpty)
+                              Text(
+                                room.secondary,
+                                style: context.meta.copyWith(
+                                  fontSize: 9,
+                                  height: 1.05,
+                                  color: Colors.white
+                                      .withValues(alpha: 0.74 * fade),
+                                ),
+                                maxLines: 1,
+                                textAlign: TextAlign.center,
+                              ),
+                          ],
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '${att.attendancePercentage.toStringAsFixed(0)}%',
-                          style: context.meta.copyWith(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                // Fixed-width Pill Room Tile for crisp vertical alignment across cards
-                Container(
-                  width: 64,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 11,
-                  ),
-                  decoration: BoxDecoration(
-                    color: roomBg,
-                    borderRadius: AppRadii.pillBorder,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        room.primary,
-                        style: TextStyle(
-                          fontFamily: context.rowTitle.fontFamily,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: roomFg,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
                       ),
-                      if (room.secondary.isNotEmpty)
-                        Text(
-                          room.secondary,
-                          style: context.meta.copyWith(
-                            fontSize: 10,
-                            height: 1.1,
-                            color: roomFg.withValues(alpha: 0.78),
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                        ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+
+                  if (att == null) {
+                    return SizedBox(
+                      width: 58,
+                      height: 58,
+                      child: Center(child: roomCircle),
+                    );
+                  }
+
+                  return StatRing(
+                    progress:
+                        (att.attendancePercentage / 100.0).clamp(0.0, 1.0),
+                    size: 58,
+                    strokeWidth: 3.4,
+                    color: (att.attendancePercentage >= 75
+                            ? status.healthy
+                            : colors.error)
+                        .withValues(alpha: fade),
+                    trackColor: isOngoing
+                        ? colors.onPrimaryContainer.withValues(alpha: 0.16)
+                        : context.surfaceWellColor,
+                    centerChild: roomCircle,
+                  );
+                }(),
               ],
             ),
             if (isOngoing) ...[
