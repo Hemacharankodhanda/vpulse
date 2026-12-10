@@ -206,7 +206,9 @@ void main() {
 
     // Monday class should be visible
     expect(find.text('NoSQL Databases'), findsOneWidget);
-    expect(find.text('Room AB2-101 · Dr. Smith'), findsOneWidget);
+    expect(find.text('Dr. Smith'), findsOneWidget);
+    expect(find.text('AB2'), findsOneWidget);
+    expect(find.text('101'), findsOneWidget);
 
     // Swipe horizontally to Tuesday (Page 1)
     await tester.fling(find.byType(PageView), const Offset(-500, 0), 1000);
@@ -214,7 +216,17 @@ void main() {
 
     // Now Tuesday class should be visible
     expect(find.text('Microprocessors Lab'), findsOneWidget);
-    expect(find.text('Room CB-412 · Prof. Johnson'), findsOneWidget);
+    expect(find.text('Prof. Johnson'), findsOneWidget);
+    expect(find.text('CB'), findsOneWidget);
+    expect(find.text('412'), findsOneWidget);
+
+    // Tapping a class opens the detail bottom sheet
+    await tester.tap(find.text('Microprocessors Lab'));
+    await tester.pumpAndSettle();
+    expect(find.text('Venue'), findsOneWidget);
+    expect(find.text('Faculty'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Venue'))).pop();
+    await tester.pumpAndSettle();
 
     // Swipe back to Monday (Page 0)
     await tester.fling(find.byType(PageView), const Offset(500, 0), 1000);

@@ -42,6 +42,61 @@ void main() {
       expect(lab.venue, '114-AB-2');
       expect(lab.faculty, 'Sucharitha M');
     });
+
+    test('Parses vitap-mate fixture with <th> headers, (Embedded Theory) without spaces, and credits', () {
+      const vitapMateHtml = '''
+<div>
+<table class="table">
+  <tbody>
+    <tr><th>Select</th><th>Sl.No</th><th>Class Group</th><th>Course</th><th>L T P J C</th><th>Category</th><th>Course Option</th><th>Class Id</th><th>Slot - Venue</th><th>Faculty Details</th><th>Status</th></tr>
+    <tr><td><input type="checkbox"/></td><td>1</td><td>General (Semester)</td><td><p>CSE2001 - Data Structures (Embedded Theory)</p></td><td><p>3</p><p>0</p><p>0</p><p>0</p><p>3.0</p></td><td>Program Core</td><td>Regular</td><td>AP2026271000123</td><td>A1+TA1 - 107</td><td><p>Dr. Test Faculty - SCOPE</p></td><td>Registered</td></tr>
+    <tr><td><input type="checkbox"/></td><td>2</td><td>General (Semester)</td><td><p>CSE2001 - Data Structures (Embedded Lab)</p></td><td><p>0</p><p>0</p><p>2</p><p>0</p><p>1.0</p></td><td>Program Core</td><td>Regular</td><td>AP2026271000124</td><td>L1+L2 - 305</td><td><p>Dr. Lab Faculty - SCOPE</p></td><td>Registered</td></tr>
+    <tr><td><input type="checkbox"/></td><td>3</td><td>General (Semester)</td><td><p>MAT1001 - Calculus-I (Theory Only)</p></td><td>3 1 0 0 4.0</td><td>Foundation Core</td><td>Regular</td><td>AP2026271000200</td><td>B1 - 210</td><td>Prof. Maths Person - SAS</td><td>Registered</td></tr>
+    <tr><td colspan="11">Total Number Of Credits: 8.0</td></tr>
+  </tbody>
+</table>
+<table class="table" id="timeTableStyle">
+  <tbody>
+    <tr><td rowspan="2">THEORY</td><td>Start</td><td>08:00</td><td>09:00</td><td>10:00</td><td>11:00</td><td>12:00</td><td>14:00</td></tr>
+    <tr><td>End</td><td>08:50</td><td>09:50</td><td>10:50</td><td>11:50</td><td>12:50</td><td>14:50</td></tr>
+    <tr><td rowspan="2">LAB</td><td>Start</td><td>08:00</td><td>08:51</td><td>10:00</td><td>10:51</td><td>12:00</td><td>14:00</td></tr>
+    <tr><td>End</td><td>08:50</td><td>09:40</td><td>10:50</td><td>11:40</td><td>12:50</td><td>14:50</td></tr>
+    <tr><td rowspan="2">MON</td><td>THEORY</td><td>A1-CSE2001-ETH-107-AB1-ALL</td><td>B1-MAT1001-TH-210-AB2-ALL</td><td>C1</td><td>D1</td><td>E1</td><td>-</td></tr>
+    <tr><td>LAB</td><td>L1-CSE2001-ELA-305-AB1-ALL</td><td>L2-CSE2001-ELA-305-AB1-ALL</td><td>L3</td><td>L4</td><td>L5</td><td>L6</td></tr>
+  </tbody>
+</table>
+</div>
+''';
+      final tt = VtopClient.parseTimetableHtml(vitapMateHtml);
+      final monday = tt['Monday'] ?? [];
+      expect(monday.length, 3);
+
+      final dsTheory = monday.firstWhere((c) => c.courseCode == 'CSE2001' && !c.isLab);
+      expect(dsTheory.courseName, 'Data Structures');
+      expect(dsTheory.faculty, 'Dr. Test Faculty');
+      expect(dsTheory.credits, '3.0');
+      expect(dsTheory.roomNo, '107');
+      expect(dsTheory.block, 'AB1 ALL');
+      expect(dsTheory.kind, 'Theory');
+      expect(dsTheory.startTime, '08:00');
+      expect(dsTheory.endTime, '08:50');
+
+      final dsLab = monday.firstWhere((c) => c.courseCode == 'CSE2001' && c.isLab);
+      expect(dsLab.courseName, 'Data Structures');
+      expect(dsLab.faculty, 'Dr. Lab Faculty');
+      expect(dsLab.credits, '1.0');
+      expect(dsLab.slot, 'L1+L2');
+      expect(dsLab.kind, 'Lab');
+      expect(dsLab.startTime, '08:00');
+      expect(dsLab.endTime, '09:40');
+
+      final math = monday.firstWhere((c) => c.courseCode == 'MAT1001');
+      expect(math.courseName, 'Calculus-I');
+      expect(math.faculty, 'Prof. Maths Person');
+      expect(math.credits, '4.0');
+      expect(math.startTime, '09:00');
+      expect(math.endTime, '09:50');
+    });
   });
 
   group('VtopClient Marks Parser (Parity with vitap_student_app)', () {

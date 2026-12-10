@@ -526,193 +526,10 @@ class VtopDirectScraper {
         return const Left(AuthenticationFailure('VTOP session expired. Please sign in again.'));
       }
 
-      final doc = html_parser.parse(response.body);
-      final Map<String, List<TimetableClass>> timetable = {
-        'Monday': [],
-        'Tuesday': [],
-        'Wednesday': [],
-        'Thursday': [],
-        'Friday': [],
-        'Saturday': [],
-        'Sunday': [],
-      };
-
-      // VTOP course details table rows
-      final rows = doc.querySelectorAll('tr');
-      for (final row in rows) {
-        final cells = row.querySelectorAll('td');
-        if (cells.length >= 8) {
-          final courseCell = cells[2].text.replaceAll(RegExp(r'\s+'), ' ').trim();
-          if (courseCell.contains(' - ')) {
-            final parts = courseCell.split(' - ');
-            final code = parts[0].trim();
-            String name = parts.length > 1 ? parts.sublist(1).join(' - ').trim() : courseCell;
-            if (name.contains('(')) {
-              name = name.split('(').first.trim();
-            }
-
-            final type = cells[3].text.replaceAll(RegExp(r'\s+'), ' ').trim();
-
-            // Extract slot and venue
-            String slot = '';
-            String venue = 'CB';
-            final paragraphs = cells[7].querySelectorAll('p');
-            if (paragraphs.length >= 2) {
-              slot = paragraphs[0].text.replaceAll('-', '').trim();
-              venue = paragraphs[1].text.trim();
-            } else {
-              final slotVenue = cells[7].text.replaceAll(RegExp(r'\s+'), ' ').trim();
-              if (slotVenue.contains('-')) {
-                final sv = slotVenue.split('-');
-                slot = sv[0].trim();
-                venue = sv.sublist(1).join('-').trim();
-              } else {
-                slot = slotVenue;
-              }
-            }
-
-            // Faculty
-            String faculty = '';
-            if (cells.length > 8) {
-              final rawFac = cells[8].text.replaceAll(RegExp(r'\s+'), ' ').trim();
-              faculty = rawFac.split(' - ').first.trim();
-            }
-
-            if (slot.isNotEmpty) {
-              final mappedDays = _mapSlotToSchedule(slot);
-              for (final item in mappedDays) {
-                final classItem = TimetableClass(
-                  day: item.day,
-                  startTime: item.startTime,
-                  endTime: item.endTime,
-                  courseName: name,
-                  slot: slot,
-                  venue: venue.isNotEmpty ? venue : 'CB',
-                  faculty: faculty.isNotEmpty ? faculty : 'Faculty',
-                  courseCode: code,
-                  courseType: type,
-                );
-                timetable[item.day]?.add(classItem);
-              }
-            }
-          }
-        }
-      }
-
-      // Sort classes chronologically by start time
-      for (final day in timetable.keys) {
-        timetable[day]!.sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
-      }
-
-      return Right(timetable);
+      return Right(VtopClient.parseTimetableHtml(response.body));
     } catch (e) {
       return Left(UnexpectedFailure('Failed to scrape timetable: $e'));
     }
-  }
-
-  /// Maps VIT-AP Slot codes to days of week and standard lecture timings
-  List<({String day, String startTime, String endTime})> _mapSlotToSchedule(String slot) {
-    final schedule = <({String day, String startTime, String endTime})>[];
-    final tokens = slot.toUpperCase().split(RegExp(r'[+\s,]'));
-
-    for (final raw in tokens) {
-      final t = raw.trim();
-      if (t.isEmpty) continue;
-
-      if (t == 'A1') {
-        schedule.add((day: 'Monday', startTime: '08:30', endTime: '09:20'));
-        schedule.add((day: 'Thursday', startTime: '09:25', endTime: '10:15'));
-      } else if (t == 'B1') {
-        schedule.add((day: 'Tuesday', startTime: '08:30', endTime: '09:20'));
-        schedule.add((day: 'Friday', startTime: '09:25', endTime: '10:15'));
-      } else if (t == 'C1') {
-        schedule.add((day: 'Wednesday', startTime: '08:30', endTime: '09:20'));
-        schedule.add((day: 'Monday', startTime: '10:20', endTime: '11:10'));
-      } else if (t == 'D1') {
-        schedule.add((day: 'Thursday', startTime: '08:30', endTime: '09:20'));
-        schedule.add((day: 'Tuesday', startTime: '10:20', endTime: '11:10'));
-      } else if (t == 'E1') {
-        schedule.add((day: 'Friday', startTime: '08:30', endTime: '09:20'));
-        schedule.add((day: 'Wednesday', startTime: '10:20', endTime: '11:10'));
-      } else if (t == 'F1') {
-        schedule.add((day: 'Monday', startTime: '11:15', endTime: '12:05'));
-        schedule.add((day: 'Thursday', startTime: '12:10', endTime: '13:00'));
-      } else if (t == 'G1') {
-        schedule.add((day: 'Tuesday', startTime: '11:15', endTime: '12:05'));
-        schedule.add((day: 'Friday', startTime: '12:10', endTime: '13:00'));
-      } else if (t == 'TA1') {
-        schedule.add((day: 'Friday', startTime: '11:15', endTime: '12:05'));
-      } else if (t == 'TB1') {
-        schedule.add((day: 'Monday', startTime: '09:25', endTime: '10:15'));
-      } else if (t == 'TC1') {
-        schedule.add((day: 'Tuesday', startTime: '09:25', endTime: '10:15'));
-      } else if (t == 'TD1') {
-        schedule.add((day: 'Wednesday', startTime: '09:25', endTime: '10:15'));
-      } else if (t == 'TE1') {
-        schedule.add((day: 'Thursday', startTime: '10:20', endTime: '11:10'));
-      } else if (t == 'TF1') {
-        schedule.add((day: 'Friday', startTime: '10:20', endTime: '11:10'));
-      } else if (t == 'TG1') {
-        schedule.add((day: 'Monday', startTime: '12:10', endTime: '13:00'));
-      } else if (t == 'TCC1') {
-        schedule.add((day: 'Wednesday', startTime: '11:15', endTime: '12:05'));
-      } else if (t == 'A2') {
-        schedule.add((day: 'Monday', startTime: '14:00', endTime: '14:50'));
-        schedule.add((day: 'Thursday', startTime: '14:55', endTime: '15:45'));
-      } else if (t == 'B2') {
-        schedule.add((day: 'Tuesday', startTime: '14:00', endTime: '14:50'));
-        schedule.add((day: 'Friday', startTime: '14:55', endTime: '15:45'));
-      } else if (t == 'C2') {
-        schedule.add((day: 'Wednesday', startTime: '14:00', endTime: '14:50'));
-        schedule.add((day: 'Monday', startTime: '15:50', endTime: '16:40'));
-      } else if (t == 'D2') {
-        schedule.add((day: 'Thursday', startTime: '14:00', endTime: '14:50'));
-        schedule.add((day: 'Tuesday', startTime: '15:50', endTime: '16:40'));
-      } else if (t == 'E2') {
-        schedule.add((day: 'Friday', startTime: '14:00', endTime: '14:50'));
-        schedule.add((day: 'Wednesday', startTime: '15:50', endTime: '16:40'));
-      } else if (t == 'F2') {
-        schedule.add((day: 'Monday', startTime: '16:45', endTime: '17:35'));
-        schedule.add((day: 'Thursday', startTime: '17:40', endTime: '18:30'));
-      } else if (t == 'G2') {
-        schedule.add((day: 'Tuesday', startTime: '16:45', endTime: '17:35'));
-        schedule.add((day: 'Friday', startTime: '17:40', endTime: '18:30'));
-      } else if (t.startsWith('L')) {
-        // Lab slots
-        final numPart = int.tryParse(t.substring(1));
-        if (numPart != null) {
-          String day = 'Monday';
-          if (numPart >= 1 && numPart <= 6) {
-            day = 'Monday';
-          } else if (numPart >= 7 && numPart <= 12) {
-            day = 'Tuesday';
-          } else if (numPart >= 13 && numPart <= 18) {
-            day = 'Wednesday';
-          } else if (numPart >= 19 && numPart <= 24) {
-            day = 'Thursday';
-          } else if (numPart >= 25 && numPart <= 30) {
-            day = 'Friday';
-          } else if (numPart >= 31 && numPart <= 36) {
-            day = 'Monday';
-          } else if (numPart >= 37 && numPart <= 42) {
-            day = 'Tuesday';
-          } else if (numPart >= 43 && numPart <= 48) {
-            day = 'Wednesday';
-          } else if (numPart >= 49 && numPart <= 54) {
-            day = 'Thursday';
-          } else if (numPart >= 55 && numPart <= 60) {
-            day = 'Friday';
-          }
-
-          final isMorning = (numPart >= 1 && numPart <= 30);
-          final start = isMorning ? '10:20' : '14:00';
-          final end = isMorning ? '12:00' : '15:40';
-          schedule.add((day: day, startTime: start, endTime: end));
-        }
-      }
-    }
-
-    return schedule;
   }
 
   /// Direct Scrape: Student Profile and Academic Record
@@ -1828,97 +1645,135 @@ class VtopDirectScraper {
     final seenKeys = <String>{};
 
     // 1. Check table rows with action buttons / links / radios FIRST
-    //    (VTOP returns faculty & slot rows inside a 9-column table).
-    final rows = doc.querySelectorAll('table tr');
-    for (final row in rows) {
-      final tds = row.querySelectorAll('td');
-      final actionEl = row.querySelector(
-        'a[data-classid], button[data-classid], button[onclick], a[onclick], input[type="radio"]',
-      );
-      if (actionEl == null) continue;
+    //    (VTOP returns faculty & slot rows inside a table; read columns by <th> header).
+    for (final table in doc.querySelectorAll('table')) {
+      int typeCol = 4;
+      int classIdCol = 5;
+      int slotCol = 6;
+      int facultyCol = 7;
 
-      String cId = (actionEl.attributes['data-classid'] ?? '').trim();
-      String eId = (actionEl.attributes['data-erpid'] ?? '').trim();
-      final onclick = actionEl.attributes['onclick'] ?? '';
-      if ((cId.isEmpty || eId.isEmpty) && onclick.isNotEmpty) {
-        // VTOP: processViewStudentCourseDetail('AP2025264','70001','AP2025264000449')
-        // group(1)=semSubId, group(2)=erpId, group(3)=classId
-        final match3 = RegExp(
-          r'''(?:processViewStudentCourseDetail|viewCourseDetail|getCourseDetail)\s*\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]''',
-        ).firstMatch(onclick);
-        if (match3 != null) {
-          eId = eId.isEmpty ? (match3.group(2) ?? '').trim() : eId;
-          cId = cId.isEmpty ? (match3.group(3) ?? '').trim() : cId;
-        } else {
-          final match2 = RegExp(
-            r'''(?:processViewStudentCourseDetail|viewCourseDetail|getCourseDetail)\s*\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]''',
-          ).firstMatch(onclick);
-          if (match2 != null) {
-            eId = eId.isEmpty ? (match2.group(1) ?? '').trim() : eId;
-            cId = cId.isEmpty ? (match2.group(2) ?? '').trim() : cId;
-          }
+      final rows = table.querySelectorAll('tr');
+      for (final row in rows) {
+        final ths = row.querySelectorAll('th');
+        if (ths.isNotEmpty) {
+          final headers = ths
+              .map((th) => th.text.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase())
+              .toList();
+          final facIdx = headers.indexWhere((h) => h.contains('faculty'));
+          final clsIdx = headers.indexWhere(
+            (h) => h.contains('class id') || h.contains('class nbr'),
+          );
+          final slotIdx = headers.indexWhere((h) => h == 'slot' || h.contains('slot'));
+          final typeIdx = headers.indexWhere(
+            (h) => h.contains('course type') || h == 'type',
+          );
+          if (facIdx != -1) facultyCol = facIdx;
+          if (clsIdx != -1) classIdCol = clsIdx;
+          if (slotIdx != -1) slotCol = slotIdx;
+          if (typeIdx != -1) typeCol = typeIdx;
+          continue;
         }
-      }
 
-      String faculty = '';
-      String slot = '';
-      String type = '';
-
-      if (tds.length >= 8) {
-        type = tds[4].text.replaceAll(RegExp(r'\s+'), ' ').trim();
-        final colClassId = tds[5].text.replaceAll(RegExp(r'\s+'), ' ').trim();
-        if (cId.isEmpty && colClassId.isNotEmpty) {
-          cId = colClassId;
-        }
-        slot = tds[6].text.replaceAll(RegExp(r'\s+'), ' ').trim();
-        faculty = tds[7]
-            .text
-            .replaceAll(RegExp(r'\s+'), ' ')
-            .trim()
-            .replaceFirst(RegExp(r'^\d+\s*-\s*'), '');
-      } else {
-        for (final td in tds) {
-          if (td.querySelector('button, a, input') != null) continue;
-          final txt = td.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-          if (txt.isEmpty || RegExp(r'^\d+$').hasMatch(txt)) continue;
-          if (RegExp(r'^[A-G]\d([+/][A-G]\d|[+/]T[A-G]\d|[+/]L\d+)*$')
-              .hasMatch(txt)) {
-            slot = txt;
-          } else if (txt.contains('Theory') ||
-              txt.contains('Lab') ||
-              txt.contains('Project') ||
-              txt == 'ETH' ||
-              txt == 'ELA' ||
-              txt == 'TH') {
-            type = txt;
-          } else if (txt.length > 3 &&
-              !txt.startsWith('AP20') &&
-              !txt.toLowerCase().contains('semester')) {
-            faculty = txt.replaceFirst(RegExp(r'^\d+\s*-\s*'), '');
-          }
-        }
-      }
-
-      if (cId.isEmpty) {
-        cId = (actionEl.attributes['value'] ?? fallbackClassId).trim();
-      }
-      if (cId.isEmpty && eId.isEmpty) continue;
-
-      if (faculty.isEmpty) {
-        faculty = slot.isNotEmpty ? 'Slot $slot' : 'Course Faculty';
-      }
-
-      final key = '$cId|$eId|$faculty';
-      if (seenKeys.add(key)) {
-        teachers.add(
-          CourseTeacherSlot(
-            classId: cId,
-            erpId: eId,
-            facultyName: faculty,
-            slot: slot,
-            courseType: type,
-          ),
+        final tds = row.querySelectorAll('td');
+        final actionEl = row.querySelector(
+          'a[data-classid], button[data-classid], button[onclick], a[onclick], a[href*="processViewStudentCourseDetail"], input[type="radio"]',
         );
+        if (actionEl == null) continue;
+
+        String cId = (actionEl.attributes['data-classid'] ?? '').trim();
+        String eId = (actionEl.attributes['data-erpid'] ?? '').trim();
+        final rawCall = (actionEl.attributes['onclick'] ??
+                actionEl.attributes['href'] ??
+                '')
+            .replaceAll('&#39;', "'")
+            .replaceAll('&quot;', '"');
+        if ((cId.isEmpty || eId.isEmpty) && rawCall.isNotEmpty) {
+          // VTOP: processViewStudentCourseDetail('AP2025264','70001','AP2025264000449')
+          // group(1)=semSubId, group(2)=erpId, group(3)=classId
+          final match3 = RegExp(
+            r'''(?:processViewStudentCourseDetail|viewCourseDetail|getCourseDetail)\s*\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]''',
+          ).firstMatch(rawCall);
+          if (match3 != null) {
+            eId = eId.isEmpty ? (match3.group(2) ?? '').trim() : eId;
+            cId = cId.isEmpty ? (match3.group(3) ?? '').trim() : cId;
+          } else {
+            final match2 = RegExp(
+              r'''(?:processViewStudentCourseDetail|viewCourseDetail|getCourseDetail)\s*\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]''',
+            ).firstMatch(rawCall);
+            if (match2 != null) {
+              eId = eId.isEmpty ? (match2.group(1) ?? '').trim() : eId;
+              cId = cId.isEmpty ? (match2.group(2) ?? '').trim() : cId;
+            }
+          }
+        }
+
+        String faculty = '';
+        String slot = '';
+        String type = '';
+
+        if (tds.length > facultyCol) {
+          if (typeCol < tds.length) {
+            type = tds[typeCol].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+          }
+          if (classIdCol < tds.length) {
+            final colClassId =
+                tds[classIdCol].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+            if (cId.isEmpty && colClassId.isNotEmpty) {
+              cId = colClassId;
+            }
+          }
+          if (slotCol < tds.length) {
+            slot = tds[slotCol].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+          }
+          faculty = tds[facultyCol]
+              .text
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .trim()
+              .replaceFirst(RegExp(r'^\d+\s*-\s*'), '');
+        } else {
+          for (final td in tds) {
+            if (td.querySelector('button, a, input') != null) continue;
+            final txt = td.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+            if (txt.isEmpty || RegExp(r'^\d+$').hasMatch(txt)) continue;
+            if (RegExp(r'^[A-G]\d([+/][A-G]\d|[+/]T[A-G]\d|[+/]L\d+)*$')
+                .hasMatch(txt)) {
+              slot = txt;
+            } else if (txt.contains('Theory') ||
+                txt.contains('Lab') ||
+                txt.contains('Project') ||
+                txt == 'ETH' ||
+                txt == 'ELA' ||
+                txt == 'TH') {
+              type = txt;
+            } else if (txt.length > 3 &&
+                !txt.startsWith('AP20') &&
+                !txt.toLowerCase().contains('semester')) {
+              faculty = txt.replaceFirst(RegExp(r'^\d+\s*-\s*'), '');
+            }
+          }
+        }
+
+        if (cId.isEmpty) {
+          cId = (actionEl.attributes['value'] ?? fallbackClassId).trim();
+        }
+        if (cId.isEmpty && eId.isEmpty) continue;
+
+        if (faculty.isEmpty) {
+          faculty = slot.isNotEmpty ? 'Slot $slot' : 'Course Faculty';
+        }
+
+        final key = '$cId|$eId|$faculty';
+        if (seenKeys.add(key)) {
+          teachers.add(
+            CourseTeacherSlot(
+              classId: cId,
+              erpId: eId,
+              facultyName: faculty,
+              slot: slot,
+              courseType: type,
+            ),
+          );
+        }
       }
     }
 

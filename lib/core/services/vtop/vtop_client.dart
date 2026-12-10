@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import '../../../features/academics/model/academic_models.dart';
 import '../../../features/attendance/model/attendance_item.dart';
 import '../../../features/campus/model/campus_models.dart';
+import '../../../features/course_page/model/course_page_models.dart';
 import '../../../features/timetable/model/timetable_class.dart';
 import '../../models/semester_info.dart';
 import '../../models/student_profile.dart';
+import '../../network/vtop_direct_scraper.dart';
 import 'captcha_solver.dart';
 
 sealed class VtopException implements Exception {
@@ -652,6 +655,172 @@ class VtopClient {
     return parseMarksHtml(html);
   }
 
+  /// Fetches Course Page courses for [semesterSubId] through VtopClient's active session.
+  Future<List<CoursePageCourse>> getCoursePageCourses(String semesterSubId) async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+
+    final menuHtml = await _postForm(
+      Uri.parse('$baseUrl/vtop/academics/common/StudentCoursePage'),
+      {
+        'verifyMenu': 'true',
+        'authorizedID': authorizedId,
+        '_csrf': _csrfToken!,
+        'nocache': '@(new Date().getTime())',
+      },
+      referer: '$baseUrl/vtop/content',
+    );
+    _throwIfSessionExpired(menuHtml);
+
+    final html = await _postForm(
+      Uri.parse('$baseUrl/vtop/getCourseForCoursePage'),
+      {
+        '_csrf': _csrfToken!,
+        'paramReturnId': 'getCourseForCoursePage',
+        'semSubId': semesterSubId,
+        'authorizedID': authorizedId,
+        'x': HttpDate.format(DateTime.now().toUtc()),
+      },
+      referer: '$baseUrl/vtop/content',
+    );
+    _throwIfSessionExpired(html);
+    return VtopDirectScraper.parseCoursePageCoursesHtml(html);
+  }
+
+  /// Fetches available faculty/slot rows for a course on VTOP Course Page.
+  Future<List<CourseTeacherSlot>> getCoursePageTeachers({
+    required String semesterSubId,
+    required String classId,
+  }) async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+
+    final html = await _postForm(
+      Uri.parse('$baseUrl/vtop/getSlotIdForCoursePage'),
+      {
+        '_csrf': _csrfToken!,
+        'classId': classId,
+        'praType': 'source',
+        'paramReturnId': 'getSlotIdForCoursePage',
+        'semSubId': semesterSubId,
+        'authorizedID': authorizedId,
+        'x': HttpDate.format(DateTime.now().toUtc()),
+      },
+      referer: '$baseUrl/vtop/content',
+    );
+    _throwIfSessionExpired(html);
+    return VtopDirectScraper.parseCourseTeachersHtml(
+      html,
+      fallbackClassId: classId,
+    );
+  }
+
+  /// Fetches lecture materials for a specific faculty/class on VTOP Course Page.
+  Future<List<CourseMaterialItem>> getCoursePageMaterials({
+    required String semesterSubId,
+    required String courseCode,
+    required String courseTitle,
+    required String classId,
+    required String erpId,
+  }) async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+
+    final html = await _postForm(
+      Uri.parse('$baseUrl/vtop/processViewStudentCourseDetail'),
+      {
+        '_csrf': _csrfToken!,
+        'semSubId': semesterSubId,
+        if (erpId.isNotEmpty) 'erpId': erpId,
+        if (classId.isNotEmpty) 'classId': classId,
+        'authorizedID': authorizedId,
+        'x': HttpDate.format(DateTime.now().toUtc()),
+      },
+      referer: '$baseUrl/vtop/content',
+    );
+    _throwIfSessionExpired(html);
+    return VtopDirectScraper.parseCourseMaterialsHtml(
+      html,
+      courseCode,
+      courseTitle,
+    );
+  }
+
+  /// Downloads a Course Page material file using VtopClient's active cookies & CSRF.
+  Future<({Uint8List bytes, String fileName})> downloadCoursePageFile({
+    required String pathOrUrl,
+    required String defaultFileName,
+  }) async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+
+    var resolved = pathOrUrl.trim();
+    if (!resolved.startsWith('http')) {
+      if (!resolved.startsWith('/')) resolved = '/$resolved';
+      if (!resolved.contains('authorizedID=')) {
+        final sep = resolved.contains('?') ? '&' : '?';
+        final reg = Uri.encodeQueryComponent(authorizedId);
+        final csrf = Uri.encodeQueryComponent(_csrfToken!);
+        final x = Uri.encodeQueryComponent(
+          HttpDate.format(DateTime.now().toUtc()),
+        );
+        resolved = '$resolved${sep}authorizedID=$reg&_csrf=$csrf&x=$x';
+      }
+      resolved = '$baseUrl$resolved';
+    }
+
+    var currentUri = Uri.parse(resolved);
+    for (int redirect = 0; redirect < 5; redirect++) {
+      final req = await _ioClient.getUrl(currentUri);
+      _setHeaders(req.headers, referer: '$baseUrl/vtop/content');
+      final resp = await req.close();
+      _recordCookies(resp.cookies);
+
+      if (resp.statusCode == 301 ||
+          resp.statusCode == 302 ||
+          resp.statusCode == 303 ||
+          resp.statusCode == 307) {
+        final loc = resp.headers.value('location');
+        if (loc != null) {
+          currentUri = Uri.parse(loc.startsWith('http') ? loc : '$baseUrl$loc');
+          continue;
+        }
+      }
+
+      final bytesBuilder = BytesBuilder(copy: false);
+      await for (final chunk in resp) {
+        bytesBuilder.add(chunk);
+      }
+      final bytes = bytesBuilder.takeBytes();
+
+      if (resp.statusCode != 200 || bytes.isEmpty) {
+        throw VtopNetworkException(
+          'Download failed with HTTP ${resp.statusCode}',
+        );
+      }
+
+      final contentType =
+          (resp.headers.value('content-type') ?? '').toLowerCase();
+      if (contentType.contains('text/html') &&
+          !defaultFileName.toLowerCase().endsWith('.html')) {
+        final bodyStr = utf8.decode(bytes, allowMalformed: true);
+        _throwIfSessionExpired(bodyStr);
+        throw const VtopNetworkException(
+          'VTOP returned an HTML page instead of a file.',
+        );
+      }
+
+      String fileName = defaultFileName;
+      final disposition = resp.headers.value('content-disposition') ?? '';
+      final fnMatch = RegExp(
+        r'''filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?''',
+        caseSensitive: false,
+      ).firstMatch(disposition);
+      if (fnMatch != null && (fnMatch.group(1)?.trim().isNotEmpty ?? false)) {
+        fileName = fnMatch.group(1)!.trim();
+      }
+      return (bytes: bytes, fileName: fileName);
+    }
+
+    throw const VtopNetworkException('Too many redirects while downloading file.');
+  }
+
   /// Scrapes examination schedule for all courses in a semester
   Future<List<ExamScheduleGroup>> getExamSchedule(String semesterSubId) async {
     if (_csrfToken == null) throw const VtopSessionExpiredException();
@@ -836,102 +1005,203 @@ class VtopClient {
       'Sunday': [],
     };
 
-    if (html.contains('This menu is not available at present') || html.contains('Session Expired')) {
+    if (html.contains('This menu is not available at present') ||
+        html.contains('Session Expired')) {
       return weeklyTimetable;
     }
 
     final doc = html_parser.parse(html);
-    final Map<String, String> classnameCode = {};
-    final Map<String, String> facultyCode = {};
-    final Map<String, String> courseToClassNbr = {};
-    final Map<String, (String, String)> courseToSlotVenue = {};
     final tables = doc.querySelectorAll('table');
 
-    // 1. First Pass: extract registered courses table
+    // 1. First Pass: extract registered courses table using dynamic <th> headers
+    //    (matching vitap-mate's Registration parser).
+    final Map<String, _RegEntry> regByCode = {};
+    final Map<String, String> facultyByClassNbr = {};
+    final Map<String, String> courseToClassNbr = {};
+    final Map<String, (String, String)> courseToSlotVenue = {};
+
+    String compact(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    String normalizeHeader(String s) =>
+        compact(s).toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), ' ').trim();
+
+    String classifyKind(String typeStr) {
+      final lower = typeStr.toLowerCase();
+      if (lower.contains('lab') || lower == 'ela' || lower == 'lo') {
+        return 'Lab';
+      }
+      if (lower.contains('project') || lower == 'pjt') {
+        return 'Project';
+      }
+      return 'Theory';
+    }
+
+    String shortTypeCode(String typeStr) {
+      final lower = typeStr.toLowerCase();
+      if (lower.contains('embedded theory')) return 'ETH';
+      if (lower.contains('embedded lab')) return 'ELA';
+      if (lower.contains('theory only')) return 'TH';
+      if (lower.contains('lab only')) return 'LO';
+      if (lower.contains('project')) return 'PJT';
+      if (lower.contains('soft skill')) return 'SS';
+      return 'UNK';
+    }
+
     for (final table in tables) {
+      // Skip only if explicitly the timetable matrix table (#timeTableStyle)
+      if (table.id == 'timeTableStyle') continue;
+
+      int courseCol = 2;
+      int creditsCol = 3;
+      int classIdCol = 6;
+      int slotVenueCol = 7;
+      int facultyCol = 8;
+
       final rows = table.querySelectorAll('tr');
       for (final row in rows) {
+        final ths = row.querySelectorAll('th');
+        if (ths.length >= 5) {
+          final headers = ths.map((th) => normalizeHeader(th.text)).toList();
+          final foundCourse = headers.indexWhere((h) => h == 'course' || h.startsWith('course '));
+          final foundFaculty = headers.indexWhere((h) => h.contains('faculty'));
+          if (foundCourse != -1 && foundFaculty != -1) {
+            courseCol = foundCourse;
+            facultyCol = foundFaculty;
+            final foundCredits = headers.indexWhere(
+              (h) => h.contains('l t p j c') || h.contains('credit'),
+            );
+            if (foundCredits != -1) creditsCol = foundCredits;
+            final foundClassId = headers.indexWhere(
+              (h) => h.contains('class id') || h.contains('class nbr'),
+            );
+            if (foundClassId != -1) classIdCol = foundClassId;
+            final foundSlotVenue = headers.indexWhere(
+              (h) => h.contains('slot') || h.contains('venue'),
+            );
+            if (foundSlotVenue != -1) slotVenueCol = foundSlotVenue;
+          }
+          continue;
+        }
+
         final cells = row.querySelectorAll('td');
-        if (cells.length > 8) {
-          final classNbr = cells[6].text.trim().replaceAll(RegExp(r'\s+'), '');
-          final cname = cells[2].text.trim().replaceAll(RegExp(r'\s+'), ' ');
-          final tep = cname.split(' - ').where((s) => s.isNotEmpty).toList();
-          if (tep.length > 1) {
-            final code = tep[0].trim();
-            final nameParts = tep.sublist(1).join(' - ');
-            final name = nameParts.split('(').first.trim();
-            classnameCode.putIfAbsent(code, () => name);
+        if (cells.length <= courseCol || cells.length <= facultyCol) continue;
 
-            String courseType = 'UNK';
-            if (cname.contains('( Embedded Theory )')) {
-              courseType = 'ETH';
-            } else if (cname.contains('( Embedded Lab )')) {
-              courseType = 'ELA';
-            } else if (cname.contains('( Theory Only )')) {
-              courseType = 'TH';
-            } else if (cname.contains('( Project )')) {
-              courseType = 'PJT';
-            }
+        final courseText = compact(cells[courseCol].text);
+        final dashIdx = courseText.indexOf('-');
+        if (dashIdx <= 0) continue;
 
-            final courseKey = '${code}_$courseType';
-            if (classNbr.isNotEmpty) {
-              courseToClassNbr[courseKey] = classNbr;
-            }
+        final code = courseText.substring(0, dashIdx).trim().toUpperCase();
+        final rest = courseText.substring(dashIdx + 1).trim();
+        if (code.isEmpty || rest.isEmpty) continue;
 
-            final paragraphs = cells[7].querySelectorAll('p');
-            if (paragraphs.length >= 2) {
-              final slotText = paragraphs[0]
-                  .text
-                  .split(RegExp(r'\s+'))
-                  .where((tok) => tok != '-')
-                  .join(' ')
-                  .trim();
-              final venueText = paragraphs[1]
-                  .text
-                  .split(RegExp(r'\s+'))
-                  .where((tok) => tok != '-')
-                  .join(' ')
-                  .trim();
-              if (slotText.isNotEmpty && venueText.isNotEmpty) {
-                courseToSlotVenue[courseKey] = (slotText, venueText);
-              }
-            } else {
-              final cell7Text = cells[7].text.trim().replaceAll(RegExp(r'\s+'), ' ');
-              final p = cell7Text.split(' - ');
-              if (p.length >= 2) {
-                courseToSlotVenue[courseKey] = (p[0].trim(), p[1].trim());
-              }
-            }
+        final parenIdx = rest.lastIndexOf('(');
+        final name = (parenIdx != -1 ? rest.substring(0, parenIdx) : rest).trim();
+        final typeStr = (parenIdx != -1
+                ? rest.substring(parenIdx + 1).replaceAll(')', '')
+                : '')
+            .trim();
+        final kind = classifyKind(typeStr);
+        final typeCode = shortTypeCode(typeStr);
+        final courseKey = '${code}_$typeCode';
 
-            final facultyInfo = cells[8].text.trim().replaceAll(RegExp(r'\s+'), ' ');
-            if (facultyInfo.isNotEmpty && facultyInfo != 'Project') {
-              final facultyName = facultyInfo.split(' - ').first.trim();
-              if (facultyName.isNotEmpty && classNbr.isNotEmpty) {
-                facultyCode[classNbr] = facultyName;
-              }
+        String credits = '';
+        if (creditsCol < cells.length) {
+          final creditParagraphs = cells[creditsCol].querySelectorAll('p');
+          if (creditParagraphs.isNotEmpty) {
+            credits = compact(creditParagraphs.last.text);
+          } else {
+            final creditTokens = compact(cells[creditsCol].text)
+                .split(' ')
+                .where((t) => t.isNotEmpty)
+                .toList();
+            if (creditTokens.isNotEmpty) {
+              credits = creditTokens.last;
             }
           }
+        }
+
+        String classNbr = '';
+        if (classIdCol < cells.length) {
+          classNbr = cells[classIdCol].text.trim().replaceAll(RegExp(r'\s+'), '');
+          if (classNbr.isNotEmpty) {
+            courseToClassNbr[courseKey] = classNbr;
+          }
+        }
+
+        if (slotVenueCol < cells.length) {
+          final paragraphs = cells[slotVenueCol].querySelectorAll('p');
+          if (paragraphs.length >= 2) {
+            final slotText = paragraphs[0]
+                .text
+                .split(RegExp(r'\s+'))
+                .where((tok) => tok != '-')
+                .join(' ')
+                .trim();
+            final venueText = paragraphs[1]
+                .text
+                .split(RegExp(r'\s+'))
+                .where((tok) => tok != '-')
+                .join(' ')
+                .trim();
+            if (slotText.isNotEmpty && venueText.isNotEmpty) {
+              courseToSlotVenue[courseKey] = (slotText, venueText);
+            }
+          } else {
+            final cellText = compact(cells[slotVenueCol].text);
+            final p = cellText.split(' - ');
+            if (p.length >= 2) {
+              courseToSlotVenue[courseKey] = (p[0].trim(), p[1].trim());
+            }
+          }
+        }
+
+        String facultyName = '';
+        final rawFaculty = compact(cells[facultyCol].text);
+        if (rawFaculty.isNotEmpty &&
+            rawFaculty != '-' &&
+            rawFaculty.toLowerCase() != 'project') {
+          facultyName = rawFaculty.split(' - ').first.trim();
+          if (facultyName.isNotEmpty && classNbr.isNotEmpty) {
+            facultyByClassNbr[classNbr] = facultyName;
+          }
+        }
+
+        final entry = regByCode.putIfAbsent(
+          code,
+          () => _RegEntry(code: code, name: name.isNotEmpty ? name : code),
+        );
+        if (entry.name == entry.code && name.isNotEmpty) {
+          entry.name = name;
+        }
+        if (kind == 'Lab') {
+          if (credits.isNotEmpty) entry.labCredits = credits;
+          if (facultyName.isNotEmpty) entry.labFaculty ??= facultyName;
+        } else if (kind == 'Project') {
+          if (credits.isNotEmpty) entry.projectCredits = credits;
+          if (facultyName.isNotEmpty) entry.projectFaculty ??= facultyName;
+        } else {
+          if (credits.isNotEmpty) entry.theoryCredits = credits;
+          if (facultyName.isNotEmpty) entry.theoryFaculty ??= facultyName;
         }
       }
     }
 
-    // 2. Second pass: extract timetable matrix
+    // 2. Second pass: extract timetable matrix using vitap-mate's GridBuilder
     final List<_Timing> theoryTimings = [];
     final List<_Timing> labTimings = [];
     final List<_RawSlot> rawSlots = [];
-    int countForOffset = 0;
-    String currentDay = '';
 
-    final tbodies = doc.querySelectorAll('tbody');
-    dom.Element? matrixContainer;
-    for (final dom.Element tb in tbodies) {
-      if (tb.innerHtml.contains('THEORY') && tb.innerHtml.contains('LAB')) {
-        matrixContainer = tb;
-        break;
+    dom.Element? matrixContainer = doc.querySelector('#timeTableStyle');
+    if (matrixContainer == null) {
+      for (final tb in doc.querySelectorAll('tbody')) {
+        if (tb.innerHtml.contains('THEORY') && tb.innerHtml.contains('LAB')) {
+          matrixContainer = tb;
+          break;
+        }
       }
     }
     if (matrixContainer == null) {
-      for (final dom.Element t in tables) {
+      for (final t in tables) {
         if (t.innerHtml.contains('THEORY') && t.innerHtml.contains('LAB')) {
           matrixContainer = t;
           break;
@@ -941,69 +1211,186 @@ class VtopClient {
     matrixContainer ??= doc.body ?? doc.documentElement;
     if (matrixContainer == null) return weeklyTimetable;
 
-    final List<dom.Element> matrixRows = matrixContainer.querySelectorAll('tr');
-    for (final dom.Element row in matrixRows) {
-      final List<dom.Element> cells = row.querySelectorAll('td');
-      if (cells.length > 6) {
-        final List<dom.Element> rowCells = List<dom.Element>.from(cells);
-        if (countForOffset % 2 == 0) {
-          currentDay = rowCells[0].text.trim().replaceAll(RegExp(r'\s+'), '').toUpperCase();
-          rowCells.removeAt(0);
+    String? kindLabel(String text) {
+      if (text.toUpperCase() == 'THEORY') return 'Theory';
+      if (text.toUpperCase() == 'LAB') return 'Lab';
+      return null;
+    }
+
+    const weekdayPrefixes = [
+      'MONDAY',
+      'TUESDAY',
+      'WEDNESDAY',
+      'THURSDAY',
+      'FRIDAY',
+      'SATURDAY',
+      'SUNDAY',
+    ];
+    bool isWeekday(String text) {
+      final upper = text.toUpperCase();
+      if (upper.length < 3) return false;
+      return weekdayPrefixes.any((d) => d.startsWith(upper));
+    }
+
+    String normalizeDayKey(String raw) {
+      final upper = raw.toUpperCase().replaceAll(RegExp(r'\s+'), '');
+      if (upper.startsWith('MON')) return 'MON';
+      if (upper.startsWith('TUE')) return 'TUE';
+      if (upper.startsWith('WED')) return 'WED';
+      if (upper.startsWith('THU')) return 'THU';
+      if (upper.startsWith('FRI')) return 'FRI';
+      if (upper.startsWith('SAT')) return 'SAT';
+      if (upper.startsWith('SUN')) return 'SUN';
+      return upper;
+    }
+
+    int rowIndex = 0;
+    String currentDay = '';
+    String? headerKind;
+    bool labelledDays = false;
+
+    final matrixRows = matrixContainer.querySelectorAll('tr');
+    for (final row in matrixRows) {
+      final allCells = row.querySelectorAll('td');
+      if (allCells.length <= 6) continue;
+
+      final lead = compact(allCells[0].text);
+      final second = allCells.length > 1 ? compact(allCells[1].text) : '';
+
+      // Detect labelled row type & whether the first cell sits before columns
+      String? rowAction; // 'starts_Theory', 'ends_Theory', 'starts_Lab', 'ends_Lab', 'classes_Theory', 'classes_Lab'
+      bool hasLead = false;
+      bool isLabelled = false;
+
+      final leadKind = kindLabel(lead);
+      if (leadKind != null) {
+        isLabelled = true;
+        if (second.toUpperCase() == 'START') {
+          rowAction = 'starts_$leadKind';
+          hasLead = true;
+        } else if (second.toUpperCase() == 'END') {
+          rowAction = 'ends_$leadKind';
+          hasLead = true;
+        } else if (isWeekday(currentDay)) {
+          rowAction = 'classes_$leadKind';
+          hasLead = false;
+        } else {
+          isLabelled = false;
         }
+      } else if (lead.toUpperCase() == 'END' && headerKind != null) {
+        isLabelled = true;
+        rowAction = 'ends_$headerKind';
+        hasLead = false;
+      } else if (isWeekday(lead)) {
+        final secKind = kindLabel(second);
+        if (secKind != null) {
+          isLabelled = true;
+          rowAction = 'classes_$secKind';
+          hasLead = true;
+        } else if (labelledDays) {
+          isLabelled = true;
+          rowAction = 'classes_Theory';
+          hasLead = true;
+        }
+      }
 
-        for (int index = 0; index < rowCells.length; index++) {
-          final dom.Element val = rowCells[index];
-          final String cellText = val.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-          if (countForOffset < 4) {
-            if (countForOffset == 0) {
-              theoryTimings.add(_Timing(serial: index, startTime: cellText));
-            } else if (countForOffset == 1) {
-              if (index < theoryTimings.length) {
-                theoryTimings[index].endTime = cellText;
-              }
-            } else if (countForOffset == 2) {
-              labTimings.add(_Timing(serial: index, startTime: cellText));
-            } else if (countForOffset == 3) {
-              if (index < labTimings.length) {
-                labTimings[index].endTime = cellText;
-              }
-            }
-          } else {
-            if (cellText.length > 5 && index != 0) {
-              final List<String> parts = cellText
-                  .split('-')
-                  .map((String s) => s.trim())
-                  .where((String s) => s.isNotEmpty)
-                  .toList();
-              if (parts.length > 2) {
-                final slotName = parts[0];
-                final courseCode = parts[1];
-                final courseType = parts[2];
-                final roomNo = parts.length > 3 ? parts[3] : '';
-                final block = parts.length > 4 ? parts.sublist(4).join(' ') : '';
-                final courseName = classnameCode[courseCode] ?? courseCode;
-                final courseKey = '${courseCode}_$courseType';
-                final classNbr = courseToClassNbr[courseKey] ?? '';
-                final isLab = countForOffset % 2 == 1;
+      if (!isLabelled && (labelledDays || (rowIndex < 4 && headerKind != null))) {
+        continue;
+      }
 
-                rawSlots.add(_RawSlot(
-                  serial: index,
-                  day: currentDay,
-                  slot: slotName,
-                  courseCode: courseCode,
-                  courseType: courseType,
-                  roomNo: roomNo,
-                  block: block,
-                  name: courseName,
-                  classNbr: classNbr,
-                  isLab: isLab,
-                ));
-              }
+      if (!isLabelled) {
+        final leadsPair = rowIndex.isEven;
+        hasLead = leadsPair;
+        rowAction = switch (rowIndex) {
+          0 => 'starts_Theory',
+          1 => 'ends_Theory',
+          2 => 'starts_Lab',
+          3 => 'ends_Lab',
+          _ => leadsPair ? 'classes_Theory' : 'classes_Lab',
+        };
+      }
+
+      final cells = hasLead ? allCells.sublist(1) : allCells;
+
+      if (rowAction == 'starts_Theory' || rowAction == 'starts_Lab') {
+        final isLab = rowAction == 'starts_Lab';
+        if (isLabelled) headerKind = isLab ? 'Lab' : 'Theory';
+        final target = isLab ? labTimings : theoryTimings;
+        target.clear();
+        for (int idx = 0; idx < cells.length; idx++) {
+          target.add(_Timing(serial: idx, startTime: compact(cells[idx].text)));
+        }
+      } else if (rowAction == 'ends_Theory' || rowAction == 'ends_Lab') {
+        final target = rowAction == 'ends_Lab' ? labTimings : theoryTimings;
+        for (int idx = 0; idx < cells.length && idx < target.length; idx++) {
+          target[idx].endTime = compact(cells[idx].text);
+        }
+      } else if (rowAction == 'classes_Theory' || rowAction == 'classes_Lab') {
+        if (isLabelled) labelledDays = true;
+        if (hasLead) {
+          currentDay = normalizeDayKey(lead);
+        }
+        final isLab = rowAction == 'classes_Lab';
+
+        for (int index = 1; index < cells.length; index++) {
+          final cellText = compact(cells[index].text);
+          if (cellText.length <= 5) continue;
+
+          final parts = cellText
+              .split('-')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList();
+          if (parts.length <= 2) continue;
+
+          final slotName = parts[0];
+          final courseCode = parts[1].toUpperCase();
+          final courseType = parts[2];
+          final roomNo = parts.length > 3 ? parts[3] : '';
+          final block = parts.length > 4 ? parts.sublist(4).join(' ') : '';
+
+          final reg = regByCode[courseCode];
+          final lookupKind = isLab ? 'Lab' : classifyKind(courseType);
+          final courseName = reg?.name ?? courseCode;
+          final courseKey = '${courseCode}_$courseType';
+          final classNbr = courseToClassNbr[courseKey] ?? '';
+
+          String faculty = '';
+          String credits = '';
+          if (reg != null) {
+            if (lookupKind == 'Lab') {
+              faculty = reg.labFaculty ?? reg.theoryFaculty ?? '';
+              credits = reg.labCredits;
+            } else if (lookupKind == 'Project') {
+              faculty = reg.projectFaculty ?? reg.theoryFaculty ?? '';
+              credits = reg.projectCredits;
+            } else {
+              faculty = reg.theoryFaculty ?? reg.labFaculty ?? '';
+              credits = reg.theoryCredits;
             }
           }
+          if (faculty.isEmpty && classNbr.isNotEmpty) {
+            faculty = facultyByClassNbr[classNbr] ?? '';
+          }
+
+          rawSlots.add(_RawSlot(
+            serial: index,
+            day: currentDay,
+            slot: slotName,
+            courseCode: courseCode,
+            courseType: courseType,
+            roomNo: roomNo,
+            block: block,
+            name: courseName,
+            classNbr: classNbr,
+            faculty: faculty,
+            credits: credits,
+            isLab: isLab,
+          ));
         }
-        countForOffset++;
       }
+
+      rowIndex++;
     }
 
     for (final slot in rawSlots) {
@@ -1021,10 +1408,13 @@ class VtopClient {
     for (final slot in rawSlots) {
       final dayKey = slot.day;
       final courseKey = '${slot.courseCode}_${slot.courseType}';
-      groupedSlots.putIfAbsent(courseKey, () => {}).putIfAbsent(dayKey, () => []).add(slot);
+      groupedSlots
+          .putIfAbsent(courseKey, () => {})
+          .putIfAbsent(dayKey, () => [])
+          .add(slot);
     }
 
-    final dayMap = {
+    const dayMap = {
       'MON': 'Monday',
       'TUE': 'Tuesday',
       'WED': 'Wednesday',
@@ -1046,12 +1436,29 @@ class VtopClient {
         final List<List<_RawSlot>> consecutiveGroups = [];
         List<_RawSlot> currentGroup = [];
 
+        int toMins(String hhmm) {
+          final p = hhmm.split(':');
+          if (p.length != 2) return -1;
+          final h = int.tryParse(p[0]);
+          final m = int.tryParse(p[1]);
+          if (h == null || m == null) return -1;
+          return h * 60 + m;
+        }
+
         for (final slot in slots) {
           if (currentGroup.isEmpty) {
             currentGroup.add(slot);
           } else {
             final last = currentGroup.last;
-            if ((last.endTime == slot.startTime || last.startTime == slot.startTime) &&
+            final lastEnd = toMins(last.endTime);
+            final nextStart = toMins(slot.startTime);
+            final isAdjacent = last.endTime == slot.startTime ||
+                last.startTime == slot.startTime ||
+                (lastEnd >= 0 &&
+                    nextStart >= 0 &&
+                    nextStart >= lastEnd &&
+                    (nextStart - lastEnd) <= 2);
+            if (isAdjacent &&
                 last.courseCode == slot.courseCode &&
                 last.courseType == slot.courseType) {
               currentGroup.add(slot);
@@ -1071,16 +1478,16 @@ class VtopClient {
           final slotsCombined = group.map((s) => s.slot).join('+');
 
           final slotVenue = courseToSlotVenue[courseKey];
-          final finalSlot = (slotVenue != null && slotVenue.$1.isNotEmpty)
-              ? '${slotVenue.$1} -'
-              : '$slotsCombined -';
+          final finalSlot = slotsCombined.isNotEmpty
+              ? slotsCombined
+              : (slotVenue?.$1 ?? '');
 
+          final fallbackVenue = first.block.isNotEmpty
+              ? '${first.roomNo}-${first.block.replaceAll(' ', '-')}'
+              : first.roomNo;
           final venue = (slotVenue != null && slotVenue.$2.isNotEmpty)
               ? slotVenue.$2
-              : '${first.roomNo}-${first.block.replaceAll(' ', '-')}';
-
-          final faculty = facultyCode[first.classNbr] ??
-              facultyCode.values.firstWhere((f) => true, orElse: () => 'Faculty Not Available');
+              : fallbackVenue;
 
           final targetDay = dayMap[day] ?? day;
           if (weeklyTimetable.containsKey(targetDay)) {
@@ -1091,9 +1498,13 @@ class VtopClient {
               courseName: first.name,
               slot: finalSlot,
               venue: venue,
-              faculty: faculty,
+              roomNo: first.roomNo,
+              block: first.block,
+              faculty: first.faculty,
               courseCode: first.courseCode,
               courseType: first.courseType,
+              credits: first.credits,
+              kind: first.isLab ? 'Lab' : 'Theory',
             ));
           }
         }
@@ -1543,6 +1954,19 @@ class _Timing {
   _Timing({required this.serial, required this.startTime}) : endTime = '';
 }
 
+class _RegEntry {
+  final String code;
+  String name;
+  String? theoryFaculty;
+  String? labFaculty;
+  String? projectFaculty;
+  String theoryCredits = '';
+  String labCredits = '';
+  String projectCredits = '';
+
+  _RegEntry({required this.code, required this.name});
+}
+
 class _RawSlot {
   final int serial;
   final String day;
@@ -1555,6 +1979,8 @@ class _RawSlot {
   String endTime;
   final String name;
   final String classNbr;
+  final String faculty;
+  final String credits;
   final bool isLab;
 
   _RawSlot({
@@ -1567,6 +1993,8 @@ class _RawSlot {
     required this.block,
     required this.name,
     required this.classNbr,
+    required this.faculty,
+    required this.credits,
     required this.isLab,
   })  : startTime = '',
         endTime = '';

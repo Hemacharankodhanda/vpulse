@@ -89,9 +89,22 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     );
   }
 
+  String _normalizedKind(String courseType) {
+    final lower = courseType.trim().toLowerCase();
+    if (lower.isEmpty) return '';
+    if (lower.contains('lab') || lower == 'ela' || lower == 'lo') {
+      return 'Lab';
+    }
+    if (lower.contains('project') || lower == 'pjt') {
+      return 'Project';
+    }
+    return 'Theory';
+  }
+
   String _courseKey(String courseCode, String courseType) {
-    final t = courseType.trim();
-    return t.isEmpty ? courseCode : '${courseCode}_$t';
+    final code = courseCode.trim().toUpperCase();
+    final kind = _normalizedKind(courseType);
+    return kind.isEmpty ? code : '${code}_$kind';
   }
 
   List<CoursePageCourse> _coursesFromDashboard() {
@@ -207,6 +220,33 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     return res;
   }
 
+  Future<Either<Failure, T>> _runVtopCourseOp<T>({
+    required UserSession session,
+    required Future<T> Function(
+      VtopClientService service,
+      String username,
+      String? password,
+    ) clientOp,
+    required Future<Either<Failure, T>> Function(UserSession activeSession)
+        scraperFallback,
+  }) async {
+    final vtop = VtopClientService.instance;
+    final (savedUser, savedPass) = await _readSavedCredentials(session);
+
+    if ((savedPass != null && savedPass.isNotEmpty) || vtop.isAuthenticated) {
+      try {
+        final data = await clientOp(vtop, savedUser, savedPass);
+        return Right(data);
+      } catch (e) {
+        if (savedPass != null && savedPass.isNotEmpty) {
+          return Left(UnexpectedFailure(e.toString()));
+        }
+      }
+    }
+
+    return _runWithSessionRecovery(session, scraperFallback);
+  }
+
   Future<void> loadCourses() async {
     state = state.copyWith(isLoadingCourses: true, clearError: true);
 
@@ -217,22 +257,29 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
         _courseKey(c.courseCode, c.courseType): c,
     };
 
+    String? loadError;
     if (session != null && !session.isDemo && semester != null) {
-      final res = await _runWithSessionRecovery(
-        session,
-        (active) => _scraper.fetchCoursePageCourses(
+      final res = await _runVtopCourseOp<List<CoursePageCourse>>(
+        session: session,
+        clientOp: (vtop, user, pass) => vtop.fetchCoursePageCourses(
+          semester.id,
+          username: user,
+          password: pass,
+        ),
+        scraperFallback: (active) => _scraper.fetchCoursePageCourses(
           session: active,
           semesterSubId: semester.id,
         ),
       );
       res.fold(
-        (_) {},
+        (f) => loadError = f.message,
         (remoteCourses) {
           for (final rc in remoteCourses) {
             final exactKey = _courseKey(rc.courseCode, rc.courseType);
-            final existing = merged[exactKey] ?? merged[rc.courseCode];
+            final codeOnlyKey = rc.courseCode.trim().toUpperCase();
+            final existing = merged[exactKey] ?? merged[codeOnlyKey];
             if (existing != null) {
-              merged.remove(rc.courseCode);
+              merged.remove(codeOnlyKey);
               merged[exactKey] = existing.copyWith(
                 classId: rc.classId.isNotEmpty ? rc.classId : existing.classId,
                 courseType: rc.courseType.isNotEmpty
@@ -250,6 +297,7 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     state = state.copyWith(
       courses: merged.values.toList(),
       isLoadingCourses: false,
+      errorMessage: merged.isEmpty ? loadError : null,
     );
   }
 
@@ -298,13 +346,33 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     String? errorMsg;
 
     if (session != null && !session.isDemo && semester != null) {
-      final res = await _runWithSessionRecovery(
-        session,
-        (active) => _scraper.fetchCourseTeachers(
+      var effectiveClassId = course.classId;
+      if (effectiveClassId.isEmpty) {
+        await loadCourses();
+        final refreshedIdx = _findCourseIndex(
+          courseCode,
+          courseType: courseType ?? course.courseType,
+        );
+        if (refreshedIdx != -1) {
+          effectiveClassId = state.courses[refreshedIdx].classId;
+        }
+      }
+      final targetClassId =
+          effectiveClassId.isNotEmpty ? effectiveClassId : course.courseCode;
+
+      final res = await _runVtopCourseOp<List<CourseTeacherSlot>>(
+        session: session,
+        clientOp: (vtop, user, pass) => vtop.fetchCoursePageTeachers(
+          semesterSubId: semester.id,
+          classId: targetClassId,
+          username: user,
+          password: pass,
+        ),
+        scraperFallback: (active) => _scraper.fetchCourseTeachers(
           session: active,
           semesterSubId: semester.id,
           courseCode: course.courseCode,
-          classId: course.classId,
+          classId: targetClassId,
         ),
       );
       res.fold(
@@ -407,15 +475,26 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
     String? errorMsg;
 
     if (session != null && !session.isDemo && semester != null) {
-      final res = await _runWithSessionRecovery(
-        session,
-        (active) => _scraper.fetchCourseMaterials(
+      final targetClassId = effectiveTeacher?.classId ?? course.classId;
+      final targetErpId = effectiveTeacher?.erpId ?? course.erpId;
+      final res = await _runVtopCourseOp<List<CourseMaterialItem>>(
+        session: session,
+        clientOp: (vtop, user, pass) => vtop.fetchCoursePageMaterials(
+          semesterSubId: semester.id,
+          courseCode: course.courseCode,
+          courseTitle: course.courseTitle,
+          classId: targetClassId,
+          erpId: targetErpId,
+          username: user,
+          password: pass,
+        ),
+        scraperFallback: (active) => _scraper.fetchCourseMaterials(
           session: active,
           semesterSubId: semester.id,
           courseCode: course.courseCode,
           courseTitle: course.courseTitle,
-          classId: effectiveTeacher?.classId ?? course.classId,
-          erpId: effectiveTeacher?.erpId ?? course.erpId,
+          classId: targetClassId,
+          erpId: targetErpId,
         ),
       );
       res.fold(
@@ -466,9 +545,16 @@ class CoursePageViewModel extends Notifier<CoursePageState> {
       if (session != null &&
           !session.isDemo &&
           material.downloadUrl.isNotEmpty) {
-        final res = await _runWithSessionRecovery(
-          session,
-          (active) => _scraper.downloadCourseMaterial(
+        final res =
+            await _runVtopCourseOp<({Uint8List bytes, String fileName})>(
+          session: session,
+          clientOp: (vtop, user, pass) => vtop.downloadCoursePageFile(
+            pathOrUrl: material.downloadUrl,
+            defaultFileName: material.fileName,
+            username: user,
+            password: pass,
+          ),
+          scraperFallback: (active) => _scraper.downloadCourseMaterial(
             session: active,
             pathOrUrl: material.downloadUrl,
             defaultFileName: material.fileName,

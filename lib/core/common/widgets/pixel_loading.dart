@@ -759,3 +759,125 @@ class PixelLiveBadge extends StatelessWidget {
     );
   }
 }
+
+/// Google Pixel OS Material 3 Expressive linear progress bar with a rounded
+/// active pill, 4px track gap, and subtle end stop-indicator dot.
+class PixelLinearProgress extends StatelessWidget {
+  final double value;
+  final double height;
+  final Color? color;
+  final Color? trackColor;
+  final double? threshold;
+  final Color? thresholdColor;
+
+  const PixelLinearProgress({
+    super.key,
+    required this.value,
+    this.height = 8.0,
+    this.color,
+    this.trackColor,
+    this.threshold,
+    this.thresholdColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final activeColor = color ?? colors.primary;
+    final bgColor = trackColor ?? context.surfaceWellColor;
+    final clamped = value.clamp(0.0, 1.0);
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: clamped),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      builder: (context, animatedValue, _) {
+        return SizedBox(
+          height: height,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _PixelLinearProgressPainter(
+              value: animatedValue,
+              color: activeColor,
+              trackColor: bgColor,
+              threshold: threshold,
+              thresholdColor: thresholdColor ?? colors.onSurfaceVariant,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PixelLinearProgressPainter extends CustomPainter {
+  final double value;
+  final Color color;
+  final Color trackColor;
+  final double? threshold;
+  final Color thresholdColor;
+
+  const _PixelLinearProgressPainter({
+    required this.value,
+    required this.color,
+    required this.trackColor,
+    this.threshold,
+    required this.thresholdColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = size.height;
+    final r = Radius.circular(h / 2);
+    const gap = 4.0;
+    final fillW = (size.width * value.clamp(0.0, 1.0));
+
+    // Active segment
+    if (fillW > 0.5) {
+      final activeW = fillW < h ? h : fillW;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, activeW, h), r),
+        Paint()..color = color,
+      );
+    }
+
+    // Track segment after the 4px gap
+    final trackLeft = fillW > 0.5 ? (fillW < h ? h : fillW) + gap : 0.0;
+    if (trackLeft < size.width - 1.0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(trackLeft, 0, size.width - trackLeft, h),
+          r,
+        ),
+        Paint()..color = trackColor,
+      );
+
+      // Material 3 Expressive end stop-indicator dot
+      final dotR = (h * 0.24).clamp(1.5, 2.5);
+      canvas.drawCircle(
+        Offset(size.width - h / 2, h / 2),
+        dotR,
+        Paint()..color = color,
+      );
+    }
+
+    // Optional threshold marker (e.g., 75% attendance target)
+    if (threshold != null) {
+      final tx = (size.width * threshold!.clamp(0.0, 1.0));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(tx - 1.0, 0, 2.0, h),
+          const Radius.circular(1.0),
+        ),
+        Paint()..color = thresholdColor.withValues(alpha: 0.45),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PixelLinearProgressPainter old) =>
+      old.value != value ||
+      old.color != color ||
+      old.trackColor != trackColor ||
+      old.threshold != threshold;
+}

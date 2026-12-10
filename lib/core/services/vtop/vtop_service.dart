@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../features/academics/model/academic_models.dart';
 import '../../../features/attendance/model/attendance_item.dart';
 import '../../../features/campus/model/campus_models.dart';
+import '../../../features/course_page/model/course_page_models.dart';
 import '../../../features/timetable/model/timetable_class.dart';
 import '../../models/semester_info.dart';
 import '../../models/student_profile.dart';
@@ -403,6 +405,72 @@ class VtopClientService {
       username: username,
       password: password,
       operation: (client) => client.getExamSchedule(semesterSubId),
+    );
+  }
+
+  Future<List<CoursePageCourse>> fetchCoursePageCourses(
+    String semesterSubId, {
+    String? username,
+    String? password,
+  }) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getCoursePageCourses(semesterSubId),
+    );
+  }
+
+  Future<List<CourseTeacherSlot>> fetchCoursePageTeachers({
+    required String semesterSubId,
+    required String classId,
+    String? username,
+    String? password,
+  }) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getCoursePageTeachers(
+        semesterSubId: semesterSubId,
+        classId: classId,
+      ),
+    );
+  }
+
+  Future<List<CourseMaterialItem>> fetchCoursePageMaterials({
+    required String semesterSubId,
+    required String courseCode,
+    required String courseTitle,
+    required String classId,
+    required String erpId,
+    String? username,
+    String? password,
+  }) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.getCoursePageMaterials(
+        semesterSubId: semesterSubId,
+        courseCode: courseCode,
+        courseTitle: courseTitle,
+        classId: classId,
+        erpId: erpId,
+      ),
+    );
+  }
+
+  Future<({Uint8List bytes, String fileName})> downloadCoursePageFile({
+    required String pathOrUrl,
+    required String defaultFileName,
+    String? username,
+    String? password,
+  }) {
+    return _runWithAutoRelogin(
+      username: username,
+      password: password,
+      operation: (client) => client.downloadCoursePageFile(
+        pathOrUrl: pathOrUrl,
+        defaultFileName: defaultFileName,
+      ),
     );
   }
 

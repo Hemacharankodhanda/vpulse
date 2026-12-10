@@ -138,9 +138,7 @@ class PulseHomePage extends ConsumerWidget {
                         child: Container(
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            color: overall >= 75.0
-                                ? colors.secondaryContainer
-                                : colors.errorContainer,
+                            color: colors.secondaryContainer,
                             borderRadius: AppRadii.cardBorder,
                           ),
                           child: Column(
@@ -153,22 +151,16 @@ class PulseHomePage extends ConsumerWidget {
                                   PixelShapeBadge(
                                     kind: PixelShapeKind.squircle,
                                     size: 32,
-                                    backgroundColor: (overall >= 75.0
-                                            ? colors.onSecondaryContainer
-                                            : colors.onErrorContainer)
+                                    backgroundColor: colors.onSecondaryContainer
                                         .withValues(alpha: 0.12),
                                     icon: Icons.check_circle_outline_rounded,
                                     iconSize: 17,
-                                    iconColor: overall >= 75.0
-                                        ? colors.onSecondaryContainer
-                                        : colors.onErrorContainer,
+                                    iconColor: colors.onSecondaryContainer,
                                   ),
                                   Icon(
                                     Icons.arrow_outward_rounded,
                                     size: 15,
-                                    color: (overall >= 75.0
-                                            ? colors.onSecondaryContainer
-                                            : colors.onErrorContainer)
+                                    color: colors.onSecondaryContainer
                                         .withValues(alpha: 0.65),
                                   ),
                                 ],
@@ -177,9 +169,15 @@ class PulseHomePage extends ConsumerWidget {
                               StatText(
                                 label: 'ATTENDANCE',
                                 value: '${overall.toStringAsFixed(1)}%',
-                                valueColor: overall >= 75.0
-                                    ? colors.onSecondaryContainer
-                                    : colors.onErrorContainer,
+                                valueColor: colors.onSecondaryContainer,
+                              ),
+                              const SizedBox(height: 10),
+                              PixelLinearProgress(
+                                value: (overall / 100.0).clamp(0.0, 1.0),
+                                height: 6,
+                                color: colors.primary,
+                                trackColor: colors.onSecondaryContainer
+                                    .withValues(alpha: 0.14),
                               ),
                             ],
                           ),
@@ -227,6 +225,16 @@ class PulseHomePage extends ConsumerWidget {
                                     ? cgpaValue.toStringAsFixed(2)
                                     : '—',
                                 valueColor: colors.onTertiaryContainer,
+                              ),
+                              const SizedBox(height: 10),
+                              PixelWavyProgress(
+                                value: (cgpaValue / 10.0).clamp(0.0, 1.0),
+                                height: 7,
+                                strokeWidth: 2.2,
+                                waveAmplitude: 1.3,
+                                color: colors.tertiary,
+                                trackColor: colors.onTertiaryContainer
+                                    .withValues(alpha: 0.14),
                               ),
                             ],
                           ),
@@ -310,19 +318,23 @@ class PulseHomePage extends ConsumerWidget {
                 child: PixelGroupedList(
                   children: [
                     for (int index = 0; index < todayClasses.length; index++)
-                      PixelGroupedItem(
+                      PixelEntrance(
                         index: index,
-                        total: todayClasses.length,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 2,
-                        ),
-                        child: _buildTodayClassRow(
-                          context,
-                          classItem: todayClasses[index],
-                          now: now,
-                          status: status,
-                          showDivider: false,
+                        slideOffsetY: 8,
+                        child: PixelGroupedItem(
+                          index: index,
+                          total: todayClasses.length,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: _buildTodayClassRow(
+                            context,
+                            classItem: todayClasses[index],
+                            now: now,
+                            status: status,
+                            showDivider: false,
+                          ),
                         ),
                       ),
                   ],
@@ -338,6 +350,25 @@ class PulseHomePage extends ConsumerWidget {
     );
   }
 
+  ({String primary, String secondary}) _roomParts(TimetableClass c) {
+    if (c.roomNo.isNotEmpty) {
+      return (
+        primary: c.roomNo,
+        secondary: c.block.replaceAll(' ALL', '').trim(),
+      );
+    }
+    final raw = c.venue.trim();
+    if (raw.isEmpty) return (primary: '—', secondary: '');
+    final idx = raw.indexOf('-');
+    if (idx > 0 && idx < raw.length - 1) {
+      return (
+        primary: raw.substring(0, idx).trim(),
+        secondary: raw.substring(idx + 1).trim(),
+      );
+    }
+    return (primary: raw, secondary: '');
+  }
+
   Widget _buildTodayClassRow(
     BuildContext context, {
     required TimetableClass classItem,
@@ -345,53 +376,146 @@ class PulseHomePage extends ConsumerWidget {
     required StatusColors status,
     required bool showDivider,
   }) {
+    final colors = context.colors;
     final currentMinutes = now.hour * 60 + now.minute;
     final isCurrent = classItem.isOngoingAt(now, classItem.day);
     final isPast = currentMinutes >= classItem.endMinutes && !isCurrent;
+    final room = _roomParts(classItem);
 
-    return FlatRow(
+    return PressableScale(
       onTap: onNavigateToSchedule,
-      opacity: isPast ? 0.48 : 1.0,
-      showDivider: showDivider,
-      leading: Container(
-        width: 72,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-        decoration: BoxDecoration(
-          color: isCurrent
-              ? status.healthyContainer
-              : context.surfaceWellColor,
-          borderRadius: AppRadii.innerBorder,
-        ),
+      child: Opacity(
+        opacity: isPast ? 0.50 : 1.0,
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (isCurrent) ...[
-              StatusDot(color: status.healthy, size: 6),
-              const SizedBox(width: 5),
-            ],
-            Flexible(
-              child: Text(
-                classItem.startTime,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: context.rowTitle.fontFamily,
-                  fontSize: 13,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w600,
-                  color: isCurrent
-                      ? status.onHealthyContainer
-                      : context.textSecondaryColor,
-                ),
+            Container(
+              width: 68,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+              decoration: BoxDecoration(
+                color: isCurrent
+                    ? status.healthyContainer
+                    : context.surfaceWellColor,
+                borderRadius: AppRadii.innerBorder,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isCurrent) ...[
+                        StatusDot(color: status.healthy, size: 5.5),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(
+                        classItem.startTime,
+                        style: TextStyle(
+                          fontFamily: context.rowTitle.fontFamily,
+                          fontSize: 12.5,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          fontWeight:
+                              isCurrent ? FontWeight.w700 : FontWeight.w600,
+                          color: isCurrent
+                              ? status.onHealthyContainer
+                              : context.textPrimaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    classItem.endTime,
+                    style: context.meta.copyWith(
+                      fontSize: 10.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: isCurrent
+                          ? status.onHealthyContainer.withValues(alpha: 0.78)
+                          : context.textMetaColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    classItem.courseName,
+                    style: context.rowTitle.copyWith(fontSize: 14),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (classItem.faculty.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      classItem.faculty,
+                      style: context.secondary.copyWith(fontSize: 12),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  if (classItem.courseCode.isNotEmpty ||
+                      classItem.slot.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        if (classItem.courseCode.isNotEmpty)
+                          classItem.courseCode,
+                        if (classItem.slot.isNotEmpty) classItem.slot,
+                      ].join(' · '),
+                      style: context.meta.copyWith(fontSize: 11),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              constraints: const BoxConstraints(minWidth: 50),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: classItem.isLab
+                    ? colors.tertiaryContainer
+                    : context.surfaceWellColor,
+                borderRadius: AppRadii.innerBorder,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    room.primary,
+                    style: TextStyle(
+                      fontFamily: context.rowTitle.fontFamily,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: classItem.isLab
+                          ? colors.onTertiaryContainer
+                          : context.textPrimaryColor,
+                    ),
+                  ),
+                  if (room.secondary.isNotEmpty)
+                    Text(
+                      room.secondary,
+                      style: context.meta.copyWith(
+                        fontSize: 10,
+                        color: (classItem.isLab
+                                ? colors.onTertiaryContainer
+                                : context.textMetaColor)
+                            .withValues(alpha: 0.8),
+                      ),
+                    ),
+                ],
               ),
             ),
           ],
         ),
       ),
-      title: classItem.courseName,
-      subtitle:
-          'Room ${classItem.venue.isNotEmpty ? classItem.venue : "—"} · ${classItem.faculty}',
     );
   }
 
@@ -523,65 +647,121 @@ class PulseHomePage extends ConsumerWidget {
         : math.max(0, target.startMinutes - (now.hour * 60 + now.minute));
 
     final progressVal = isOngoing ? target.progress(now) : 0.0;
+    final room = _roomParts(target);
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: AppRadii.heroBorder,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              PixelLiveBadge(
-                label: isOngoing ? 'LIVE NOW' : 'UP NEXT',
-                color: isOngoing ? status.healthy : colors.primary,
-                textColor: isOngoing ? Colors.white : colors.onPrimary,
-              ),
-              const Spacer(),
-              Text(
-                isOngoing
-                    ? '$remainingMinutes min left'
-                    : 'in $remainingMinutes min',
-                style: context.meta.copyWith(
-                  color: colors.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
+    return PressableScale(
+      onTap: onNavigateToSchedule,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: colors.primaryContainer,
+          borderRadius: AppRadii.heroBorder,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                PixelLiveBadge(
+                  label: isOngoing ? 'LIVE NOW' : 'UP NEXT',
+                  color: isOngoing ? status.healthy : colors.primary,
+                  textColor: isOngoing ? Colors.white : colors.onPrimary,
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            target.courseName,
-            style: TextStyle(
-              fontFamily: context.pageTitle.fontFamily,
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-              color: colors.onPrimaryContainer,
+                const Spacer(),
+                Text(
+                  isOngoing
+                      ? '$remainingMinutes min left'
+                      : 'in $remainingMinutes min',
+                  style: context.meta.copyWith(
+                    color: colors.onPrimaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Room ${target.venue.isNotEmpty ? target.venue : "—"} · until ${target.endTime}',
-            style: context.secondary.copyWith(
-              color: colors.onPrimaryContainer.withValues(alpha: 0.82),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        target.courseName,
+                        style: TextStyle(
+                          fontFamily: context.pageTitle.fontFamily,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                          color: colors.onPrimaryContainer,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        [
+                          '${target.startTime} – ${target.endTime}',
+                          if (target.faculty.isNotEmpty) target.faculty,
+                        ].join(' · '),
+                        style: context.secondary.copyWith(
+                          color:
+                              colors.onPrimaryContainer.withValues(alpha: 0.82),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 60),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.primary,
+                    borderRadius: AppRadii.innerBorder,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        room.primary,
+                        style: TextStyle(
+                          fontFamily: context.rowTitle.fontFamily,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: colors.onPrimary,
+                        ),
+                      ),
+                      if (room.secondary.isNotEmpty)
+                        Text(
+                          room.secondary,
+                          style: context.meta.copyWith(
+                            fontSize: 10.5,
+                            color: colors.onPrimary.withValues(alpha: 0.82),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 16),
-          PixelWavyProgress(
-            value: progressVal.clamp(0.0, 1.0),
-            height: 12,
-            strokeWidth: 3.5,
-            waveAmplitude: 2.2,
-            color: isOngoing ? status.healthy : colors.primary,
-            trackColor: colors.onPrimaryContainer.withValues(alpha: 0.16),
-          ),
-        ],
+            const SizedBox(height: 16),
+            PixelWavyProgress(
+              value: progressVal.clamp(0.0, 1.0),
+              height: 12,
+              strokeWidth: 3.5,
+              waveAmplitude: 2.2,
+              color: isOngoing ? status.healthy : colors.primary,
+              trackColor: colors.onPrimaryContainer.withValues(alpha: 0.16),
+            ),
+          ],
+        ),
       ),
     );
   }

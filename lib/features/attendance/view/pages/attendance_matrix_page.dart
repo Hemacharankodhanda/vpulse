@@ -265,11 +265,9 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  PixelWavyProgress(
+                  PixelLinearProgress(
                     value: (activePct / 100.0).clamp(0.0, 1.0),
-                    height: 12,
-                    strokeWidth: 3.5,
-                    waveAmplitude: 2.3,
+                    height: 10,
                     color: colors.primary,
                     trackColor:
                         colors.onPrimaryContainer.withValues(alpha: 0.16),
@@ -426,16 +424,20 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
           PixelGroupedList(
             children: [
               for (int i = 0; i < courses.length; i++)
-                PixelGroupedItem(
+                PixelEntrance(
                   index: i,
-                  total: courses.length,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 2,
-                  ),
-                  child: _CourseAttendanceRow(
-                    item: courses[i],
-                    showDivider: false,
+                  slideOffsetY: 8,
+                  child: PixelGroupedItem(
+                    index: i,
+                    total: courses.length,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 8,
+                    ),
+                    child: _CourseAttendanceRow(
+                      item: courses[i],
+                      showDivider: false,
+                    ),
                   ),
                 ),
             ],
@@ -521,49 +523,91 @@ class _CourseAttendanceRow extends ConsumerWidget {
         ? (bunkMargin > 0 ? 'Can skip $bunkMargin' : 'At limit')
         : 'Attend $classesNeeded more';
 
-    return FlatRow(
-      showDivider: showDivider,
+    return InkWell(
+      borderRadius: AppRadii.cardBorder,
       onTap: () => _showCourseDetailSheet(context, ref, item),
-      leading: StatRing(
-        progress: (projectedPct / 100.0).clamp(0.0, 1.0),
-        size: 38,
-        strokeWidth: 3.2,
-        color: statusColor,
-        centerChild: Icon(
-          item.isLab ? Icons.science_outlined : Icons.menu_book_rounded,
-          size: 15,
-          color: statusColor,
-        ),
-      ),
-      title: item.courseName,
-      subtitle:
-          '${item.courseCode} · ${item.attendedClasses + attendOffset}/${item.totalClasses + attendOffset + missOffset}',
-      trailing: Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.14),
-              borderRadius: AppRadii.pillBorder,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                StatusDot(color: statusColor, size: 6),
-                const SizedBox(width: 6),
-                Text(
-                  '${projectedPct.toStringAsFixed(1)}%',
-                  style: context.rowTitle.copyWith(fontSize: 15),
+          Row(
+            children: [
+              StatRing(
+                progress: (projectedPct / 100.0).clamp(0.0, 1.0),
+                size: 40,
+                strokeWidth: 3.2,
+                color: statusColor,
+                centerChild: Icon(
+                  item.isLab ? Icons.science_outlined : Icons.menu_book_rounded,
+                  size: 16,
+                  color: statusColor,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.courseName,
+                      style: context.rowTitle.copyWith(fontSize: 14.5),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      [
+                        item.courseCode,
+                        if (item.courseSlot.isNotEmpty) item.courseSlot,
+                        '${item.attendedClasses + attendOffset}/${item.totalClasses + attendOffset + missOffset}',
+                      ].join(' · '),
+                      style: context.meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.14),
+                      borderRadius: AppRadii.pillBorder,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        StatusDot(color: statusColor, size: 6),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${projectedPct.toStringAsFixed(1)}%',
+                          style: context.rowTitle.copyWith(fontSize: 14.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    statusLabel,
+                    style: context.meta,
+                  ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            statusLabel,
-            style: context.meta,
+          const SizedBox(height: 10),
+          PixelLinearProgress(
+            value: (projectedPct / 100.0).clamp(0.0, 1.0),
+            height: 6,
+            color: statusColor,
+            trackColor: context.surfaceWellColor,
+            threshold: 0.75,
+            thresholdColor: context.textMetaColor,
           ),
         ],
       ),

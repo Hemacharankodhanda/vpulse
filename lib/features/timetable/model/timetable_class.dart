@@ -1,6 +1,37 @@
 import 'package:flutter/foundation.dart';
 
 @immutable
+class TimetableCourse {
+  final String courseCode;
+  final String name;
+  final String courseType;
+  final String credits;
+
+  const TimetableCourse({
+    required this.courseCode,
+    required this.name,
+    required this.courseType,
+    this.credits = '',
+  });
+
+  factory TimetableCourse.fromJson(Map<String, dynamic> json) {
+    return TimetableCourse(
+      courseCode: (json['course_code'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      courseType: (json['course_type'] as String?) ?? '',
+      credits: (json['credits'] as String?) ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'course_code': courseCode,
+        'name': name,
+        'course_type': courseType,
+        'credits': credits,
+      };
+}
+
+@immutable
 class TimetableClass {
   final String day;
   final String startTime;
@@ -8,9 +39,13 @@ class TimetableClass {
   final String courseName;
   final String slot;
   final String venue;
+  final String roomNo;
+  final String block;
   final String faculty;
   final String courseCode;
   final String courseType;
+  final String credits;
+  final String kind;
 
   const TimetableClass({
     required this.day,
@@ -19,22 +54,39 @@ class TimetableClass {
     required this.courseName,
     required this.slot,
     required this.venue,
+    this.roomNo = '',
+    this.block = '',
     required this.faculty,
     required this.courseCode,
     required this.courseType,
+    this.credits = '',
+    this.kind = 'Theory',
   });
 
   factory TimetableClass.fromJson(Map<String, dynamic> json, {String day = ''}) {
+    final type = (json['course_type'] as String?) ?? '';
+    final parsedKind = (json['kind'] as String?) ??
+        (type.toLowerCase().contains('lab') ||
+                type.toUpperCase() == 'ELA' ||
+                type.toUpperCase() == 'LO'
+            ? 'Lab'
+            : 'Theory');
     return TimetableClass(
       day: day.isNotEmpty ? day : (json['day'] as String? ?? ''),
       startTime: (json['start_time'] as String?) ?? '',
       endTime: (json['end_time'] as String?) ?? '',
-      courseName: (json['course_name'] as String?) ?? '',
+      courseName: (json['course_name'] as String?) ??
+          (json['name'] as String?) ??
+          '',
       slot: (json['slot'] as String?) ?? '',
       venue: (json['venue'] as String?) ?? '',
+      roomNo: (json['room_no'] as String?) ?? '',
+      block: (json['block'] as String?) ?? '',
       faculty: (json['faculty'] as String?) ?? '',
       courseCode: (json['course_code'] as String?) ?? '',
-      courseType: (json['course_type'] as String?) ?? '',
+      courseType: type,
+      credits: (json['credits'] as String?) ?? '',
+      kind: parsedKind,
     );
   }
 
@@ -45,12 +97,20 @@ class TimetableClass {
         'course_name': courseName,
         'slot': slot,
         'venue': venue,
+        if (roomNo.isNotEmpty) 'room_no': roomNo,
+        if (block.isNotEmpty) 'block': block,
         'faculty': faculty,
         'course_code': courseCode,
         'course_type': courseType,
+        if (credits.isNotEmpty) 'credits': credits,
+        'kind': kind,
       };
 
-  bool get isLab => courseType.toLowerCase().contains('lab');
+  bool get isLab =>
+      kind.toLowerCase() == 'lab' ||
+      courseType.toLowerCase().contains('lab') ||
+      courseType.toUpperCase() == 'ELA' ||
+      courseType.toUpperCase() == 'LO';
 
   /// Helper to convert "HH:mm" to minutes from midnight
   int _toMinutes(String time) {

@@ -11,13 +11,13 @@ enum AppSeedPalette {
     id: 'dynamic',
     label: 'Wallpaper Dynamic',
     subtitle: 'Adapts to your device wallpaper',
-    seedColor: Color(0xFF4F46E5),
+    seedColor: Color(0xFF4D44E3),
   ),
   indigo(
     id: 'indigo',
     label: 'Pulse Indigo',
     subtitle: 'Crisp electric violet-blue',
-    seedColor: Color(0xFF5B5CE6),
+    seedColor: Color(0xFF4D44E3),
   ),
   teal(
     id: 'teal',
@@ -35,7 +35,7 @@ enum AppSeedPalette {
     id: 'violet',
     label: 'Cosmic Violet',
     subtitle: 'Luminous amethyst & plum',
-    seedColor: Color(0xFF8B5CF6),
+    seedColor: Color(0xFF732EE4),
   ),
   coral(
     id: 'coral',
