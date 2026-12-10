@@ -421,11 +421,7 @@ class _CourseAttendanceRow extends ConsumerWidget {
         : isEdge
             ? status.onWarningContainer
             : status.onHealthyContainer;
-    final PixelShapeKind badgeShape = isBelow
-        ? PixelShapeKind.softBurst
-        : isEdge
-            ? PixelShapeKind.clover4
-            : PixelShapeKind.scallop8;
+    const PixelShapeKind badgeShape = PixelShapeKind.scallop8;
 
     final int projectedAttended = item.attendedClasses + attendOffset;
     final int projectedTotal = item.totalClasses + attendOffset + missOffset;
@@ -528,9 +524,10 @@ class _CourseAttendanceRow extends ConsumerWidget {
               value: (projectedPct / 100.0).clamp(0.0, 1.0),
               height: 8,
               color: statusColor,
-              trackColor: context.surfaceWellColor,
+              trackColor: colors.surfaceContainerHighest,
+              haloColor: context.surfaceColor,
               threshold: 0.75,
-              thresholdColor: context.textMetaColor,
+              thresholdColor: colors.onSurface,
             ),
             const SizedBox(height: 10),
             Row(

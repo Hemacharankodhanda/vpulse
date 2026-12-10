@@ -942,6 +942,7 @@ class PixelLinearProgress extends StatelessWidget {
   final double height;
   final Color? color;
   final Color? trackColor;
+  final Color? haloColor;
   final double? threshold;
   final Color? thresholdColor;
 
@@ -951,6 +952,7 @@ class PixelLinearProgress extends StatelessWidget {
     this.height = 8.0,
     this.color,
     this.trackColor,
+    this.haloColor,
     this.threshold,
     this.thresholdColor,
   });
@@ -959,8 +961,10 @@ class PixelLinearProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final activeColor = color ?? colors.primary;
-    final bgColor = trackColor ?? context.surfaceWellColor;
+    final bgColor = trackColor ?? colors.surfaceContainerHighest;
+    final halo = haloColor ?? context.surfaceColor;
     final clamped = value.clamp(0.0, 1.0);
+    final totalHeight = threshold != null ? height + 8.0 : height;
 
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.0, end: clamped),
@@ -968,15 +972,17 @@ class PixelLinearProgress extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (context, animatedValue, _) {
         return SizedBox(
-          height: height,
+          height: totalHeight,
           width: double.infinity,
           child: CustomPaint(
             painter: _PixelLinearProgressPainter(
               value: animatedValue,
+              barHeight: height,
               color: activeColor,
               trackColor: bgColor,
+              haloColor: halo,
               threshold: threshold,
-              thresholdColor: thresholdColor ?? colors.onSurfaceVariant,
+              thresholdColor: thresholdColor ?? colors.onSurface,
             ),
           ),
         );
@@ -987,31 +993,36 @@ class PixelLinearProgress extends StatelessWidget {
 
 class _PixelLinearProgressPainter extends CustomPainter {
   final double value;
+  final double barHeight;
   final Color color;
   final Color trackColor;
+  final Color haloColor;
   final double? threshold;
   final Color thresholdColor;
 
   const _PixelLinearProgressPainter({
     required this.value,
+    required this.barHeight,
     required this.color,
     required this.trackColor,
+    required this.haloColor,
     this.threshold,
     required this.thresholdColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final h = size.height;
+    final h = barHeight;
+    final top = (size.height - h) / 2;
     final r = Radius.circular(h / 2);
     const gap = 4.0;
-    final fillW = (size.width * value.clamp(0.0, 1.0));
+    final fillW = size.width * value.clamp(0.0, 1.0);
 
     // Active segment
     if (fillW > 0.5) {
       final activeW = fillW < h ? h : fillW;
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, activeW, h), r),
+        RRect.fromRectAndRadius(Rect.fromLTWH(0, top, activeW, h), r),
         Paint()..color = color,
       );
     }
@@ -1021,7 +1032,7 @@ class _PixelLinearProgressPainter extends CustomPainter {
     if (trackLeft < size.width - 1.0) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(trackLeft, 0, size.width - trackLeft, h),
+          Rect.fromLTWH(trackLeft, top, size.width - trackLeft, h),
           r,
         ),
         Paint()..color = trackColor,
@@ -1030,21 +1041,31 @@ class _PixelLinearProgressPainter extends CustomPainter {
       // Material 3 Expressive end stop-indicator dot
       final dotR = (h * 0.24).clamp(1.5, 2.5);
       canvas.drawCircle(
-        Offset(size.width - h / 2, h / 2),
+        Offset(size.width - h / 2, size.height / 2),
         dotR,
         Paint()..color = color,
       );
     }
 
-    // Optional threshold marker (e.g., 75% attendance target)
+    // Pixel OS Expressive haloed threshold marker (e.g., 75% attendance target)
     if (threshold != null) {
-      final tx = (size.width * threshold!.clamp(0.0, 1.0));
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(tx - 1.0, 0, 2.0, h),
-          const Radius.circular(1.0),
-        ),
-        Paint()..color = thresholdColor.withValues(alpha: 0.45),
+      final tx = size.width * threshold!.clamp(0.0, 1.0);
+      const cap = 1.5;
+      canvas.drawLine(
+        Offset(tx, cap),
+        Offset(tx, size.height - cap),
+        Paint()
+          ..color = haloColor
+          ..strokeWidth = 7.0
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawLine(
+        Offset(tx, cap),
+        Offset(tx, size.height - cap),
+        Paint()
+          ..color = thresholdColor
+          ..strokeWidth = 3.0
+          ..strokeCap = StrokeCap.round,
       );
     }
   }
@@ -1052,7 +1073,10 @@ class _PixelLinearProgressPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PixelLinearProgressPainter old) =>
       old.value != value ||
+      old.barHeight != barHeight ||
       old.color != color ||
       old.trackColor != trackColor ||
-      old.threshold != threshold;
+      old.haloColor != haloColor ||
+      old.threshold != threshold ||
+      old.thresholdColor != thresholdColor;
 }
