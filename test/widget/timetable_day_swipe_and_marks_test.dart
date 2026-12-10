@@ -204,9 +204,10 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // Monday class should be visible
+    // Monday class should be visible (subject, course code, room, without faculty on card)
     expect(find.text('NoSQL Databases'), findsOneWidget);
-    expect(find.text('Dr. Smith'), findsOneWidget);
+    expect(find.text('CSE3009'), findsOneWidget);
+    expect(find.text('Dr. Smith'), findsNothing);
     expect(find.text('AB2'), findsOneWidget);
     expect(find.text('101'), findsOneWidget);
 
@@ -216,15 +217,17 @@ void main() {
 
     // Now Tuesday class should be visible
     expect(find.text('Microprocessors Lab'), findsOneWidget);
-    expect(find.text('Prof. Johnson'), findsOneWidget);
+    expect(find.text('ECE2014'), findsOneWidget);
+    expect(find.text('Prof. Johnson'), findsNothing);
     expect(find.text('CB'), findsOneWidget);
     expect(find.text('412'), findsOneWidget);
 
-    // Tapping a class opens the detail bottom sheet
+    // Tapping a class opens the detail bottom sheet with faculty and remaining details
     await tester.tap(find.text('Microprocessors Lab'));
     await tester.pumpAndSettle();
     expect(find.text('Venue'), findsOneWidget);
     expect(find.text('Faculty'), findsOneWidget);
+    expect(find.text('Prof. Johnson'), findsOneWidget);
     Navigator.of(tester.element(find.text('Venue'))).pop();
     await tester.pumpAndSettle();
 

@@ -983,7 +983,7 @@ class _TimetableAgendaRow extends StatelessWidget {
     return PressableScale(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(22, 16, 12, 16),
+        padding: const EdgeInsets.fromLTRB(22, 13, 12, 13),
         decoration: BoxDecoration(
           color: cardColor,
           borderRadius: BorderRadius.circular(999),
@@ -1002,11 +1002,51 @@ class _TimetableAgendaRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (item.courseCode.isNotEmpty || countdown != null) ...[
+                        Row(
+                          children: [
+                            if (item.courseCode.isNotEmpty)
+                              Text(
+                                item.courseCode,
+                                style: context.meta.copyWith(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.35,
+                                  height: 1.15,
+                                  color: secondaryText,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            if (countdown != null) ...[
+                              Flexible(
+                                child: Text(
+                                  item.courseCode.isNotEmpty
+                                      ? ' · $countdown'
+                                      : countdown,
+                                  style: context.meta.copyWith(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.15,
+                                    color: isOngoing
+                                        ? status.healthy
+                                        : colors.primary,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                      ],
                       Text(
                         item.courseName,
                         style: context.rowTitle.copyWith(
                           color: primaryText,
-                          fontSize: 15,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
                           height: 1.2,
                         ),
                         maxLines: 1,
@@ -1014,86 +1054,39 @@ class _TimetableAgendaRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            '${item.startTime} – ${item.endTime}',
-                            style: TextStyle(
-                              fontFamily: context.rowTitle.fontFamily,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              height: 1.15,
-                              color: (isOngoing
-                                      ? colors.primary
-                                      : primaryText.withValues(alpha: 0.92))
-                                  .withValues(alpha: fade),
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
+                            color: (isOngoing
+                                    ? colors.primary
+                                    : secondaryText)
+                                .withValues(alpha: fade),
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              '${item.startTime} – ${item.endTime}',
+                              style: TextStyle(
+                                fontFamily: context.rowTitle.fontFamily,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                height: 1.15,
+                                color: (isOngoing
+                                        ? colors.primary
+                                        : primaryText.withValues(alpha: 0.88))
+                                    .withValues(alpha: fade),
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          if (countdown != null) ...[
-                            Flexible(
-                              child: Text(
-                                ' · $countdown',
-                                style: context.meta.copyWith(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.15,
-                                  color: isOngoing
-                                      ? status.healthy
-                                      : colors.primary,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
-                      if (item.faculty.isNotEmpty ||
-                          item.courseCode.isNotEmpty) ...[
-                        const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            if (item.faculty.isNotEmpty)
-                              Flexible(
-                                child: Text(
-                                  item.faculty,
-                                  style: context.secondary.copyWith(
-                                    color: secondaryText,
-                                    fontSize: 12,
-                                    height: 1.2,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            if (item.faculty.isNotEmpty &&
-                                item.courseCode.isNotEmpty)
-                              Text(
-                                ' · ',
-                                style: context.meta.copyWith(
-                                  fontSize: 11.5,
-                                  height: 1.2,
-                                  color: secondaryText,
-                                ),
-                              ),
-                            if (item.courseCode.isNotEmpty)
-                              Text(
-                                item.slot.isNotEmpty
-                                    ? '${item.courseCode} · ${item.slot}'
-                                    : item.courseCode,
-                                style: context.meta.copyWith(
-                                  fontSize: 11.5,
-                                  height: 1.2,
-                                  color: secondaryText,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                          ],
-                        ),
-                      ],
                     ],
                   ),
                 ),
