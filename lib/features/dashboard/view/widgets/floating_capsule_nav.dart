@@ -85,18 +85,46 @@ class FloatingCapsuleNav extends StatelessWidget {
           ),
           child: SizedBox(
             height: 56,
-            child: Row(
-              children: [
-                for (int i = 0; i < tabs.length; i++)
-                  Expanded(
-                    child: _buildNavItem(
-                      context: context,
-                      index: i,
-                      item: tabs[i],
-                      isSelected: selectedIndex == i,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final count = tabs.length;
+                final slotW = constraints.maxWidth / count;
+                final pillW = (slotW - 12).clamp(48.0, 68.0);
+                final pillLeft =
+                    selectedIndex * slotW + (slotW - pillW) / 2;
+
+                return Stack(
+                  children: [
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      left: pillLeft,
+                      top: 3,
+                      width: pillW,
+                      height: 31,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.secondaryContainer,
+                          borderRadius: AppRadii.pillBorder,
+                        ),
+                      ),
                     ),
-                  ),
-              ],
+                    Row(
+                      children: [
+                        for (int i = 0; i < count; i++)
+                          Expanded(
+                            child: _buildNavItem(
+                              context: context,
+                              index: i,
+                              item: tabs[i],
+                              isSelected: selectedIndex == i,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -126,29 +154,21 @@ class FloatingCapsuleNav extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOutBack,
-              width: isSelected ? 56 : 28,
+            SizedBox(
               height: 30,
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? colors.secondaryContainer
-                    : Colors.transparent,
-                borderRadius: AppRadii.pillBorder,
-              ),
-              alignment: Alignment.center,
-              child: AnimatedScale(
-                scale: isSelected ? 1.06 : 1.0,
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutBack,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  child: Icon(
-                    isSelected ? item.activeIcon : item.icon,
-                    key: ValueKey<bool>(isSelected),
-                    size: 20,
-                    color: iconColor,
+              child: Center(
+                child: AnimatedScale(
+                  scale: isSelected ? 1.08 : 1.0,
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutBack,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(
+                      isSelected ? item.activeIcon : item.icon,
+                      key: ValueKey<bool>(isSelected),
+                      size: 20,
+                      color: iconColor,
+                    ),
                   ),
                 ),
               ),

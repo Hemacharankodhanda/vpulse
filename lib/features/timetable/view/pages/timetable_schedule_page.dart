@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/common/widgets/app_empty_state.dart';
 import '../../../../core/common/widgets/error_panel.dart';
 import '../../../../core/common/widgets/liquid_glass.dart';
-import '../../../../core/common/widgets/pixel_grouped_list.dart';
 import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
@@ -69,7 +68,6 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     final now = DateTime.now();
     final isLoading = dashboardState.isLoading && state.weeklyClasses.isEmpty;
     final colors = context.colors;
-    final status = context.statusColors;
 
     ref.listen<TimetableState>(timetableProvider, (previous, next) {
       if (previous?.selectedDayIndex != next.selectedDayIndex) {
@@ -991,6 +989,8 @@ class _TimetableAgendaRow extends StatelessWidget {
         decoration: BoxDecoration(
           color: cardColor,
           borderRadius: BorderRadius.circular(999),
+          border: isOngoing ? null : context.cardBorder,
+          boxShadow: context.cardShadow,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

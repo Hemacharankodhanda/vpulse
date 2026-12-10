@@ -172,7 +172,14 @@ class CampusWalletPage extends ConsumerWidget {
       _ => null,
     };
     final colors = context.colors;
-    final services = CampusServiceType.values;
+
+    final downloaded = switch (ref.watch(downloadsProvider)) {
+      AsyncData(:final value) => value,
+      _ => const <DownloadedItem>[],
+    };
+    final downloadsSubtitle = downloaded.isEmpty
+        ? 'Offline materials & passes'
+        : '${downloaded.length} saved offline';
 
     return Scaffold(
       backgroundColor: context.canvasColor,
@@ -234,270 +241,338 @@ class CampusWalletPage extends ConsumerWidget {
 
               const SizedBox(height: 18),
 
-              // Featured Top Action: Google Calendar Timetable Sync (Pixel Primary Banner)
+              // Featured Top Action: Google Calendar Timetable Sync
               PixelEntrance(
                 index: 0,
                 child: PressableScale(
                   onTap: () => _openCalendarSync(context, ref),
                   child: Container(
-                    padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       color: colors.primaryContainer,
                       borderRadius: AppRadii.heroBorder,
+                      boxShadow: context.cardShadow,
                     ),
-                    child: Row(
-                      children: [
-                        PixelShapeBadge(
-                          kind: PixelShapeKind.scallop12,
-                          size: 46,
-                          backgroundColor: colors.primary,
-                          icon: Icons.calendar_month_rounded,
-                          iconSize: 21,
-                          iconColor: colors.onPrimary,
-                        ),
-                        const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
+                    child: ClipRRect(
+                      borderRadius: AppRadii.heroBorder,
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            right: -28,
+                            top: -36,
+                            child: PixelWatermarkShape(
+                              kind: PixelShapeKind.scallop12,
+                              size: 145,
+                              color: colors.primary.withValues(alpha: 0.11),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Row(
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    'Google Calendar Sync',
-                                    style: context.rowTitle.copyWith(
-                                      color: colors.onPrimaryContainer,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                PixelShapeBadge(
+                                  kind: PixelShapeKind.scallop12,
+                                  size: 46,
+                                  backgroundColor: colors.primary,
+                                  icon: Icons.calendar_month_rounded,
+                                  iconSize: 21,
+                                  iconColor: colors.onPrimary,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              'Google Calendar Sync',
+                                              style: context.rowTitle.copyWith(
+                                                color: colors.onPrimaryContainer,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: colors.primary,
+                                              borderRadius: AppRadii.pillBorder,
+                                            ),
+                                            child: Text(
+                                              'SYNC',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w700,
+                                                color: colors.onPrimary,
+                                                letterSpacing: 0.6,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Sync daily timetable & classes to your calendar',
+                                        style: context.secondary.copyWith(
+                                          color: colors.onPrimaryContainer
+                                              .withValues(alpha: 0.82),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.primary,
-                                    borderRadius: AppRadii.pillBorder,
-                                  ),
-                                  child: Text(
-                                    'SYNC',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: colors.onPrimary,
-                                      letterSpacing: 0.6,
-                                    ),
-                                  ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: colors.onPrimaryContainer,
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Sync daily timetable & classes to your calendar',
-                              style: context.secondary.copyWith(
-                                color: colors.onPrimaryContainer
-                                    .withValues(alpha: 0.82),
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
+
+              const SizedBox(height: 22),
+
+              // Section 1: Study & Storage (2x2 Bento Grid)
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: RoundedEyebrow('STUDY & FILES'),
+              ),
+              const SizedBox(height: 10),
+              _buildBentoRow(
+                left: _ServiceBentoTile(
+                  title: 'Academics',
+                  icon: Icons.school_outlined,
+                  shape: PixelShapeKind.scallop12,
+                  subtitle: 'Grades, CGPA & exams',
+                  statusColor: null,
+                  badgeColors: (
+                    colors.tertiaryContainer,
+                    colors.onTertiaryContainer,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AcademicsAnalyticsPage(),
+                    ),
+                  ),
+                ),
+                right: _ServiceBentoTile(
+                  title: 'Course Page',
+                  icon: Icons.auto_stories_outlined,
+                  shape: PixelShapeKind.squircle,
+                  subtitle: 'Slides & materials',
+                  statusColor: null,
+                  badgeColors: (
+                    colors.primaryContainer,
+                    colors.onPrimaryContainer,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const CoursePageScreen(),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              _buildBentoRow(
+                left: _ServiceBentoTile(
+                  title: 'Downloads',
+                  icon: Icons.download_for_offline_outlined,
+                  shape: PixelShapeKind.clover4,
+                  subtitle: downloadsSubtitle,
+                  statusColor: null,
+                  badgeColors: (
+                    colors.secondaryContainer,
+                    colors.onSecondaryContainer,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DownloadsPage(),
+                    ),
+                  ),
+                ),
+                right: _buildServiceTile(
+                  context,
+                  CampusServiceType.calendar,
+                  data,
+                ),
               ),
 
-              const SizedBox(height: 14),
+              const SizedBox(height: 22),
 
-              // 2. Pixel Settings-style grouped service list (Academics, Course Page, Downloads + 7 Campus Services)
-              ...() {
-                final downloaded = switch (ref.watch(downloadsProvider)) {
-                  AsyncData(:final value) => value,
-                  _ => const <DownloadedItem>[],
-                };
-                final downloadsSubtitle = downloaded.isEmpty
-                    ? 'Materials & outing passes'
-                    : '${downloaded.length} saved ${downloaded.length == 1 ? 'file' : 'files'} offline';
-                final totalItems = services.length + 3;
-
-                return [
-                  _ServiceOptionCard(
-                    title: 'Academics',
-                    icon: Icons.school_outlined,
-                    shape: PixelShapeKind.scallop12,
-                    subtitle: 'Grades, CGPA, marks & exam schedule',
-                    statusColor: null,
-                    badgeColors: (
-                      colors.tertiaryContainer,
-                      colors.onTertiaryContainer,
-                    ),
-                    isFirst: true,
-                    isLast: false,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const AcademicsAnalyticsPage(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  _ServiceOptionCard(
-                    title: 'Course Page',
-                    icon: Icons.auto_stories_outlined,
-                    shape: PixelShapeKind.squircle,
-                    subtitle: 'Course materials & semester downloads',
-                    statusColor: null,
-                    badgeColors: (
-                      colors.primaryContainer,
-                      colors.onPrimaryContainer,
-                    ),
-                    isFirst: false,
-                    isLast: false,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const CoursePageScreen(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  _ServiceOptionCard(
-                    title: 'Downloads',
-                    icon: Icons.download_for_offline_outlined,
-                    shape: PixelShapeKind.clover4,
-                    subtitle: downloadsSubtitle,
-                    statusColor: null,
-                    badgeColors: (
-                      colors.secondaryContainer,
-                      colors.onSecondaryContainer,
-                    ),
-                    isFirst: false,
-                    isLast: false,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const DownloadsPage(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  for (int i = 0; i < services.length; i++) ...[
-                    _ServiceOptionCard(
-                      title: services[i].title,
-                      icon: services[i].icon,
-                      shape: _shapeFor(services[i]),
-                      subtitle: _subtitleFor(services[i], data),
-                      statusColor: _statusColorFor(context, services[i], data),
-                      badgeColors: _badgeColorsFor(context, services[i]),
-                      isFirst: false,
-                      isLast: (i + 3) == totalItems - 1,
-                      onTap: () => _openService(context, services[i]),
-                    ),
-                    if (i < services.length - 1) const SizedBox(height: 3),
-                  ],
-                ];
-              }(),
+              // Section 2: Campus Life & People (3x2 Bento Grid)
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: RoundedEyebrow('CAMPUS LIFE'),
+              ),
+              const SizedBox(height: 10),
+              _buildBentoRow(
+                left: _buildServiceTile(
+                  context,
+                  CampusServiceType.outings,
+                  data,
+                ),
+                right: _buildServiceTile(
+                  context,
+                  CampusServiceType.biometric,
+                  data,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _buildBentoRow(
+                left: _buildServiceTile(
+                  context,
+                  CampusServiceType.finance,
+                  data,
+                ),
+                right: _buildServiceTile(
+                  context,
+                  CampusServiceType.tasks,
+                  data,
+                ),
+              ),
+              const SizedBox(height: 10),
+              _buildBentoRow(
+                left: _buildServiceTile(
+                  context,
+                  CampusServiceType.faculty,
+                  data,
+                ),
+                right: _buildServiceTile(
+                  context,
+                  CampusServiceType.mentor,
+                  data,
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _buildBentoRow({required Widget left, required Widget right}) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 10),
+          Expanded(child: right),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildServiceTile(
+    BuildContext context,
+    CampusServiceType type,
+    CampusHubData? data,
+  ) {
+    return _ServiceBentoTile(
+      title: type.title,
+      icon: type.icon,
+      shape: _shapeFor(type),
+      subtitle: _subtitleFor(type, data),
+      statusColor: _statusColorFor(context, type, data),
+      badgeColors: _badgeColorsFor(context, type),
+      onTap: () => _openService(context, type),
+    );
+  }
 }
 
-class _ServiceOptionCard extends StatelessWidget {
+class _ServiceBentoTile extends StatelessWidget {
   final String title;
   final IconData icon;
   final PixelShapeKind shape;
   final String subtitle;
   final Color? statusColor;
   final (Color bg, Color fg) badgeColors;
-  final bool isFirst;
-  final bool isLast;
   final VoidCallback onTap;
 
-  const _ServiceOptionCard({
+  const _ServiceBentoTile({
     required this.title,
     required this.icon,
     required this.shape,
     required this.subtitle,
     required this.statusColor,
     required this.badgeColors,
-    required this.isFirst,
-    required this.isLast,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.vertical(
-      top: Radius.circular(isFirst ? AppRadii.card : AppRadii.groupedInner),
-      bottom: Radius.circular(isLast ? AppRadii.card : AppRadii.groupedInner),
-    );
-
     return PressableScale(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: context.surfaceColor,
-          borderRadius: radius,
+          borderRadius: AppRadii.cardBorder,
+          border: context.cardBorder,
+          boxShadow: context.cardShadow,
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            PixelShapeBadge(
-              kind: shape,
-              size: 44,
-              backgroundColor: badgeColors.$1,
-              icon: icon,
-              iconSize: 20,
-              iconColor: badgeColors.$2,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          style: context.rowTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (statusColor != null) ...[
-                        const SizedBox(width: 8),
-                        StatusDot(color: statusColor!, size: 6.5),
-                      ],
-                    ],
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PixelShapeBadge(
+                  kind: shape,
+                  size: 42,
+                  backgroundColor: badgeColors.$1,
+                  icon: icon,
+                  iconSize: 20,
+                  iconColor: badgeColors.$2,
+                ),
+                if (statusColor != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: StatusDot(color: statusColor!, size: 8),
+                  )
+                else
+                  Icon(
+                    Icons.arrow_outward_rounded,
+                    size: 16,
+                    color: context.textMetaColor,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: context.secondary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
+              ],
             ),
-            const SizedBox(width: 8),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: context.textMetaColor,
+            const SizedBox(height: 14),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: context.rowTitle.copyWith(fontSize: 15),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: context.secondary.copyWith(fontSize: 12),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ],
         ),

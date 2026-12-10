@@ -215,3 +215,37 @@ class PixelShapeBadge extends StatelessWidget {
     );
   }
 }
+
+/// Decorative oversized organic silhouette tucked behind hero banners and
+/// empty states, matching vitap-mate's `heroCookie()` motif.
+class PixelWatermarkShape extends StatelessWidget {
+  final PixelShapeKind kind;
+  final double size;
+  final Color color;
+  final double rotation;
+
+  const PixelWatermarkShape({
+    super.key,
+    this.kind = PixelShapeKind.scallop12,
+    this.size = 180,
+    required this.color,
+    this.rotation = 0.25,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _PixelShapePainter(
+            kind: kind,
+            color: color,
+            rotation: rotation,
+          ),
+        ),
+      ),
+    );
+  }
+}

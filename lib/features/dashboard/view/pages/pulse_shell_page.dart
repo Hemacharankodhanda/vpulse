@@ -18,12 +18,10 @@ class PulseShellPage extends ConsumerStatefulWidget {
 
 class _PulseShellPageState extends ConsumerState<PulseShellPage> {
   int _currentIndex = 0;
-  int _previousIndex = 0;
 
   void _onTabSelected(int index) {
     if (_currentIndex != index) {
       setState(() {
-        _previousIndex = _currentIndex;
         _currentIndex = index;
       });
     }
@@ -50,28 +48,9 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage> {
     return Scaffold(
       backgroundColor: context.canvasColor,
       extendBody: true,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeOutCubic,
-        transitionBuilder: (child, animation) {
-          final isForward = _currentIndex >= _previousIndex;
-          final beginOffset =
-              isForward ? const Offset(0.025, 0) : const Offset(-0.025, 0);
-          return SlideTransition(
-            position: Tween<Offset>(begin: beginOffset, end: Offset.zero).animate(
-              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-            ),
-            child: FadeTransition(
-              opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-              child: child,
-            ),
-          );
-        },
-        child: KeyedSubtree(
-          key: ValueKey<int>(_currentIndex),
-          child: pages[_currentIndex],
-        ),
+      body: IndexedStack(
+        index: _currentIndex,
+        children: pages,
       ),
       bottomNavigationBar: FloatingCapsuleNav(
         selectedIndex: _currentIndex,

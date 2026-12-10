@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../theme/tokens.dart';
+import 'rolling_text.dart';
 
 /// Material You StatText:
 /// Uppercase tonal label over tabular key number with optional secondary badge/text.
@@ -41,7 +42,7 @@ class StatText extends StatelessWidget {
           spacing: 8,
           runSpacing: 4,
           children: [
-            Text(
+            RollingText(
               value,
               style: context.keyNumber.copyWith(
                 color: valueColor ?? context.textPrimaryColor,

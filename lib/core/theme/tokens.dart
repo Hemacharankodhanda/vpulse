@@ -318,6 +318,22 @@ extension AppTypography on BuildContext {
   ColorScheme get colors => themeData.colorScheme;
   bool get isDark => themeData.brightness == Brightness.dark;
 
+  // Elevated physical card depth matching vitap-mate (soft shadow in light, hairline border in dark)
+  List<BoxShadow> get cardShadow => isDark
+      ? const <BoxShadow>[]
+      : <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.045),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ];
+
+  BoxBorder get cardBorder => Border.all(
+        color: colors.outlineVariant.withValues(alpha: isDark ? 0.34 : 0.24),
+        width: isDark ? 0.8 : 0.6,
+      );
+
   // Neutral crisp surface hierarchy matching vitap-mate
   Color get canvasColor => colors.surface;
   Color get surfaceColor =>

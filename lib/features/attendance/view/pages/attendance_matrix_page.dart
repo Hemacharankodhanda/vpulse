@@ -4,15 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/common/widgets/app_empty_state.dart';
 import '../../../../core/common/widgets/error_panel.dart';
-import '../../../../core/common/widgets/flat_row.dart';
 import '../../../../core/common/widgets/liquid_glass.dart';
-import '../../../../core/common/widgets/pixel_grouped_list.dart';
 import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pixel_motion.dart';
+import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
+import '../../../../core/common/widgets/rolling_text.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
 import '../../../../core/common/widgets/shimmer_skeleton.dart';
-import '../../../../core/common/widgets/stat_ring.dart';
 import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/theme/radii.dart';
@@ -200,79 +199,98 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
           child: PixelEntrance(
             child: Container(
-              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: colors.primaryContainer,
                 borderRadius: AppRadii.heroBorder,
+                boxShadow: context.cardShadow,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${activePct.toStringAsFixed(1)}%',
-                              style: context.keyNumber.copyWith(
-                                color: colors.onPrimaryContainer,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.primary,
-                                borderRadius: AppRadii.pillBorder,
-                              ),
-                              child: Text(
-                                'Overall Attendance',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: context.rowTitle.fontFamily,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.onPrimary,
+              child: ClipRRect(
+                borderRadius: AppRadii.heroBorder,
+                child: Stack(
+                  children: [
+                    Positioned(
+                      right: -30,
+                      top: -40,
+                      child: PixelWatermarkShape(
+                        kind: PixelShapeKind.scallop12,
+                        size: 165,
+                        color: colors.primary.withValues(alpha: 0.11),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    RollingText(
+                                      '${activePct.toStringAsFixed(1)}%',
+                                      style: context.keyNumber.copyWith(
+                                        color: colors.onPrimaryContainer,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.primary,
+                                        borderRadius: AppRadii.pillBorder,
+                                      ),
+                                      child: Text(
+                                        'Overall Attendance',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: context.rowTitle.fontFamily,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: colors.onPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                              const SizedBox(width: 12),
+                              PixelWavyRing(
+                                value: (activePct / 100.0).clamp(0.0, 1.0),
+                                size: 54,
+                                strokeWidth: 3.5,
+                                waveAmplitude: 1.6,
+                                waveCount: 7,
+                                color: colors.primary,
+                                trackColor: colors.onPrimaryContainer
+                                    .withValues(alpha: 0.16),
+                                centerChild: Icon(
+                                  Icons.fact_check_outlined,
+                                  size: 20,
+                                  color: colors.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          PixelLinearProgress(
+                            value: (activePct / 100.0).clamp(0.0, 1.0),
+                            height: 10,
+                            color: colors.primary,
+                            trackColor: colors.onPrimaryContainer
+                                .withValues(alpha: 0.16),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      PixelWavyRing(
-                        value: (activePct / 100.0).clamp(0.0, 1.0),
-                        size: 54,
-                        strokeWidth: 3.5,
-                        waveAmplitude: 1.6,
-                        waveCount: 7,
-                        color: colors.primary,
-                        trackColor:
-                            colors.onPrimaryContainer.withValues(alpha: 0.16),
-                        centerChild: Icon(
-                          Icons.fact_check_outlined,
-                          size: 20,
-                          color: colors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  PixelLinearProgress(
-                    value: (activePct / 100.0).clamp(0.0, 1.0),
-                    height: 10,
-                    color: colors.primary,
-                    trackColor:
-                        colors.onPrimaryContainer.withValues(alpha: 0.16),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -421,27 +439,17 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
               ],
             ),
           ),
-          PixelGroupedList(
-            children: [
-              for (int i = 0; i < courses.length; i++)
-                PixelEntrance(
-                  index: i,
-                  slideOffsetY: 8,
-                  child: PixelGroupedItem(
-                    index: i,
-                    total: courses.length,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 8,
-                    ),
-                    child: _CourseAttendanceRow(
-                      item: courses[i],
-                      showDivider: false,
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          for (int i = 0; i < courses.length; i++) ...[
+            PixelEntrance(
+              index: i,
+              slideOffsetY: 8,
+              child: _CourseAttendanceRow(
+                item: courses[i],
+                showDivider: false,
+              ),
+            ),
+            if (i < courses.length - 1) const SizedBox(height: 12),
+          ],
         ],
       );
     }
@@ -513,103 +521,198 @@ class _CourseAttendanceRow extends ConsumerWidget {
 
     final bunkMargin = item.marginToBunk(target: 75.0);
     final classesNeeded = item.classesNeededToReach(target: 75.0);
+    final colors = context.colors;
     final status = context.statusColors;
 
-    final statusColor = projectedPct >= 75.0
-        ? (bunkMargin == 0 ? status.warning : status.healthy)
-        : status.destructive;
+    final bool isBelow = projectedPct < 75.0;
+    final bool isEdge = !isBelow && bunkMargin == 0;
+    final Color statusColor = isBelow
+        ? status.destructive
+        : isEdge
+            ? status.warning
+            : status.healthy;
+    final Color statusContainer = isBelow
+        ? status.destructiveContainer
+        : isEdge
+            ? status.warningContainer
+            : status.healthyContainer;
+    final Color onStatusContainer = isBelow
+        ? status.onDestructiveContainer
+        : isEdge
+            ? status.onWarningContainer
+            : status.onHealthyContainer;
+    final PixelShapeKind badgeShape = isBelow
+        ? PixelShapeKind.softBurst
+        : isEdge
+            ? PixelShapeKind.clover4
+            : PixelShapeKind.scallop8;
 
-    final String statusLabel = item.attendancePercentage >= 75.0
+    final int projectedAttended = item.attendedClasses + attendOffset;
+    final int projectedTotal = item.totalClasses + attendOffset + missOffset;
+    final bool hasSimulation = attendOffset > 0 || missOffset > 0;
+
+    final String statusLabel = projectedPct >= 75.0
         ? (bunkMargin > 0 ? 'Can skip $bunkMargin' : 'At limit')
         : 'Attend $classesNeeded more';
 
-    return InkWell(
-      borderRadius: AppRadii.cardBorder,
+    return PressableScale(
       onTap: () => _showCourseDetailSheet(context, ref, item),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              StatRing(
-                progress: (projectedPct / 100.0).clamp(0.0, 1.0),
-                size: 40,
-                strokeWidth: 3.2,
-                color: statusColor,
-                centerChild: Icon(
-                  item.isLab ? Icons.science_outlined : Icons.menu_book_rounded,
-                  size: 16,
-                  color: statusColor,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.courseName,
-                      style: context.rowTitle.copyWith(fontSize: 14.5),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: context.surfaceColor,
+          borderRadius: AppRadii.cardBorder,
+          border: context.cardBorder,
+          boxShadow: context.cardShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                PixelShapeBadge(
+                  kind: badgeShape,
+                  size: 60,
+                  backgroundColor: statusContainer,
+                  child: RollingText(
+                    '${projectedPct.round()}%',
+                    style: TextStyle(
+                      fontFamily: context.keyNumber.fontFamily,
+                      fontSize: projectedPct.round() >= 100 ? 15.5 : 17.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      color: onStatusContainer,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      [
-                        item.courseCode,
-                        if (item.courseSlot.isNotEmpty) item.courseSlot,
-                        '${item.attendedClasses + attendOffset}/${item.totalClasses + attendOffset + missOffset}',
-                      ].join(' · '),
-                      style: context.meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: [
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.courseName,
+                        style: context.rowTitle.copyWith(fontSize: 15),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: item.isLab
+                                  ? colors.tertiaryContainer
+                                  : colors.secondaryContainer,
+                              borderRadius: AppRadii.pillBorder,
+                            ),
+                            child: Text(
+                              item.isLab ? 'LAB' : 'THEORY',
+                              style: TextStyle(
+                                fontFamily: context.meta.fontFamily,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: item.isLab
+                                    ? colors.onTertiaryContainer
+                                    : colors.onSecondaryContainer,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            [
+                              item.courseCode,
+                              if (item.courseSlot.isNotEmpty) item.courseSlot,
+                            ].join(' · '),
+                            style: context.meta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            PixelLinearProgress(
+              value: (projectedPct / 100.0).clamp(0.0, 1.0),
+              height: 8,
+              color: statusColor,
+              trackColor: context.surfaceWellColor,
+              threshold: 0.75,
+              thresholdColor: context.textMetaColor,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                RollingText(
+                  '$projectedAttended',
+                  style: context.rowTitle.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '/$projectedTotal',
+                  style: context.secondary.copyWith(
+                    fontSize: 13.5,
+                    color: context.textSecondaryColor,
+                  ),
+                ),
+                if (hasSimulation) ...[
+                  const SizedBox(width: 6),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.14),
+                      color: colors.primaryContainer,
                       borderRadius: AppRadii.pillBorder,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        StatusDot(color: statusColor, size: 6),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${projectedPct.toStringAsFixed(1)}%',
-                          style: context.rowTitle.copyWith(fontSize: 14.5),
-                        ),
-                      ],
+                    child: Text(
+                      'Sim',
+                      style: context.meta.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: colors.onPrimaryContainer,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    statusLabel,
-                    style: context.meta,
-                  ),
                 ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          PixelLinearProgress(
-            value: (projectedPct / 100.0).clamp(0.0, 1.0),
-            height: 6,
-            color: statusColor,
-            trackColor: context.surfaceWellColor,
-            threshold: 0.75,
-            thresholdColor: context.textMetaColor,
-          ),
-        ],
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusContainer,
+                    borderRadius: AppRadii.pillBorder,
+                  ),
+                  child: Text(
+                    statusLabel,
+                    style: context.meta.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: onStatusContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
