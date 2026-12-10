@@ -49,7 +49,7 @@ class _PixelLoadingIndicatorState extends State<PixelLoadingIndicator>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3900),
+      duration: const Duration(milliseconds: 2600),
     );
     if (widget.progress == null) {
       _controller.repeat();
@@ -113,7 +113,7 @@ class _PixelLoadingIndicatorState extends State<PixelLoadingIndicator>
 
     final animatedShape = widget.progress != null
         ? _buildShapeForValue(
-            (widget.progress!.clamp(0.0, 1.0)) * 0.35,
+            (widget.progress!.clamp(0.0, 1.0)) * 0.55,
             shapeBoxSize,
             activeColor,
           )
@@ -215,18 +215,24 @@ class _PixelRefreshIndicatorState extends State<PixelRefreshIndicator> {
 
   bool _handleScrollNotification(ScrollNotification notification) {
     if (_isRefreshing) return false;
-    if (notification.depth != 0) return false;
+    if (notification.metrics.axis != Axis.vertical) return false;
 
     if (notification is ScrollUpdateNotification) {
       final pixels = notification.metrics.pixels;
       if (pixels < 0 && notification.dragDetails != null) {
         _updatePull(-pixels);
-      } else if (pixels >= 0 && _pullOffset > 0 && notification.dragDetails == null) {
-        _resetPull();
+      } else if (_pullOffset > 0 && notification.dragDetails == null) {
+        if (_armed) {
+          _triggerRefresh();
+        } else if (pixels >= 0) {
+          _resetPull();
+        } else {
+          _updatePull(-pixels);
+        }
       }
     } else if (notification is OverscrollNotification) {
       if (notification.overscroll < 0 && notification.dragDetails != null) {
-        _updatePull(_pullOffset - notification.overscroll);
+        _updatePull(_pullOffset - notification.overscroll * 0.65);
       }
     } else if (notification is ScrollEndNotification) {
       if (_pullOffset >= widget.triggerDistance) {
@@ -265,7 +271,10 @@ class _PixelRefreshIndicatorState extends State<PixelRefreshIndicator> {
       _armed = false;
     });
     try {
-      await widget.onRefresh();
+      await Future.wait<void>([
+        widget.onRefresh(),
+        Future<void>.delayed(const Duration(milliseconds: 550)),
+      ]);
     } finally {
       if (mounted) {
         setState(() {
