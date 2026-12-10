@@ -19,8 +19,6 @@ import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../attendance/model/attendance_item.dart';
-import '../../../auth/view/pages/semester_selection_page.dart';
-import '../../../auth/viewmodel/semester_viewmodel.dart';
 import '../../../dashboard/viewmodel/dashboard_viewmodel.dart';
 import '../../../profile/view/pages/profile_page.dart';
 import '../../model/timetable_class.dart';
@@ -65,7 +63,6 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
   Widget build(BuildContext context) {
     final state = ref.watch(timetableProvider);
     final dashboardState = ref.watch(dashboardViewModelProvider);
-    final currentSemester = ref.watch(selectedSemesterProvider);
     final now = DateTime.now();
     final isLoading = dashboardState.isLoading && state.weeklyClasses.isEmpty;
     final colors = context.colors;
@@ -123,12 +120,6 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                             onTap: () => ref
                                 .read(dashboardViewModelProvider.notifier)
                                 .refresh(),
-                          ),
-                          const SizedBox(width: 8),
-                          RoundedSemesterChip(
-                            label: currentSemester?.name ?? 'Semester',
-                            onTap: () => SemesterSelectionPage
-                                .showAsBottomSheet(context),
                           ),
                           if (dashboardState case AsyncData(:final value)) ...[
                             const SizedBox(width: 8),

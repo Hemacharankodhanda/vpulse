@@ -18,8 +18,6 @@ import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
-import '../../../auth/view/pages/semester_selection_page.dart';
-import '../../../auth/viewmodel/semester_viewmodel.dart';
 import '../../model/attendance_item.dart';
 import '../../viewmodel/attendance_viewmodel.dart';
 
@@ -106,7 +104,6 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
   }
 
   Widget _buildContent(BuildContext context, List<AttendanceItem> list) {
-    final currentSemester = ref.watch(selectedSemesterProvider);
     final colors = context.colors;
 
     final theoryList = list.where((a) => a.isTheory).toList();
@@ -174,12 +171,6 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                         onTap: () => ref
                             .read(attendanceViewModelProvider.notifier)
                             .refresh(),
-                      ),
-                      const SizedBox(width: 8),
-                      RoundedSemesterChip(
-                        label: currentSemester?.name ?? 'Semester',
-                        onTap: () =>
-                            SemesterSelectionPage.showAsBottomSheet(context),
                       ),
                     ],
                   ),

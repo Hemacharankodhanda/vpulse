@@ -17,8 +17,6 @@ import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
-import '../../../auth/view/pages/semester_selection_page.dart';
-import '../../../auth/viewmodel/semester_viewmodel.dart';
 import '../../../dashboard/viewmodel/dashboard_viewmodel.dart';
 import '../../model/academic_models.dart';
 
@@ -115,7 +113,6 @@ class _AcademicsAnalyticsPageState
       );
     }
 
-    final currentSemester = ref.watch(selectedSemesterProvider);
     final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
@@ -165,13 +162,6 @@ class _AcademicsAnalyticsPageState
                             onTap: () => ref
                                 .read(dashboardViewModelProvider.notifier)
                                 .refresh(),
-                          ),
-                          const SizedBox(width: 8),
-                          RoundedSemesterChip(
-                            label: currentSemester?.name ?? 'Semester',
-                            maxWidth: 110,
-                            onTap: () => SemesterSelectionPage
-                                .showAsBottomSheet(context),
                           ),
                         ],
                       ),

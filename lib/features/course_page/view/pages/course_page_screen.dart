@@ -12,7 +12,6 @@ import '../../../../core/common/widgets/rounded_pill.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/tokens.dart';
-import '../../../auth/view/pages/semester_selection_page.dart';
 import '../../../auth/viewmodel/semester_viewmodel.dart';
 import '../../../downloads/view/pages/downloads_page.dart';
 import '../../model/course_page_models.dart';
@@ -137,12 +136,6 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
                         builder: (_) => const DownloadsPage(initialTab: 0),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  RoundedSemesterChip(
-                    label: semester?.name ?? 'Semester',
-                    maxWidth: 108,
-                    onTap: () => SemesterSelectionPage.showAsBottomSheet(context),
                   ),
                 ],
               ),
