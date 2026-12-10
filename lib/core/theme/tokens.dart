@@ -43,105 +43,10 @@ abstract final class AppTheme {
     final seed = (palette == AppSeedPalette.dynamic && dynamicSeed != null)
         ? dynamicSeed
         : palette.seedColor;
-    final generated = ColorScheme.fromSeed(
+    return ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
-      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-    );
-
-    final hsl = HSLColor.fromColor(seed);
-
-    if (brightness == Brightness.light) {
-      final purePrimary = hsl
-          .withSaturation((hsl.saturation * 1.05).clamp(0.65, 1.0))
-          .withLightness(hsl.lightness.clamp(0.38, 0.50))
-          .toColor();
-      final purePrimaryContainer = hsl
-          .withSaturation((hsl.saturation * 0.85).clamp(0.50, 0.95))
-          .withLightness(0.90)
-          .toColor();
-      final onPurePrimaryContainer = hsl
-          .withSaturation(0.85)
-          .withLightness(0.18)
-          .toColor();
-
-      final pureSecondaryContainer = hsl
-          .withSaturation((hsl.saturation * 0.65).clamp(0.35, 0.85))
-          .withLightness(0.90)
-          .toColor();
-
-      return generated.copyWith(
-        primary: purePrimary,
-        onPrimary: Colors.white,
-        primaryContainer: purePrimaryContainer,
-        onPrimaryContainer: onPurePrimaryContainer,
-        secondary: purePrimary,
-        onSecondary: Colors.white,
-        secondaryContainer: pureSecondaryContainer,
-        onSecondaryContainer: const Color(0xFF000000),
-        surface: const Color(0xFFF8F8FA),
-        onSurface: const Color(0xFF000000),
-        onSurfaceVariant: const Color(0xFF3A3A44),
-        surfaceContainerLowest: const Color(0xFFFFFFFF),
-        surfaceContainerLow: const Color(0xFFF2F2F7),
-        surfaceContainer: const Color(0xFFEAEAF0),
-        surfaceContainerHigh: const Color(0xFFE0E0E8),
-        surfaceContainerHighest: const Color(0xFFD6D6E0),
-        outline: const Color(0xFF6B6B76),
-        outlineVariant: const Color(0xFFC8C8D2),
-        tertiary: const Color(0xFF0097A7),
-        onTertiary: Colors.white,
-        tertiaryContainer: const Color(0xFFCFFAFE),
-        onTertiaryContainer: const Color(0xFF083344),
-        error: const Color(0xFFD50000),
-        onError: Colors.white,
-        errorContainer: const Color(0xFFFFE4E6),
-        onErrorContainer: const Color(0xFF881337),
-      );
-    }
-
-    // Pure Black AMOLED dark mode + pure saturated jewel-tone accents
-    final pureDarkPrimary = hsl
-        .withSaturation((hsl.saturation * 1.05).clamp(0.72, 1.0))
-        .withLightness(hsl.lightness.clamp(0.56, 0.66))
-        .toColor();
-    final pureDarkPrimaryContainer = hsl
-        .withSaturation((hsl.saturation * 0.92).clamp(0.65, 1.0))
-        .withLightness(0.28)
-        .toColor();
-
-    final pureDarkSecondaryContainer = hsl
-        .withSaturation((hsl.saturation * 0.72).clamp(0.45, 0.88))
-        .withLightness(0.32)
-        .toColor();
-
-    return generated.copyWith(
-      primary: pureDarkPrimary,
-      onPrimary: Colors.white,
-      primaryContainer: pureDarkPrimaryContainer,
-      onPrimaryContainer: Colors.white,
-      secondary: pureDarkPrimary,
-      onSecondary: Colors.white,
-      secondaryContainer: pureDarkSecondaryContainer,
-      onSecondaryContainer: Colors.white,
-      surface: const Color(0xFF000000),
-      onSurface: const Color(0xFFFFFFFF),
-      onSurfaceVariant: const Color(0xFFC7C6C6),
-      surfaceContainerLowest: const Color(0xFF0D0E0F),
-      surfaceContainerLow: const Color(0xFF1B1C1C),
-      surfaceContainer: const Color(0xFF1F2020),
-      surfaceContainerHigh: const Color(0xFF292A2A),
-      surfaceContainerHighest: const Color(0xFF343535),
-      outline: const Color(0xFF919090),
-      outlineVariant: const Color(0xFF464747),
-      tertiary: const Color(0xFF00E5FF),
-      onTertiary: const Color(0xFF002026),
-      tertiaryContainer: const Color(0xFF062E38),
-      onTertiaryContainer: const Color(0xFF67E8F9),
-      error: const Color(0xFFFF1744),
-      onError: Colors.white,
-      errorContainer: const Color(0xFF3B0712),
-      onErrorContainer: const Color(0xFFFFB3C1),
+      dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
     );
   }
 
@@ -261,7 +166,7 @@ abstract final class AppTheme {
     );
 
     final statusColors = StatusColors.fromColorScheme(scheme);
-    final scaffoldBg = scheme.surface;
+    final scaffoldBg = isDark ? scheme.surface : scheme.surfaceContainerLow;
 
     return ThemeData(
       useMaterial3: true,
@@ -276,7 +181,7 @@ abstract final class AppTheme {
         foregroundColor: scheme.onSurface,
       ),
       cardTheme: CardThemeData(
-        color: isDark ? scheme.surfaceContainerLow : scheme.surfaceContainerLowest,
+        color: isDark ? scheme.surfaceContainer : scheme.surfaceContainerLowest,
         elevation: 0,
         shape: const RoundedRectangleBorder(
           borderRadius: AppRadii.cardBorder,
@@ -389,12 +294,11 @@ extension AppTypography on BuildContext {
         width: isDark ? 0.9 : 0.6,
       );
 
-  // Neutral crisp surface hierarchy matching vitap-mate
-  Color get canvasColor => colors.surface;
+  // Google Pixel Material You Surface Hierarchy
+  Color get canvasColor => isDark ? colors.surface : colors.surfaceContainerLow;
   Color get surfaceColor =>
-      isDark ? colors.surfaceContainerLow : colors.surfaceContainerLowest;
-  Color get surfaceElevatedColor =>
-      isDark ? colors.surfaceContainer : colors.surfaceContainerLow;
+      isDark ? colors.surfaceContainer : colors.surfaceContainerLowest;
+  Color get surfaceElevatedColor => colors.surfaceContainerHigh;
   Color get surfaceWellColor =>
       isDark ? colors.surfaceContainerHigh : colors.surfaceContainer;
 
