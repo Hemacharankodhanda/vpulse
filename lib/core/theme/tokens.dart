@@ -116,14 +116,14 @@ abstract final class AppTheme {
       onSecondaryContainer: Colors.white,
       surface: const Color(0xFF000000),
       onSurface: const Color(0xFFFFFFFF),
-      onSurfaceVariant: const Color(0xFFB4B4C0),
-      surfaceContainerLowest: const Color(0xFF000000),
-      surfaceContainerLow: const Color(0xFF0B0B0E),
-      surfaceContainer: const Color(0xFF121216),
-      surfaceContainerHigh: const Color(0xFF18181E),
-      surfaceContainerHighest: const Color(0xFF22222A),
-      outline: const Color(0xFF6E6E7A),
-      outlineVariant: const Color(0xFF262630),
+      onSurfaceVariant: const Color(0xFFC7C6C6),
+      surfaceContainerLowest: const Color(0xFF0D0E0F),
+      surfaceContainerLow: const Color(0xFF1B1C1C),
+      surfaceContainer: const Color(0xFF1F2020),
+      surfaceContainerHigh: const Color(0xFF292A2A),
+      surfaceContainerHighest: const Color(0xFF343535),
+      outline: const Color(0xFF919090),
+      outlineVariant: const Color(0xFF464747),
       tertiary: const Color(0xFF00E5FF),
       onTertiary: const Color(0xFF002026),
       tertiaryContainer: const Color(0xFF062E38),
@@ -375,8 +375,8 @@ extension AppTypography on BuildContext {
         ];
 
   BoxBorder get cardBorder => Border.all(
-        color: colors.outlineVariant.withValues(alpha: isDark ? 0.34 : 0.24),
-        width: isDark ? 0.8 : 0.6,
+        color: colors.outlineVariant.withValues(alpha: isDark ? 0.65 : 0.28),
+        width: isDark ? 0.9 : 0.6,
       );
 
   // Neutral crisp surface hierarchy matching vitap-mate
