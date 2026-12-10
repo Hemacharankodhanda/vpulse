@@ -22,6 +22,7 @@ import '../../../attendance/model/attendance_item.dart';
 import '../../../auth/view/pages/semester_selection_page.dart';
 import '../../../auth/viewmodel/semester_viewmodel.dart';
 import '../../../dashboard/viewmodel/dashboard_viewmodel.dart';
+import '../../../profile/view/pages/profile_page.dart';
 import '../../model/timetable_class.dart';
 import '../../viewmodel/timetable_viewmodel.dart';
 
@@ -129,6 +130,26 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                             onTap: () => SemesterSelectionPage
                                 .showAsBottomSheet(context),
                           ),
+                          if (dashboardState case AsyncData(:final value)) ...[
+                            const SizedBox(width: 8),
+                            PressableScale(
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ProfilePage(data: value),
+                                  ),
+                                );
+                              },
+                              child: PixelShapeBadge(
+                                kind: PixelShapeKind.clover4,
+                                size: 38,
+                                backgroundColor: colors.primaryContainer,
+                                icon: Icons.person_outline_rounded,
+                                iconSize: 19,
+                                iconColor: colors.onPrimaryContainer,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],

@@ -9,9 +9,9 @@ import 'package:vitap_pulse/core/theme/theme_provider.dart';
 import 'package:vitap_pulse/features/academics/model/academic_models.dart';
 import 'package:vitap_pulse/features/auth/viewmodel/semester_viewmodel.dart';
 import 'package:vitap_pulse/features/dashboard/model/dashboard_data.dart';
-import 'package:vitap_pulse/features/dashboard/view/pages/pulse_home_page.dart';
 import 'package:vitap_pulse/features/dashboard/viewmodel/dashboard_viewmodel.dart';
 import 'package:vitap_pulse/features/profile/view/pages/profile_page.dart';
+import 'package:vitap_pulse/features/timetable/view/pages/timetable_schedule_page.dart';
 
 class _TestSelectedSemesterNotifier extends SelectedSemesterNotifier {
   @override
@@ -76,7 +76,7 @@ void main() {
     examSchedule: [],
   );
 
-  testWidgets('PulseHomePage: clicking profile button navigates to ProfilePage instead of showing popup', (tester) async {
+  testWidgets('TimetableSchedulePage: clicking profile button navigates to ProfilePage instead of showing popup', (tester) async {
     tester.view.physicalSize = const Size(800, 2000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -97,13 +97,8 @@ void main() {
           selectedSemesterProvider.overrideWith(_TestSelectedSemesterNotifier.new),
           dashboardViewModelProvider.overrideWith(() => _TestDashboardNotifier(mockDashboard)),
         ],
-        child: MaterialApp(
-          home: PulseHomePage(
-            onNavigateToAttendance: () {},
-            onNavigateToSchedule: () {},
-            onNavigateToAcademics: () {},
-            onNavigateToCampus: () {},
-          ),
+        child: const MaterialApp(
+          home: TimetableSchedulePage(),
         ),
       ),
     );
@@ -158,13 +153,13 @@ void main() {
     expect(find.text('Sync Records'), findsOneWidget);
     expect(find.text('Sign Out'), findsOneWidget);
 
-    // Tap back button to navigate back to PulseHomePage
+    // Tap back button to navigate back to TimetableSchedulePage
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
 
-    // Verify we popped back to PulseHomePage
+    // Verify we popped back to TimetableSchedulePage
     expect(find.byType(ProfilePage), findsNothing);
-    expect(find.byType(PulseHomePage), findsOneWidget);
+    expect(find.byType(TimetableSchedulePage), findsOneWidget);
   });
 
   testWidgets('ProfilePage: Sign out button prompts confirmation dialog and can be cancelled', (tester) async {

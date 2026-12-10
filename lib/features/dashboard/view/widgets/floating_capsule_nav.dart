@@ -34,19 +34,14 @@ class FloatingCapsuleNav extends StatelessWidget {
 
   static const List<NavTabItem> tabs = [
     NavTabItem(
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home_rounded,
-      label: 'Today',
+      icon: Icons.calendar_today_outlined,
+      activeIcon: Icons.calendar_today_rounded,
+      label: 'Timetable',
     ),
     NavTabItem(
       icon: Icons.check_circle_outline_rounded,
       activeIcon: Icons.check_circle_rounded,
       label: 'Attendance',
-    ),
-    NavTabItem(
-      icon: Icons.calendar_today_outlined,
-      activeIcon: Icons.calendar_today_rounded,
-      label: 'Timetable',
     ),
     NavTabItem(
       icon: Icons.grid_view_outlined,

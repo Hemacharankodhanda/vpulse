@@ -200,12 +200,12 @@ void main() {
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
     expect(scaffold.backgroundColor, lightTheme.scaffoldBackgroundColor);
 
-    // Verify Today page rendered with high-contrast dark text on light surface
-    expect(find.text('Hema Charan'), findsOneWidget);
-    final studentNameText = tester.widget<Text>(find.text('Hema Charan'));
-    expect(studentNameText.style?.color, lightTheme.colorScheme.onSurface);
+    // Verify Timetable rendered as default first page with high-contrast dark text on light surface
+    expect(find.text('ACADEMIC SCHEDULE'), findsOneWidget);
+    final timetableTitle = tester.widget<Text>(find.text('Timetable').first);
+    expect(timetableTitle.style?.color, lightTheme.colorScheme.onSurface);
     final lumBg = scaffold.backgroundColor!.computeLuminance();
-    final lumFg = studentNameText.style!.color!.computeLuminance();
+    final lumFg = timetableTitle.style!.color!.computeLuminance();
     final contrastRatio = (lumBg + 0.05) / (lumFg + 0.05);
     expect(contrastRatio, greaterThan(4.5));
 
@@ -228,14 +228,6 @@ void main() {
     // Verify Attendance page rendered with light canvas and dark text
     expect(find.text('ACADEMIC COMPLIANCE'), findsOneWidget);
     expect(find.text('Data Structures and Algorithms'), findsOneWidget);
-
-    // Navigate to Timetable tab
-    await tester.tap(find.text('Timetable'));
-    await tester.pumpAndSettle();
-
-    // Verify Timetable rendered with light canvas
-    expect(find.text('ACADEMIC SCHEDULE'), findsOneWidget);
-    expect(find.text('Timetable'), findsWidgets);
 
     // Navigate to Services tab
     await tester.tap(find.text('Services').first);

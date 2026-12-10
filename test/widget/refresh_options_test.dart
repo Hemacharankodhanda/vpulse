@@ -15,7 +15,6 @@ import 'package:vitap_pulse/features/auth/viewmodel/semester_viewmodel.dart';
 import 'package:vitap_pulse/features/campus/view/pages/campus_wallet_page.dart';
 import 'package:vitap_pulse/features/campus/viewmodel/campus_viewmodel.dart';
 import 'package:vitap_pulse/features/dashboard/model/dashboard_data.dart';
-import 'package:vitap_pulse/features/dashboard/view/pages/pulse_home_page.dart';
 import 'package:vitap_pulse/features/dashboard/viewmodel/dashboard_viewmodel.dart';
 import 'package:vitap_pulse/features/profile/view/pages/profile_page.dart';
 import 'package:vitap_pulse/features/timetable/view/pages/timetable_schedule_page.dart';
@@ -83,7 +82,7 @@ void main() {
     calendarDays: [],
   );
 
-  testWidgets('PulseHomePage renders refresh button in header and pull-to-refresh', (tester) async {
+  testWidgets('TimetableSchedulePage renders refresh button in header and pull-to-refresh', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -92,20 +91,15 @@ void main() {
             () => _MockDashboardNotifier(const AsyncData(sampleDashboard)),
           ),
         ],
-        child: MaterialApp(
-          home: PulseHomePage(
-            onNavigateToAttendance: () {},
-            onNavigateToSchedule: () {},
-            onNavigateToAcademics: () {},
-            onNavigateToCampus: () {},
-          ),
+        child: const MaterialApp(
+          home: TimetableSchedulePage(),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(find.byType(RefreshIndicator), findsAtLeastNWidgets(1));
   });
 
   testWidgets('AttendanceMatrixPage renders refresh button in header and pull-to-refresh on categories', (tester) async {
