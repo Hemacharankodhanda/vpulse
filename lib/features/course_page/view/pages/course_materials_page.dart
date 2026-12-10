@@ -138,7 +138,7 @@ class _CourseMaterialsPageState extends ConsumerState<CourseMaterialsPage> {
     return Scaffold(
       backgroundColor: context.canvasColor,
       body: SafeArea(
-        child: RefreshIndicator(
+        child: PixelRefreshIndicator(
           onRefresh: () => ref
               .read(coursePageViewModelProvider.notifier)
               .selectTeacherForCourse(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pixel_motion.dart';
 import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
@@ -185,7 +186,7 @@ class CampusWalletPage extends ConsumerWidget {
       backgroundColor: context.canvasColor,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
+        child: PixelRefreshIndicator(
           onRefresh: () =>
               ref.read(campusViewModelProvider.notifier).refresh(),
           color: colors.primary,

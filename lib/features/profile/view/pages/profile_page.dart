@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vitap_pulse/core/common/widgets/flat_row.dart';
 import 'package:vitap_pulse/core/common/widgets/liquid_glass.dart';
 import 'package:vitap_pulse/core/common/widgets/pixel_grouped_list.dart';
+import 'package:vitap_pulse/core/common/widgets/pixel_loading.dart';
 import 'package:vitap_pulse/core/common/widgets/pixel_motion.dart';
 import 'package:vitap_pulse/core/common/widgets/pixel_shapes.dart';
 import 'package:vitap_pulse/core/common/widgets/rounded_pill.dart';
@@ -414,7 +415,7 @@ class ProfilePage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: context.canvasColor,
       body: SafeArea(
-        child: RefreshIndicator(
+        child: PixelRefreshIndicator(
           onRefresh: () =>
               ref.read(dashboardViewModelProvider.notifier).refresh(),
           color: colors.primary,

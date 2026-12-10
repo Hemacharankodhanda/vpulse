@@ -184,7 +184,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
     final colors = context.colors;
 
     if (items.isEmpty) {
-      return RefreshIndicator(
+      return PixelRefreshIndicator(
         onRefresh: () => ref.read(downloadsProvider.notifier).refresh(),
         color: colors.primary,
         backgroundColor: context.surfaceColor,
@@ -222,7 +222,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
       );
     }
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(downloadsProvider.notifier).refresh(),
       color: colors.primary,
       backgroundColor: context.surfaceColor,

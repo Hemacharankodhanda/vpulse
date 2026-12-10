@@ -75,7 +75,7 @@ class _SemesterSelectionPageState extends ConsumerState<SemesterSelectionPage> {
         child: Column(
           children: [
             Expanded(
-              child: RefreshIndicator(
+              child: PixelRefreshIndicator(
                 onRefresh: () =>
                     ref.read(semestersListProvider.notifier).refresh(),
                 color: colors.primary,
@@ -526,7 +526,7 @@ class _SemesterSelectionModalSheetState
                   final chosen =
                       _selected ?? activeSemester ?? semesters.first;
 
-                  return RefreshIndicator(
+                  return PixelRefreshIndicator(
                     onRefresh: () =>
                         ref.read(semestersListProvider.notifier).refresh(),
                     color: colors.primary,

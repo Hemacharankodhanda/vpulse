@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vitap_pulse/core/common/widgets/pixel_loading.dart';
 import 'package:vitap_pulse/core/models/semester_info.dart';
 import 'package:vitap_pulse/core/models/student_profile.dart';
 import 'package:vitap_pulse/core/providers/core_providers.dart';
@@ -99,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byType(RefreshIndicator), findsAtLeastNWidgets(1));
+    expect(find.byType(PixelRefreshIndicator), findsAtLeastNWidgets(1));
   });
 
   testWidgets('AttendanceMatrixPage renders refresh button in header and pull-to-refresh on categories', (tester) async {
@@ -119,7 +120,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byType(RefreshIndicator), findsWidgets);
+    expect(find.byType(PixelRefreshIndicator), findsWidgets);
   });
 
   testWidgets('TimetableSchedulePage renders refresh button in header and pull-to-refresh on day view', (tester) async {
@@ -139,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byType(RefreshIndicator), findsWidgets);
+    expect(find.byType(PixelRefreshIndicator), findsWidgets);
   });
 
   testWidgets('AcademicsAnalyticsPage renders refresh button and pull-to-refresh', (tester) async {
@@ -159,7 +160,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byType(RefreshIndicator), findsWidgets);
+    expect(find.byType(PixelRefreshIndicator), findsWidgets);
   });
 
   testWidgets('CampusWalletPage renders refresh button in header and pull-to-refresh', (tester) async {
@@ -179,7 +180,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byType(RefreshIndicator), findsWidgets);
+    expect(find.byType(PixelRefreshIndicator), findsWidgets);
   });
 
   testWidgets('ProfilePage renders refresh button and pull-to-refresh', (tester) async {
@@ -199,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(find.byType(PixelRefreshIndicator), findsOneWidget);
   });
 
   testWidgets('SemesterSelectionPage renders refresh action button and pull-to-refresh', (tester) async {
@@ -221,7 +222,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
-    expect(find.byType(RefreshIndicator), findsOneWidget);
+    expect(find.byType(PixelRefreshIndicator), findsOneWidget);
   });
 }
 

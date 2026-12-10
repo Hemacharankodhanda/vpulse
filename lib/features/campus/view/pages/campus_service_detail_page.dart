@@ -270,7 +270,7 @@ class _CampusServiceDetailPageState
             Expanded(
               child: switch (state) {
                 null || AsyncLoading() => _buildSkeleton(context),
-                AsyncError(:final error) => RefreshIndicator(
+                AsyncError(:final error) => PixelRefreshIndicator(
                     onRefresh: () =>
                         ref.read(campusViewModelProvider.notifier).refresh(),
                     color: context.textPrimaryColor,
@@ -330,7 +330,7 @@ class _CampusServiceDetailPageState
             .where((p) => p.type.toLowerCase() == _outingFilter.toLowerCase())
             .toList();
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
       color: context.textPrimaryColor,
       backgroundColor: context.surfaceColor,
@@ -790,7 +790,7 @@ class _CampusServiceDetailPageState
                 ? 'No punches recorded today.'
                 : 'No punches recorded on $formattedSelectedDate.'));
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () async {
         if (isToday) {
           await ref.read(campusViewModelProvider.notifier).refresh();
@@ -966,7 +966,7 @@ class _CampusServiceDetailPageState
   ) {
     final double totalPending = pending.fold(0.0, (acc, p) => acc + p.amount);
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
       color: context.textPrimaryColor,
       backgroundColor: context.surfaceColor,
@@ -1144,7 +1144,7 @@ class _CampusServiceDetailPageState
     BuildContext context,
     List<AssignmentItem> assignments,
   ) {
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
       color: context.textPrimaryColor,
       backgroundColor: context.surfaceColor,
@@ -1239,7 +1239,7 @@ class _CampusServiceDetailPageState
 
     final colors = context.colors;
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
       color: colors.primary,
       backgroundColor: context.surfaceColor,
@@ -1452,7 +1452,7 @@ class _CampusServiceDetailPageState
   // ==========================================
   Widget _buildMentor(BuildContext context, MentorInfo? mentor) {
     if (mentor == null) {
-      return RefreshIndicator(
+      return PixelRefreshIndicator(
         onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
         color: context.textPrimaryColor,
         backgroundColor: context.surfaceColor,
@@ -1476,7 +1476,7 @@ class _CampusServiceDetailPageState
       );
     }
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
       color: context.textPrimaryColor,
       backgroundColor: context.surfaceColor,
@@ -1960,7 +1960,7 @@ class _CampusServiceDetailPageState
                 parsed.day == _selectedCalendarDate!.day;
           }).toList();
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
       color: context.textPrimaryColor,
       backgroundColor: context.surfaceColor,

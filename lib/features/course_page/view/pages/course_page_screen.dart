@@ -89,7 +89,7 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
     return Scaffold(
       backgroundColor: context.canvasColor,
       body: SafeArea(
-        child: RefreshIndicator(
+        child: PixelRefreshIndicator(
           onRefresh: () =>
               ref.read(coursePageViewModelProvider.notifier).loadCourses(),
           color: colors.primary,

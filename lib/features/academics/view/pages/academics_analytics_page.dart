@@ -73,7 +73,7 @@ class _AcademicsAnalyticsPageState
         backgroundColor: context.canvasColor,
         body: SafeArea(
           bottom: false,
-          child: RefreshIndicator(
+          child: PixelRefreshIndicator(
             onRefresh: () =>
                 ref.read(dashboardViewModelProvider.notifier).refresh(),
             color: colors.primary,
@@ -187,7 +187,7 @@ class _AcademicsAnalyticsPageState
 
             // 3. Tab Content
             Expanded(
-              child: RefreshIndicator(
+              child: PixelRefreshIndicator(
                 onRefresh: () =>
                     ref.read(dashboardViewModelProvider.notifier).refresh(),
                 color: colors.primary,
@@ -244,7 +244,7 @@ class _AcademicsAnalyticsPageState
                 .where((c) => c.isPassed)
                 .fold<int>(0, (acc, c) => acc + c.credits));
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(dashboardViewModelProvider.notifier).refresh(),
       color: colors.primary,
       backgroundColor: context.surfaceColor,
@@ -493,7 +493,7 @@ class _AcademicsAnalyticsPageState
   Widget _buildMarksTab(BuildContext context, List<CourseMarks> marks) {
     final colors = context.colors;
     if (marks.isEmpty) {
-      return RefreshIndicator(
+      return PixelRefreshIndicator(
         onRefresh: () =>
             ref.read(dashboardViewModelProvider.notifier).refresh(),
         color: colors.primary,
@@ -533,7 +533,7 @@ class _AcademicsAnalyticsPageState
       _ => marks,
     };
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(dashboardViewModelProvider.notifier).refresh(),
       color: colors.primary,
       backgroundColor: context.surfaceColor,
@@ -671,7 +671,7 @@ class _AcademicsAnalyticsPageState
   Widget _buildExamsTab(BuildContext context, List<ExamScheduleGroup> groups) {
     final colors = context.colors;
     if (groups.isEmpty) {
-      return RefreshIndicator(
+      return PixelRefreshIndicator(
         onRefresh: () =>
             ref.read(dashboardViewModelProvider.notifier).refresh(),
         color: colors.primary,
@@ -691,7 +691,7 @@ class _AcademicsAnalyticsPageState
       );
     }
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(dashboardViewModelProvider.notifier).refresh(),
       color: colors.primary,
       backgroundColor: context.surfaceColor,

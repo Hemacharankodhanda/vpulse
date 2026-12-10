@@ -70,7 +70,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
         bottom: false,
         child: switch (state) {
           AsyncLoading() => _buildSkeleton(context),
-          AsyncError(:final error) => RefreshIndicator(
+          AsyncError(:final error) => PixelRefreshIndicator(
               onRefresh: () =>
                   ref.read(attendanceViewModelProvider.notifier).refresh(),
               color: context.colors.primary,
@@ -197,7 +197,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
 
         // 4. Sliding List Views
         Expanded(
-          child: RefreshIndicator(
+          child: PixelRefreshIndicator(
             onRefresh: () =>
                 ref.read(attendanceViewModelProvider.notifier).refresh(),
             color: colors.primary,
@@ -336,7 +336,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
       );
     }
 
-    return RefreshIndicator(
+    return PixelRefreshIndicator(
       onRefresh: () => ref.read(attendanceViewModelProvider.notifier).refresh(),
       color: colors.primary,
       backgroundColor: context.surfaceColor,

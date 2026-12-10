@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../theme/radii.dart';
 import '../../theme/tokens.dart';
 import 'pixel_shapes.dart';
@@ -15,6 +16,7 @@ class PixelLoadingIndicator extends StatefulWidget {
   final Color? color;
   final Color? containerColor;
   final bool contained;
+  final double? progress;
 
   const PixelLoadingIndicator({
     super.key,
@@ -22,6 +24,7 @@ class PixelLoadingIndicator extends StatefulWidget {
     this.color,
     this.containerColor,
     this.contained = false,
+    this.progress,
   });
 
   @override
@@ -47,13 +50,57 @@ class _PixelLoadingIndicatorState extends State<PixelLoadingIndicator>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3900),
-    )..repeat();
+    );
+    if (widget.progress == null) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PixelLoadingIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.progress != null && widget.progress == null) {
+      _controller.repeat();
+    } else if (oldWidget.progress == null && widget.progress != null) {
+      _controller.stop();
+    }
   }
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Widget _buildShapeForValue(double value, double shapeBoxSize, Color activeColor) {
+    final rawProgress = value * _sequence.length;
+    final idx = rawProgress.floor() % _sequence.length;
+    final nextIdx = (idx + 1) % _sequence.length;
+    final localT = rawProgress - rawProgress.floorToDouble();
+
+    // Dwell slightly on each expressive shape then snap-morph quickly.
+    final morphT = localT < 0.35
+        ? 0.0
+        : Curves.easeInOutCubic.transform(
+            ((localT - 0.35) / 0.65).clamp(0.0, 1.0),
+          );
+
+    // Continuous slow rotation + extra quarter-turn twist during each morph.
+    final rotation = (value * 2 * math.pi) + (idx + morphT) * (math.pi / 6);
+
+    return SizedBox(
+      width: shapeBoxSize,
+      height: shapeBoxSize,
+      child: CustomPaint(
+        painter: _MorphingShapePainter(
+          from: _sequence[idx],
+          to: _sequence[nextIdx],
+          morphT: morphT,
+          rotation: rotation,
+          color: activeColor,
+        ),
+      ),
+    );
   }
 
   @override
@@ -64,40 +111,17 @@ class _PixelLoadingIndicatorState extends State<PixelLoadingIndicator>
     final plateColor = widget.containerColor ?? colors.primaryContainer;
     final shapeBoxSize = widget.contained ? widget.size * 0.62 : widget.size;
 
-    final animatedShape = AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final rawProgress = _controller.value * _sequence.length;
-        final idx = rawProgress.floor() % _sequence.length;
-        final nextIdx = (idx + 1) % _sequence.length;
-        final localT = rawProgress - rawProgress.floorToDouble();
-
-        // Dwell slightly on each expressive shape then snap-morph quickly.
-        final morphT = localT < 0.35
-            ? 0.0
-            : Curves.easeInOutCubic.transform(
-                ((localT - 0.35) / 0.65).clamp(0.0, 1.0),
-              );
-
-        // Continuous slow rotation + extra quarter-turn twist during each morph.
-        final rotation = (_controller.value * 2 * math.pi) +
-            (idx + morphT) * (math.pi / 6);
-
-        return SizedBox(
-          width: shapeBoxSize,
-          height: shapeBoxSize,
-          child: CustomPaint(
-            painter: _MorphingShapePainter(
-              from: _sequence[idx],
-              to: _sequence[nextIdx],
-              morphT: morphT,
-              rotation: rotation,
-              color: activeColor,
-            ),
-          ),
-        );
-      },
-    );
+    final animatedShape = widget.progress != null
+        ? _buildShapeForValue(
+            (widget.progress!.clamp(0.0, 1.0)) * 0.35,
+            shapeBoxSize,
+            activeColor,
+          )
+        : AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) =>
+                _buildShapeForValue(_controller.value, shapeBoxSize, activeColor),
+          );
 
     if (!widget.contained) {
       return SizedBox(
@@ -158,6 +182,148 @@ class _MorphingShapePainter extends CustomPainter {
         oldDelegate.morphT != morphT ||
         oldDelegate.rotation != rotation ||
         oldDelegate.color != color;
+  }
+}
+
+/// Material 3 Expressive pull-to-refresh wrapper showing the morphing
+/// [PixelLoadingIndicator] inside a floating circular container while pulling
+/// down and during refresh.
+class PixelRefreshIndicator extends StatefulWidget {
+  final Widget child;
+  final Future<void> Function() onRefresh;
+  final Color? color;
+  final Color? backgroundColor;
+  final double triggerDistance;
+
+  const PixelRefreshIndicator({
+    super.key,
+    required this.child,
+    required this.onRefresh,
+    this.color,
+    this.backgroundColor,
+    this.triggerDistance = 80.0,
+  });
+
+  @override
+  State<PixelRefreshIndicator> createState() => _PixelRefreshIndicatorState();
+}
+
+class _PixelRefreshIndicatorState extends State<PixelRefreshIndicator> {
+  double _pullOffset = 0.0;
+  bool _isRefreshing = false;
+  bool _armed = false;
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (_isRefreshing) return false;
+    if (notification.depth != 0) return false;
+
+    if (notification is ScrollUpdateNotification) {
+      final pixels = notification.metrics.pixels;
+      if (pixels < 0 && notification.dragDetails != null) {
+        _updatePull(-pixels);
+      } else if (pixels >= 0 && _pullOffset > 0 && notification.dragDetails == null) {
+        _resetPull();
+      }
+    } else if (notification is OverscrollNotification) {
+      if (notification.overscroll < 0 && notification.dragDetails != null) {
+        _updatePull(_pullOffset - notification.overscroll);
+      }
+    } else if (notification is ScrollEndNotification) {
+      if (_pullOffset >= widget.triggerDistance) {
+        _triggerRefresh();
+      } else if (_pullOffset > 0) {
+        _resetPull();
+      }
+    }
+    return false;
+  }
+
+  void _updatePull(double nextOffset) {
+    final clamped = nextOffset.clamp(0.0, widget.triggerDistance * 1.4);
+    final isNowArmed = clamped >= widget.triggerDistance;
+    if (isNowArmed && !_armed) {
+      HapticFeedback.mediumImpact();
+    }
+    setState(() {
+      _pullOffset = clamped;
+      _armed = isNowArmed;
+    });
+  }
+
+  void _resetPull() {
+    if (_pullOffset == 0 && !_armed) return;
+    setState(() {
+      _pullOffset = 0.0;
+      _armed = false;
+    });
+  }
+
+  Future<void> _triggerRefresh() async {
+    setState(() {
+      _isRefreshing = true;
+      _pullOffset = widget.triggerDistance;
+      _armed = false;
+    });
+    try {
+      await widget.onRefresh();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRefreshing = false;
+          _pullOffset = 0.0;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final progress = (_pullOffset / widget.triggerDistance).clamp(0.0, 1.0);
+    final visible = _isRefreshing || _pullOffset > 2.0;
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: _handleScrollNotification,
+      child: Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          widget.child,
+          if (visible)
+            Positioned(
+              top: _isRefreshing
+                  ? 16.0
+                  : (-46.0 + 62.0 * progress).clamp(-46.0, 26.0),
+              child: IgnorePointer(
+                child: AnimatedScale(
+                  scale: _isRefreshing ? 1.0 : (0.5 + 0.5 * progress),
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOutCubic,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: PixelLoadingIndicator(
+                      size: 44,
+                      contained: true,
+                      color: widget.color ?? colors.onPrimaryContainer,
+                      containerColor:
+                          widget.backgroundColor ?? colors.primaryContainer,
+                      progress: _isRefreshing ? null : progress,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 

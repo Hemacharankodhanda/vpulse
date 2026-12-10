@@ -374,7 +374,7 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
 
             // 4. Swipeable Day Timetable
             Expanded(
-              child: RefreshIndicator(
+              child: PixelRefreshIndicator(
                 onRefresh: () =>
                     ref.read(dashboardViewModelProvider.notifier).refresh(),
                 color: colors.primary,
@@ -396,7 +396,7 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                       )
                     : (dashboardState is AsyncError &&
                             state.weeklyClasses.isEmpty)
-                        ? RefreshIndicator(
+                        ? PixelRefreshIndicator(
                             onRefresh: () => ref
                                 .read(dashboardViewModelProvider.notifier)
                                 .refresh(),
@@ -651,7 +651,7 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                               }
 
                               return RepaintBoundary(
-                                child: RefreshIndicator(
+                                child: PixelRefreshIndicator(
                                   onRefresh: () => ref
                                       .read(dashboardViewModelProvider.notifier)
                                       .refresh(),
