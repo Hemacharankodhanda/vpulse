@@ -65,6 +65,11 @@ abstract final class AppTheme {
           .withLightness(0.18)
           .toColor();
 
+      final pureSecondaryContainer = hsl
+          .withSaturation((hsl.saturation * 0.65).clamp(0.35, 0.85))
+          .withLightness(0.90)
+          .toColor();
+
       return generated.copyWith(
         primary: purePrimary,
         onPrimary: Colors.white,
@@ -72,7 +77,7 @@ abstract final class AppTheme {
         onPrimaryContainer: onPurePrimaryContainer,
         secondary: purePrimary,
         onSecondary: Colors.white,
-        secondaryContainer: const Color(0xFFEAEAF4),
+        secondaryContainer: pureSecondaryContainer,
         onSecondaryContainer: const Color(0xFF000000),
         surface: const Color(0xFFF8F8FA),
         onSurface: const Color(0xFF000000),
@@ -105,6 +110,11 @@ abstract final class AppTheme {
         .withLightness(0.28)
         .toColor();
 
+    final pureDarkSecondaryContainer = hsl
+        .withSaturation((hsl.saturation * 0.72).clamp(0.45, 0.88))
+        .withLightness(0.32)
+        .toColor();
+
     return generated.copyWith(
       primary: pureDarkPrimary,
       onPrimary: Colors.white,
@@ -112,7 +122,7 @@ abstract final class AppTheme {
       onPrimaryContainer: Colors.white,
       secondary: pureDarkPrimary,
       onSecondary: Colors.white,
-      secondaryContainer: const Color(0xFF1A1A22),
+      secondaryContainer: pureDarkSecondaryContainer,
       onSecondaryContainer: Colors.white,
       surface: const Color(0xFF000000),
       onSurface: const Color(0xFFFFFFFF),
