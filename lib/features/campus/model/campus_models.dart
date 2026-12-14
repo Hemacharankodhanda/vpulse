@@ -216,34 +216,71 @@ class AssignmentItem {
 }
 
 @immutable
+class FacultyOfficeHour {
+  final String day;
+  final String timings;
+
+  const FacultyOfficeHour({
+    required this.day,
+    required this.timings,
+  });
+
+  factory FacultyOfficeHour.fromJson(Map<String, dynamic> json) {
+    return FacultyOfficeHour(
+      day: (json['day'] as String?) ?? '',
+      timings: (json['timings'] as String?) ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'day': day,
+    'timings': timings,
+  };
+}
+
+@immutable
 class FacultyMember {
   final String id;
   final String name;
   final String designation;
+  final String department;
   final String school;
   final String cabin;
   final String email;
   final String openHours;
+  final List<FacultyOfficeHour> officeHours;
 
   const FacultyMember({
     required this.id,
     required this.name,
     required this.designation,
+    this.department = '',
     required this.school,
     required this.cabin,
     required this.email,
     required this.openHours,
+    this.officeHours = const [],
   });
 
   factory FacultyMember.fromJson(Map<String, dynamic> json) {
+    final rawHours = json['officeHours'];
+    final parsedHours = rawHours is List
+        ? rawHours
+            .whereType<Map<String, dynamic>>()
+            .map(FacultyOfficeHour.fromJson)
+            .toList()
+        : const <FacultyOfficeHour>[];
+
     return FacultyMember(
       id: (json['emp_id'] ?? json['id'])?.toString() ?? '',
       name: (json['faculty_name'] ?? json['name'])?.toString() ?? '',
       designation: (json['designation'] as String?) ?? '',
+      department: (json['department'] as String?) ?? '',
       school: (json['school'] ?? json['school_or_centre'])?.toString() ?? '',
-      cabin: (json['cabin'] as String?) ?? 'AB-1 Room 204',
+      cabin: (json['cabin'] as String?) ?? '',
       email: (json['email'] as String?) ?? '',
-      openHours: (json['open_hours'] ?? json['openHours'])?.toString() ?? 'Mon-Fri 03:00 PM - 05:00 PM',
+      openHours: (json['open_hours'] ?? json['openHours'])?.toString() ?? '',
+      officeHours: parsedHours,
     );
   }
 
@@ -251,10 +288,12 @@ class FacultyMember {
     'id': id,
     'name': name,
     'designation': designation,
+    'department': department,
     'school': school,
     'cabin': cabin,
     'email': email,
     'openHours': openHours,
+    'officeHours': officeHours.map((h) => h.toJson()).toList(),
   };
 }
 

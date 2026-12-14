@@ -887,14 +887,390 @@ class VtopClient {
       },
     );
 
-    if (html.contains('Session Expired') ||
-        html.contains('session has expired') ||
-        html.contains('Not authorized') ||
-        html.contains('Session Timeout')) {
+    if (_looksExpired(html)) {
       throw const VtopSessionExpiredException();
     }
 
     return parseBiometricsHtml(html);
+  }
+
+  bool _looksExpired(String html) {
+    final lower = html.toLowerCase();
+    return html.contains('Session Expired') ||
+        lower.contains('session has expired') ||
+        lower.contains('session timed out') ||
+        html.contains('Not authorized') ||
+        html.contains('Session Timeout') ||
+        lower.contains('id="vtoploginform"') ||
+        lower.contains('name="captchastr"');
+  }
+
+  String _httpTimestamp() {
+    final now = DateTime.now().toUtc();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return '${weekdays[now.weekday - 1]}, ${now.day.toString().padLeft(2, '0')} '
+        '${months[now.month - 1]} ${now.year} '
+        '${now.hour.toString().padLeft(2, '0')}:'
+        '${now.minute.toString().padLeft(2, '0')}:'
+        '${now.second.toString().padLeft(2, '0')} GMT';
+  }
+
+  Future<String> _resolveSemesterId(String semesterSubId) async {
+    if (semesterSubId.isNotEmpty && semesterSubId != 'CURRENT') {
+      return semesterSubId;
+    }
+    final semesters = await getSemesters();
+    return semesters.isNotEmpty ? semesters.first.id : '';
+  }
+
+  /// Scrapes General and Weekend Outing history from VTOP.
+  Future<List<OutingPass>> getOutings() async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+    final List<OutingPass> passes = [];
+
+    final genHtml = await _postForm(
+      Uri.parse('$baseUrl/vtop/hostel/StudentGeneralOuting'),
+      {
+        'verifyMenu': 'true',
+        '_csrf': _csrfToken!,
+        'authorizedID': authorizedId,
+        'nocache': DateTime.now().millisecondsSinceEpoch.toString(),
+      },
+    );
+    if (_looksExpired(genHtml)) throw const VtopSessionExpiredException();
+    if (!genHtml.contains('This menu is not available at present')) {
+      passes.addAll(VtopDirectScraper.parseGeneralOutingsHtml(genHtml));
+    }
+
+    final wkndHtml = await _postForm(
+      Uri.parse('$baseUrl/vtop/hostel/StudentWeekendOuting'),
+      {
+        'verifyMenu': 'true',
+        '_csrf': _csrfToken!,
+        'authorizedID': authorizedId,
+        'nocache': DateTime.now().millisecondsSinceEpoch.toString(),
+      },
+    );
+    if (_looksExpired(wkndHtml)) throw const VtopSessionExpiredException();
+    if (!wkndHtml.contains('This menu is not available at present')) {
+      passes.addAll(VtopDirectScraper.parseWeekendOutingsHtml(wkndHtml));
+    }
+
+    return passes;
+  }
+
+  /// Scrapes pending fee dues from VTOP.
+  Future<List<PendingFee>> getPendingFees() async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+
+    final html = await _postForm(
+      Uri.parse('$baseUrl/vtop/finance/Payments'),
+      {
+        'verifyMenu': 'true',
+        '_csrf': _csrfToken!,
+        'authorizedID': authorizedId,
+        'nocache': DateTime.now().millisecondsSinceEpoch.toString(),
+      },
+    );
+    if (_looksExpired(html)) throw const VtopSessionExpiredException();
+    if (html.contains('This menu is not available at present')) {
+      return const [];
+    }
+    return VtopDirectScraper.parsePendingPaymentsHtml(html);
+  }
+
+  /// Scrapes fee payment receipts from VTOP.
+  Future<List<FeeReceipt>> getFeeReceipts() async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+
+    final html = await _postForm(
+      Uri.parse('$baseUrl/vtop/p2p/getReceiptsApplno'),
+      {
+        'verifyMenu': 'true',
+        '_csrf': _csrfToken!,
+        'authorizedID': authorizedId,
+        'nocache': DateTime.now().millisecondsSinceEpoch.toString(),
+      },
+    );
+    if (_looksExpired(html)) throw const VtopSessionExpiredException();
+    if (html.contains('This menu is not available at present')) {
+      return const [];
+    }
+    return VtopDirectScraper.parsePaymentReceiptsHtml(html);
+  }
+
+  /// Scrapes Digital Assignments / Tasks for a semester from VTOP.
+  Future<List<AssignmentItem>> getDigitalAssignments(String semesterSubId) async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+    final semId = await _resolveSemesterId(semesterSubId);
+    if (semId.isEmpty) return const [];
+
+    final html = await _postForm(
+      Uri.parse('$baseUrl/vtop/examinations/doDigitalAssignment'),
+      {
+        'authorizedID': authorizedId,
+        'semesterSubId': semId,
+        '_csrf': _csrfToken!,
+      },
+    );
+    if (_looksExpired(html)) throw const VtopSessionExpiredException();
+    if (html.contains('This menu is not available at present')) {
+      return const [];
+    }
+    return VtopDirectScraper.parseDigitalAssignmentsHtml(html);
+  }
+
+  /// Scrapes the Academic Calendar across all months for a semester from VTOP.
+  Future<List<AcademicCalendarDay>> getAcademicCalendar(
+    String semesterSubId,
+  ) async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+    final semId = await _resolveSemesterId(semesterSubId);
+    if (semId.isEmpty) return const [];
+
+    final monthHtml = await _postForm(
+      Uri.parse('$baseUrl/vtop/getListForSemester'),
+      {
+        '_csrf': _csrfToken!,
+        'authorizedID': authorizedId,
+        'x': _httpTimestamp(),
+        'paramReturnId': 'getListForSemester',
+        'semSubId': semId,
+        'classGroupId': 'COMB',
+      },
+    );
+    if (_looksExpired(monthHtml)) throw const VtopSessionExpiredException();
+
+    final months = VtopDirectScraper.parseCalendarMonthRefsHtml(monthHtml);
+    if (months.isEmpty) return const [];
+
+    final List<AcademicCalendarDay> allDays = [];
+    for (final calDate in months) {
+      try {
+        final calHtml = await _postForm(
+          Uri.parse('$baseUrl/vtop/processViewCalendar'),
+          {
+            '_csrf': _csrfToken!,
+            'authorizedID': authorizedId,
+            'x': _httpTimestamp(),
+            'calDate': calDate,
+            'semSubId': semId,
+            'classGroupId': 'COMB',
+          },
+        );
+        if (_looksExpired(calHtml)) throw const VtopSessionExpiredException();
+        if (!calHtml.contains('This menu is not available at present')) {
+          allDays.addAll(
+            VtopDirectScraper.parseCalendarMonthHtml(calHtml, calDate),
+          );
+        }
+      } on VtopSessionExpiredException {
+        rethrow;
+      } catch (_) {}
+    }
+
+    return allDays;
+  }
+
+  /// Fetches live faculty details (cabin, email, open hours, school, designation)
+  /// from VTOP's Employee Search / HRMS endpoint.
+  Future<FacultyMember?> getFacultyDetails({
+    required String empId,
+    String name = '',
+    String designation = '',
+    String school = '',
+  }) async {
+    if (_csrfToken == null) throw const VtopSessionExpiredException();
+
+    final candidates = <({String path, Map<String, String> body})>[
+      (
+        path: '/vtop/hrms/EmployeeSearch1ForStudent',
+        body: {
+          '_csrf': _csrfToken!,
+          'empId': empId,
+          'authorizedID': authorizedId,
+          'x': _httpTimestamp(),
+        },
+      ),
+      (
+        path: '/vtop/hrms/getEmployeeDetails',
+        body: {
+          '_csrf': _csrfToken!,
+          'authorizedID': authorizedId,
+          'empId': empId,
+          'x': _httpTimestamp(),
+        },
+      ),
+      (
+        path: '/vtop/hrms/employeeSearchForStudent',
+        body: {
+          'verifyMenu': 'true',
+          '_csrf': _csrfToken!,
+          'authorizedID': authorizedId,
+          'empId': empId,
+          'searchText': empId.isNotEmpty ? empId : name,
+          'nocache': DateTime.now().millisecondsSinceEpoch.toString(),
+        },
+      ),
+      (
+        path: '/vtop/hrms/EmployeeSearchForStudent',
+        body: {
+          '_csrf': _csrfToken!,
+          'authorizedID': authorizedId,
+          'empId': empId,
+          'empName': name,
+          'x': _httpTimestamp(),
+        },
+      ),
+    ];
+
+    for (final candidate in candidates) {
+      try {
+        final html = await _postForm(
+          Uri.parse('$baseUrl${candidate.path}'),
+          candidate.body,
+        );
+        if (_looksExpired(html)) {
+          throw const VtopSessionExpiredException();
+        }
+        if (html.contains('This menu is not available at present')) continue;
+
+        final parsed = parseFacultyDetailsHtml(
+          html,
+          empId: empId,
+          fallbackName: name,
+          fallbackDesignation: designation,
+          fallbackSchool: school,
+        );
+        if (parsed != null) return parsed;
+      } on VtopSessionExpiredException {
+        rethrow;
+      } catch (_) {}
+    }
+
+    return null;
+  }
+
+  static FacultyMember? parseFacultyDetailsHtml(
+    String html, {
+    required String empId,
+    String fallbackName = '',
+    String fallbackDesignation = '',
+    String fallbackSchool = '',
+  }) {
+    final doc = html_parser.parse(html);
+    var tables = doc.querySelectorAll('table.table.table-bordered');
+    if (tables.isEmpty) {
+      tables = doc.querySelectorAll('table');
+    }
+
+    final kv = <String, String>{};
+    final firstTableRows = tables.isNotEmpty
+        ? tables.first.querySelectorAll('tr')
+        : doc.querySelectorAll('tr');
+
+    for (final row in firstTableRows) {
+      final cells = row.querySelectorAll('td, th');
+      if (cells.length >= 2) {
+        final key = cells[0]
+            .text
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim()
+            .toLowerCase();
+        final val = cells[1].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (key.isNotEmpty && val.isNotEmpty) {
+          kv[key] = val;
+        }
+      }
+      if (cells.length >= 4) {
+        final key2 = cells[2]
+            .text
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim()
+            .toLowerCase();
+        final val2 = cells[3].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (key2.isNotEmpty && val2.isNotEmpty) {
+          kv[key2] = val2;
+        }
+      }
+    }
+
+    // Parse second table (office hours: Week Day | Open Hours) matching vitap_student_app
+    final List<FacultyOfficeHour> officeHours = [];
+    if (tables.length >= 2) {
+      for (final row in tables[1].querySelectorAll('tr')) {
+        final cells = row.querySelectorAll('td');
+        if (cells.length >= 2) {
+          final day = cells[0].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+          final timings = cells[1].text.replaceAll(RegExp(r'\s+'), ' ').trim();
+          final lowerDay = day.toLowerCase();
+          if (day.isNotEmpty &&
+              timings.isNotEmpty &&
+              !lowerDay.contains('week day') &&
+              !lowerDay.contains('open hours')) {
+            officeHours.add(FacultyOfficeHour(day: day, timings: timings));
+          }
+        }
+      }
+    }
+
+    String findValue(List<String> keys) {
+      for (final entry in kv.entries) {
+        for (final k in keys) {
+          if (entry.key.contains(k)) return entry.value;
+        }
+      }
+      return '';
+    }
+
+    String email = findValue(['e-mail', 'email', 'mail id']);
+    if (email.isEmpty) {
+      final emailMatch =
+          RegExp(r'[\w.+-]+@[\w-]+\.[\w.-]+').firstMatch(doc.body?.text ?? '');
+      if (emailMatch != null) {
+        email = emailMatch.group(0) ?? '';
+      }
+    }
+
+    final cabin = findValue(['cabin number', 'cabin', 'room no', 'office']);
+    final openHours = officeHours.isNotEmpty
+        ? officeHours.map((h) => '${h.day}: ${h.timings}').join(' · ')
+        : findValue([
+            'open hour',
+            'visiting hour',
+            'consultation hour',
+            'free hour',
+          ]);
+    final parsedName =
+        findValue(['name of the faculty', 'faculty name', 'employee name', 'name']);
+    final parsedDesig = findValue(['designation']);
+    final parsedDept = findValue(['name of department', 'department']);
+    final parsedSchool = findValue(['school', 'centre']);
+
+    if (cabin.isEmpty &&
+        email.isEmpty &&
+        openHours.isEmpty &&
+        officeHours.isEmpty &&
+        parsedDept.isEmpty) {
+      return null;
+    }
+
+    return FacultyMember(
+      id: empId,
+      name: parsedName.isNotEmpty ? parsedName : fallbackName,
+      designation:
+          parsedDesig.isNotEmpty ? parsedDesig : fallbackDesignation,
+      department: parsedDept,
+      school: parsedSchool.isNotEmpty ? parsedSchool : fallbackSchool,
+      cabin: cabin,
+      email: email,
+      openHours: openHours,
+      officeHours: officeHours,
+    );
   }
 
   // --- Static Parsers for Direct Scraping Parity with vitap_student_app ---

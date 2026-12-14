@@ -17,6 +17,7 @@ import '../../../../core/common/widgets/shimmer_skeleton.dart';
 import '../../../../core/common/widgets/status_badge.dart';
 import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/errors/failure.dart';
+import '../../../../core/haptics.dart';
 import '../../../../core/services/downloads/downloaded_item.dart';
 import '../../../../core/services/downloads/downloads_service.dart';
 import '../../../../core/theme/radii.dart';
@@ -1403,8 +1404,10 @@ class _CampusServiceDetailPageState
                           ),
                         ),
                         title: f.name,
-                        subtitle:
-                            '${f.designation} · ${f.school} · Cabin: ${f.cabin}',
+                        subtitle: f.cabin.isNotEmpty
+                            ? '${f.designation} · ${f.school} · Cabin: ${f.cabin}'
+                            : '${f.designation} · ${f.school}',
+                        onTap: () => _showFacultyDetailSheet(context, f),
                         trailing: f.email.isNotEmpty
                             ? PressableScale(
                                 onTap: () {
@@ -1445,6 +1448,20 @@ class _CampusServiceDetailPageState
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  void _showFacultyDetailSheet(BuildContext context, FacultyMember initial) {
+    unawaited(Haptics.selectionClick());
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _FacultyDetailSheet(
+        initial: initial,
+        onFetchFromVtop: (m) =>
+            ref.read(campusViewModelProvider.notifier).fetchFacultyDetails(m),
       ),
     );
   }
@@ -2456,6 +2473,347 @@ class _ApplyOutingBottomSheetState extends State<_ApplyOutingBottomSheet> {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _FacultyDetailSheet extends StatefulWidget {
+  final FacultyMember initial;
+  final Future<({FacultyMember? member, String? error})> Function(
+    FacultyMember member,
+  ) onFetchFromVtop;
+
+  const _FacultyDetailSheet({
+    required this.initial,
+    required this.onFetchFromVtop,
+  });
+
+  @override
+  State<_FacultyDetailSheet> createState() => _FacultyDetailSheetState();
+}
+
+class _FacultyDetailSheetState extends State<_FacultyDetailSheet> {
+  late FacultyMember _member;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _member = widget.initial;
+    if (_member.cabin.isEmpty ||
+        _member.email.isEmpty ||
+        (_member.openHours.isEmpty && _member.officeHours.isEmpty)) {
+      _fetchDetails();
+    }
+  }
+
+  Future<void> _fetchDetails() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final res = await widget.onFetchFromVtop(_member);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (res.member != null) {
+        _member = res.member!;
+      } else {
+        _error = res.error;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+
+    return LiquidGlassSheet(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        10,
+        20,
+        MediaQuery.paddingOf(context).bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.person_outline_rounded,
+                  size: 24,
+                  color: colors.onSecondaryContainer,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _member.name,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_member.designation} · ${_member.school}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (_loading) ...[
+            const ClipRRect(
+              borderRadius: AppRadii.pillBorder,
+              child: LinearProgressIndicator(minHeight: 3),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: context.surfaceWellColor,
+              borderRadius: AppRadii.cardBorder,
+            ),
+            child: Column(
+              children: [
+                if (_member.id.isNotEmpty) ...[
+                  _facultyDetailRow(
+                    context,
+                    icon: Icons.badge_outlined,
+                    label: 'Employee ID',
+                    value: _member.id,
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (_member.department.isNotEmpty) ...[
+                  _facultyDetailRow(
+                    context,
+                    icon: Icons.apartment_outlined,
+                    label: 'Department',
+                    value: _member.department,
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                _facultyDetailRow(
+                  context,
+                  icon: Icons.meeting_room_outlined,
+                  label: 'Cabin',
+                  value: _member.cabin.isNotEmpty
+                      ? _member.cabin
+                      : (_loading ? 'Fetching from VTOP...' : 'Not listed'),
+                ),
+                const SizedBox(height: 10),
+                _facultyDetailRow(
+                  context,
+                  icon: Icons.mail_outline_rounded,
+                  label: 'Email',
+                  value: _member.email.isNotEmpty
+                      ? _member.email
+                      : (_loading ? 'Fetching from VTOP...' : 'Not listed'),
+                  onCopy: _member.email.isNotEmpty
+                      ? () {
+                          Clipboard.setData(ClipboardData(text: _member.email));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Copied ${_member.email}')),
+                          );
+                        }
+                      : null,
+                ),
+                const SizedBox(height: 10),
+                if (_member.officeHours.isNotEmpty) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.schedule_outlined,
+                        size: 18,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Open Hours',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Table(
+                              border: TableBorder.all(
+                                color: colors.outlineVariant
+                                    .withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              columnWidths: const {
+                                0: IntrinsicColumnWidth(),
+                                1: FlexColumnWidth(),
+                              },
+                              children: [
+                                TableRow(
+                                  decoration: BoxDecoration(
+                                    color: colors.surfaceContainerHighest
+                                        .withValues(alpha: 0.5),
+                                  ),
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      child: Text(
+                                        'Weekday',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      child: Text(
+                                        'Hours',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                for (final hour in _member.officeHours)
+                                  TableRow(
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        child: Text(
+                                          hour.day,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        child: Text(
+                                          hour.timings,
+                                          style: theme.textTheme.bodySmall,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else
+                  _facultyDetailRow(
+                    context,
+                    icon: Icons.schedule_outlined,
+                    label: 'Open Hours',
+                    value: _member.openHours.isNotEmpty
+                        ? _member.openHours
+                        : (_loading ? 'Fetching from VTOP...' : 'Not listed'),
+                  ),
+              ],
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+            ),
+          ],
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: _loading ? null : _fetchDetails,
+              icon: const Icon(Icons.sync_rounded, size: 18),
+              label: Text(_loading ? 'Fetching from VTOP...' : 'Refresh from VTOP'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _facultyDetailRow(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required String value,
+    VoidCallback? onCopy,
+  }) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: colors.onSurfaceVariant),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: 88,
+          child: Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        if (onCopy != null)
+          InkWell(
+            onTap: onCopy,
+            borderRadius: AppRadii.pillBorder,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Icon(Icons.copy_rounded, size: 16, color: colors.primary),
+            ),
+          ),
       ],
     );
   }

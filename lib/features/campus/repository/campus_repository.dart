@@ -20,6 +20,10 @@ abstract interface class CampusRepository {
     String semSubId = 'CURRENT',
   });
   Future<Either<Failure, List<FacultyMember>>> getFacultyList({UserSession? session, String query = ''});
+  Future<Either<Failure, FacultyMember>> getFacultyDetails(
+    FacultyMember member, {
+    UserSession? session,
+  });
   Future<Either<Failure, MentorInfo?>> getMentorInfo({UserSession? session});
   Future<Either<Failure, List<AcademicCalendarDay>>> getAcademicCalendar({UserSession? session});
   Future<Either<Failure, bool>> submitGeneralOuting({
@@ -60,8 +64,31 @@ class RemoteCampusRepository implements CampusRepository {
     this._secureStorage,
   ]) : _vtopService = vtopService ?? VtopClientService.instance;
 
+  Future<({String username, String? password})> _readCredentials(
+    UserSession session,
+  ) async {
+    final savedUser =
+        await _secureStorage?.read(key: 'vtop_saved_username') ??
+            session.registrationNumber;
+    final savedPass = await _secureStorage?.read(key: 'vtop_saved_password');
+    return (username: savedUser, password: savedPass);
+  }
+
   @override
   Future<Either<Failure, List<OutingPass>>> getOutings({UserSession? session}) async {
+    if (session != null && !session.isDemo) {
+      final creds = await _readCredentials(session);
+      try {
+        final items = await _vtopService.fetchOutings(
+          username: creds.username,
+          password: creds.password,
+        );
+        return Right(items);
+      } catch (_) {
+        // Fall through to direct scraper fallback
+      }
+    }
+
     final List<OutingPass> passes = [];
 
     if (_directScraper != null && session != null) {
@@ -170,6 +197,17 @@ class RemoteCampusRepository implements CampusRepository {
 
   @override
   Future<Either<Failure, List<PendingFee>>> getPendingFees({UserSession? session}) async {
+    if (session != null && !session.isDemo) {
+      final creds = await _readCredentials(session);
+      try {
+        final items = await _vtopService.fetchPendingPayments(
+          username: creds.username,
+          password: creds.password,
+        );
+        return Right(items);
+      } catch (_) {}
+    }
+
     if (_directScraper != null && session != null) {
       final directResult = await _directScraper.fetchPendingPayments(session: session);
       if (!session.isDemo) {
@@ -202,6 +240,17 @@ class RemoteCampusRepository implements CampusRepository {
 
   @override
   Future<Either<Failure, List<FeeReceipt>>> getFeeReceipts({UserSession? session}) async {
+    if (session != null && !session.isDemo) {
+      final creds = await _readCredentials(session);
+      try {
+        final items = await _vtopService.fetchPaymentReceipts(
+          username: creds.username,
+          password: creds.password,
+        );
+        return Right(items);
+      } catch (_) {}
+    }
+
     if (_directScraper != null && session != null) {
       final directResult = await _directScraper.fetchPaymentReceipts(session: session);
       if (!session.isDemo) {
@@ -237,6 +286,18 @@ class RemoteCampusRepository implements CampusRepository {
     UserSession? session,
     String semSubId = 'CURRENT',
   }) async {
+    if (session != null && !session.isDemo) {
+      final creds = await _readCredentials(session);
+      try {
+        final items = await _vtopService.fetchDigitalAssignments(
+          semSubId,
+          username: creds.username,
+          password: creds.password,
+        );
+        return Right(items);
+      } catch (_) {}
+    }
+
     if (_directScraper != null && session != null) {
       final directResult = await _directScraper.fetchDigitalAssignments(session: session, semesterId: semSubId);
       if (!session.isDemo) {
@@ -302,10 +363,9 @@ class RemoteCampusRepository implements CampusRepository {
               name: name,
               designation: desig,
               school: school,
-              cabin: (map['cabin'] as String?) ?? 'AB-1',
-              email: (map['email'] as String?) ??
-                  '${name.toLowerCase().replaceAll(RegExp(r'^(dr\.|mr\.|ms\.|mrs\.)\s*'), '').trim().split(' ').last}@vitap.ac.in',
-              openHours: (map['open_hours'] as String?) ?? 'Mon-Fri 03:00 PM - 05:00 PM',
+              cabin: (map['cabin'] as String?) ?? '',
+              email: (map['email'] as String?) ?? '',
+              openHours: (map['open_hours'] as String?) ?? '',
             );
           }).toList();
         }
@@ -332,6 +392,60 @@ class RemoteCampusRepository implements CampusRepository {
     }).toList();
 
     return Right(filtered);
+  }
+
+  @override
+  Future<Either<Failure, FacultyMember>> getFacultyDetails(
+    FacultyMember member, {
+    UserSession? session,
+  }) async {
+    if (session == null || session.isDemo || member.id.isEmpty) {
+      return Right(member);
+    }
+    final creds = await _readCredentials(session);
+    try {
+      final fetched = await _vtopService.fetchFacultyDetails(
+        empId: member.id,
+        name: member.name,
+        designation: member.designation,
+        school: member.school,
+        username: creds.username,
+        password: creds.password,
+      );
+      if (fetched != null) {
+        final merged = FacultyMember(
+          id: member.id,
+          name: fetched.name.isNotEmpty ? fetched.name : member.name,
+          designation: fetched.designation.isNotEmpty
+              ? fetched.designation
+              : member.designation,
+          department: fetched.department.isNotEmpty
+              ? fetched.department
+              : member.department,
+          school: fetched.school.isNotEmpty ? fetched.school : member.school,
+          cabin: fetched.cabin.isNotEmpty ? fetched.cabin : member.cabin,
+          email: fetched.email.isNotEmpty ? fetched.email : member.email,
+          openHours: fetched.openHours.isNotEmpty
+              ? fetched.openHours
+              : member.openHours,
+          officeHours: fetched.officeHours.isNotEmpty
+              ? fetched.officeHours
+              : member.officeHours,
+        );
+        if (_cachedFaculty != null) {
+          _cachedFaculty = [
+            for (final item in _cachedFaculty!)
+              if (item.id == merged.id) merged else item,
+          ];
+        }
+        return Right(merged);
+      }
+      return const Left(
+        UnexpectedFailure('Faculty details not available on VTOP.'),
+      );
+    } catch (e) {
+      return Left(UnexpectedFailure('Failed to fetch faculty details: $e'));
+    }
   }
 
   @override
@@ -387,6 +501,18 @@ class RemoteCampusRepository implements CampusRepository {
   Future<Either<Failure, List<AcademicCalendarDay>>> getAcademicCalendar({
     UserSession? session,
   }) async {
+    if (session != null && !session.isDemo) {
+      final creds = await _readCredentials(session);
+      try {
+        final items = await _vtopService.fetchAcademicCalendar(
+          'CURRENT',
+          username: creds.username,
+          password: creds.password,
+        );
+        return Right(items);
+      } catch (_) {}
+    }
+
     if (_directScraper != null && session != null) {
       final directResult = await _directScraper.fetchAcademicCalendar(session: session);
       if (!session.isDemo) {
