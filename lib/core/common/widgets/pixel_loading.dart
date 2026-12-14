@@ -288,6 +288,7 @@ class _PixelRefreshIndicatorState extends State<PixelRefreshIndicator> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final progress = (_pullOffset / widget.triggerDistance).clamp(0.0, 1.0);
     final visible = _isRefreshing || _pullOffset > 2.0;
 
@@ -305,14 +306,16 @@ class _PixelRefreshIndicatorState extends State<PixelRefreshIndicator> {
               child: IgnorePointer(
                 child: AnimatedScale(
                   scale: _isRefreshing ? 1.0 : (0.5 + 0.5 * progress),
-                  duration: const Duration(milliseconds: 140),
+                  duration: disableAnimations
+                      ? Duration.zero
+                      : const Duration(milliseconds: 140),
                   curve: Curves.easeOutCubic,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.14),
+                          color: colors.scrim.withValues(alpha: 0.14),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -679,12 +682,15 @@ class _PixelWavyProgressState extends State<PixelWavyProgress>
       );
     }
 
+    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return SizedBox(
       height: widget.height,
       width: double.infinity,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0.0, end: widget.value.clamp(0.0, 1.0)),
-        duration: const Duration(milliseconds: 520),
+        duration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
         curve: Curves.easeOutCubic,
         builder: (context, animatedValue, _) {
           return CustomPaint(
@@ -945,6 +951,7 @@ class PixelLinearProgress extends StatelessWidget {
   final Color? haloColor;
   final double? threshold;
   final Color? thresholdColor;
+  final Duration duration;
 
   const PixelLinearProgress({
     super.key,
@@ -955,6 +962,7 @@ class PixelLinearProgress extends StatelessWidget {
     this.haloColor,
     this.threshold,
     this.thresholdColor,
+    this.duration = const Duration(milliseconds: 400),
   });
 
   @override
@@ -965,10 +973,11 @@ class PixelLinearProgress extends StatelessWidget {
     final halo = haloColor ?? context.surfaceColor;
     final clamped = value.clamp(0.0, 1.0);
     final totalHeight = threshold != null ? height + 8.0 : height;
+    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0.0, end: clamped),
-      duration: const Duration(milliseconds: 420),
+      duration: disableAnimations ? Duration.zero : duration,
       curve: Curves.easeOutCubic,
       builder: (context, animatedValue, _) {
         return SizedBox(

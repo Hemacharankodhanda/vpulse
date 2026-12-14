@@ -35,8 +35,6 @@ class AppEmptyState extends StatelessWidget {
           decoration: BoxDecoration(
             color: context.surfaceColor,
             borderRadius: AppRadii.cardBorder,
-            border: context.cardBorder,
-            boxShadow: context.cardShadow,
           ),
           child: ClipRRect(
             borderRadius: AppRadii.cardBorder,

@@ -44,7 +44,7 @@ class LiquidGlassSurface extends StatelessWidget {
     this.borderRadius = AppRadii.cardBorder,
     this.padding,
     this.tintColor,
-    this.useBlur = true,
+    this.useBlur = false,
     this.blurSigma = 18.0,
     this.elevated = false,
     this.onTap,
@@ -66,8 +66,8 @@ class LiquidGlassSurface extends StatelessWidget {
         : (elevated ? context.glassTintedFillColor : context.glassFillColor);
 
     final topSheen = isDark
-        ? Colors.white.withValues(alpha: elevated ? 0.11 : 0.06)
-        : Colors.white.withValues(alpha: elevated ? 0.85 : 0.65);
+        ? colors.onSurface.withValues(alpha: elevated ? 0.08 : 0.04)
+        : colors.surface.withValues(alpha: elevated ? 0.85 : 0.65);
 
     final bottomFill = isDark
         ? colors.surfaceContainer.withValues(alpha: elevated ? 0.48 : 0.42)

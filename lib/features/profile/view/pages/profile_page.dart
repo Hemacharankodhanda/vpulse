@@ -8,6 +8,7 @@ import 'package:vitap_pulse/core/common/widgets/pixel_loading.dart';
 import 'package:vitap_pulse/core/common/widgets/pixel_motion.dart';
 import 'package:vitap_pulse/core/common/widgets/pixel_shapes.dart';
 import 'package:vitap_pulse/core/common/widgets/rounded_pill.dart';
+import 'package:vitap_pulse/core/common/widgets/screen_header.dart';
 import 'package:vitap_pulse/core/models/student_profile.dart';
 import 'package:vitap_pulse/core/theme/radii.dart';
 import 'package:vitap_pulse/core/theme/spacing.dart';
@@ -209,8 +210,8 @@ class ProfilePage extends ConsumerWidget {
               ),
             ),
             child: palette == AppSeedPalette.dynamic
-                ? const Icon(Icons.auto_awesome_rounded,
-                    size: 14, color: Colors.white)
+                ? Icon(Icons.auto_awesome_rounded,
+                    size: 14, color: colors.onPrimary)
                 : null,
           ),
           const SizedBox(width: 14),
@@ -361,7 +362,7 @@ class ProfilePage extends ConsumerWidget {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: status.destructive,
-              foregroundColor: Colors.white,
+              foregroundColor: dialogCtx.colors.onError,
             ),
             onPressed: () {
               Navigator.of(dialogCtx).pop();
@@ -430,31 +431,19 @@ class ProfilePage extends ConsumerWidget {
             ),
             children: [
               // Header
-              Row(
-                children: [
-                  RoundedIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const RoundedEyebrow('STUDENT ACCOUNT'),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Profile',
-                        style: context.pageTitle,
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  RoundedIconButton(
-                    icon: Icons.refresh_rounded,
-                    onTap: () =>
-                        ref.read(dashboardViewModelProvider.notifier).refresh(),
-                  ),
-                ],
+              ScreenHeader(
+                overline: 'STUDENT ACCOUNT',
+                title: 'Profile',
+                padding: EdgeInsets.zero,
+                leading: RoundedIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+                action: RoundedIconButton(
+                  icon: Icons.refresh_rounded,
+                  onTap: () =>
+                      ref.read(dashboardViewModelProvider.notifier).refresh(),
+                ),
               ),
 
               const SizedBox(height: AppSpacing.lg),

@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/common/widgets/app_card.dart';
 import '../../../../core/common/widgets/app_empty_state.dart';
 import '../../../../core/common/widgets/error_panel.dart';
 import '../../../../core/common/widgets/liquid_glass.dart';
@@ -11,8 +12,8 @@ import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
 import '../../../../core/common/widgets/shimmer_skeleton.dart';
+import '../../../../core/common/widgets/stat_chip.dart';
 import '../../../../core/common/widgets/stat_ring.dart';
-import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
@@ -34,6 +35,7 @@ class TimetableSchedulePage extends ConsumerStatefulWidget {
 
 class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
   late final PageController _pageController;
+  final Set<int> _animatedDays = <int>{};
 
   @override
   void initState() {
@@ -52,11 +54,17 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     if (ref.read(timetableProvider).selectedDayIndex == index) return;
     HapticFeedback.selectionClick();
     ref.read(timetableProvider.notifier).selectDay(index);
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
-    );
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _pageController.jumpToPage(index);
+    } else {
+      _pageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   @override
@@ -66,16 +74,23 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     final now = DateTime.now();
     final isLoading = dashboardState.isLoading && state.weeklyClasses.isEmpty;
     final colors = context.colors;
+    final theme = Theme.of(context);
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     ref.listen<TimetableState>(timetableProvider, (previous, next) {
       if (previous?.selectedDayIndex != next.selectedDayIndex) {
         if (_pageController.hasClients &&
             _pageController.page?.round() != next.selectedDayIndex) {
-          _pageController.animateToPage(
-            next.selectedDayIndex,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOutCubic,
-          );
+          if (disableAnimations) {
+            _pageController.jumpToPage(next.selectedDayIndex);
+          } else {
+            _pageController.animateToPage(
+              next.selectedDayIndex,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+            );
+          }
         }
       }
     });
@@ -84,587 +99,293 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
       backgroundColor: context.canvasColor,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. Header & Semester Picker
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter,
-                20,
-                AppSpacing.gutter,
-                14,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const RoundedEyebrow('ACADEMIC SCHEDULE'),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Timetable',
-                          style: context.pageTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+        child: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) {
+            return [
+              SliverOverlapAbsorber(
+                handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+                sliver: SliverAppBar(
+                  pinned: true,
+                  expandedHeight: 112,
+                  toolbarHeight: 60,
+                  automaticallyImplyLeading: false,
+                  backgroundColor: context.canvasColor,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 0,
+                  scrolledUnderElevation: 0,
+                  flexibleSpace: LayoutBuilder(
+                    builder: (context, constraints) {
+                      const minExtent = 60.0;
+                      const maxExtent = 112.0;
+                      final collapseT =
+                          ((maxExtent - constraints.maxHeight) /
+                                  (maxExtent - minExtent))
+                              .clamp(0.0, 1.0);
+                      final overlineOpacity =
+                          (1.0 - collapseT * 2.2).clamp(0.0, 1.0);
+
+                      final expandedStyle =
+                          (theme.textTheme.headlineLarge ?? context.pageTitle)
+                              .copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w500,
+                      );
+                      final collapsedStyle =
+                          (theme.textTheme.titleLarge ?? context.pageTitle)
+                              .copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w500,
+                      );
+                      final titleStyle = TextStyle.lerp(
+                            expandedStyle,
+                            collapsedStyle,
+                            collapseT,
+                          ) ??
+                          expandedStyle;
+
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.gutter,
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RoundedIconButton(
-                            icon: Icons.refresh_rounded,
-                            onTap: () => ref
-                                .read(dashboardViewModelProvider.notifier)
-                                .refresh(),
-                          ),
-                          if (dashboardState case AsyncData(:final value)) ...[
-                            const SizedBox(width: 8),
-                            PressableScale(
-                              onTap: () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => ProfilePage(data: value),
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              left: 0,
+                              right: 108,
+                              bottom: 12,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (overlineOpacity > 0.02)
+                                    Opacity(
+                                      opacity: overlineOpacity,
+                                      child: Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 4),
+                                        child: Text(
+                                          'ACADEMIC SCHEDULE',
+                                          style: (theme.textTheme.labelMedium ??
+                                                  context.eyebrow)
+                                              .copyWith(
+                                            letterSpacing: 1.2,
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                  Text(
+                                    'Timetable',
+                                    style: titleStyle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                );
-                              },
-                              child: PixelShapeBadge(
-                                kind: PixelShapeKind.clover4,
-                                size: 38,
-                                backgroundColor: colors.primaryContainer,
-                                icon: Icons.person_outline_rounded,
-                                iconSize: 19,
-                                iconColor: colors.onPrimaryContainer,
+                                ],
+                              ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              top: 6,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  RoundedIconButton(
+                                    icon: Icons.refresh_rounded,
+                                    tooltip: 'Refresh timetable',
+                                    onTap: () => ref
+                                        .read(
+                                            dashboardViewModelProvider.notifier)
+                                        .refresh(),
+                                  ),
+                                  if (dashboardState
+                                      case AsyncData(:final value)) ...[
+                                    const SizedBox(width: 4),
+                                    PressableScale(
+                                      onTap: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                ProfilePage(data: value),
+                                          ),
+                                        );
+                                      },
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minWidth: 48,
+                                          minHeight: 48,
+                                        ),
+                                        child: Center(
+                                          child: PixelShapeBadge(
+                                            kind: PixelShapeKind.clover4,
+                                            size: 40,
+                                            backgroundColor:
+                                                colors.primaryContainer,
+                                            icon: Icons.person_outline_rounded,
+                                            iconSize: 20,
+                                            iconColor:
+                                                colors.onPrimaryContainer,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ],
-                        ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _WeekDateStrip(
+                        now: now,
+                        selectedDayIndex: state.selectedDayIndex,
+                        weeklyClasses: state.weeklyClasses,
+                        onDayTapped: _onDayTapped,
+                      ),
+                      const SizedBox(height: 12),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.gutter,
+                          2,
+                          AppSpacing.gutter,
+                          10,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            RoundedEyebrow(state.currentDayName.toUpperCase()),
+                            StatChip(
+                              label: _daySummaryText(state.currentDayClasses),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
-
-            // 2. vitap-mate Style 7-Day WeekStrip with Sliding Pill & Class Dots
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                decoration: BoxDecoration(
-                  color: context.surfaceWellColor,
-                  borderRadius: BorderRadius.circular(32),
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final count = TimetableState.dayNames.length;
-                    final slotWidth = constraints.maxWidth / count;
-                    final circleSize = (slotWidth + 4).clamp(48.0, 56.0);
-                    final currentMonday =
-                        now.subtract(Duration(days: now.weekday - 1));
-
-                    final dayColumnsRow = Row(
-                      children: [
-                        for (int index = 0; index < count; index++)
-                          Builder(
-                            builder: (context) {
-                              final dayName = TimetableState.dayNames[index];
-                              final dayDate =
-                                  currentMonday.add(Duration(days: index));
-                              final isToday = now.day == dayDate.day &&
-                                  now.month == dayDate.month &&
-                                  now.year == dayDate.year;
-                              final isSelected =
-                                  state.selectedDayIndex == index;
-                              final classCount =
-                                  (state.weeklyClasses[dayName] ?? const [])
-                                      .length;
-                              final dotCount = classCount.clamp(0, 5);
-                              final shortDay = dayName.substring(0, 3);
-
-                              final labelColor = isSelected
-                                  ? colors.onPrimary
-                                  : isToday
-                                      ? colors.primary
-                                      : context.textMetaColor;
-                              final numColor = isSelected
-                                  ? colors.onPrimary
-                                  : isToday
-                                      ? colors.primary
-                                      : context.textPrimaryColor;
-                              final dotColor = isSelected
-                                  ? colors.onPrimary.withValues(alpha: 0.9)
-                                  : context.textMetaColor
-                                      .withValues(alpha: 0.65);
-
-                              return SizedBox(
-                                width: slotWidth,
-                                height: circleSize,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => _onDayTapped(index),
-                                  child: Center(
-                                    child: Container(
-                                      width: circleSize - 4,
-                                      height: circleSize - 4,
-                                      decoration: isToday && !isSelected
-                                          ? BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              border: Border.all(
-                                                color: colors.primary
-                                                    .withValues(alpha: 0.65),
-                                                width: 1.5,
-                                              ),
-                                            )
-                                          : null,
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            shortDay,
-                                            style: context.meta.copyWith(
-                                              fontSize: 9.5,
-                                              height: 1.05,
-                                              fontWeight: isSelected || isToday
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w500,
-                                              color: labelColor,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 1),
-                                          Text(
-                                            '${dayDate.day}',
-                                            style: TextStyle(
-                                              fontFamily:
-                                                  context.rowTitle.fontFamily,
-                                              fontSize: 13.5,
-                                              height: 1.05,
-                                              fontWeight: FontWeight.w700,
-                                              color: numColor,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2.5),
-                                          SizedBox(
-                                            height: 3.5,
-                                            child: dotCount == 0
-                                                ? null
-                                                : Row(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment
-                                                            .center,
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      for (int d = 0;
-                                                          d < dotCount;
-                                                          d++)
-                                                        Container(
-                                                          width: 3.0,
-                                                          height: 3.0,
-                                                          margin:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                            horizontal: 0.8,
-                                                          ),
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color: dotColor,
-                                                            shape:
-                                                                BoxShape.circle,
-                                                          ),
-                                                        ),
-                                                    ],
-                                                  ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                      ],
-                    );
-
-                    return AnimatedBuilder(
-                      animation: _pageController,
-                      child: dayColumnsRow,
-                      builder: (context, child) {
-                        final double currentPage = (_pageController.hasClients &&
-                                _pageController.position.hasContentDimensions)
-                            ? (_pageController.page ??
-                                    state.selectedDayIndex.toDouble())
-                                .clamp(0.0, (count - 1).toDouble())
-                            : state.selectedDayIndex
-                                .toDouble()
-                                .clamp(0.0, (count - 1).toDouble());
-                        final left = currentPage * slotWidth +
-                            (slotWidth - circleSize) / 2;
-
-                        return Stack(
-                          clipBehavior: Clip.none,
-                          alignment: Alignment.centerLeft,
-                          children: [
-                            Positioned(
-                              left: left,
-                              top: 0,
-                              bottom: 0,
-                              width: circleSize,
-                              child: SizedBox(
-                                width: circleSize,
-                                height: circleSize,
-                                child: CustomPaint(
-                                  painter: _ScallopCirclePainter(
-                                    color: colors.primary,
-                                    rotation: currentPage * (math.pi / 2),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            child!,
-                          ],
-                        );
-                      },
-                    );
-                  },
                 ),
               ),
-            ),
-
-            const SizedBox(height: 10),
-
-            // 3. Day Summary
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter,
-                6,
-                AppSpacing.gutter,
-                10,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  RoundedEyebrow(state.currentDayName.toUpperCase()),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.surfaceWellColor,
-                      borderRadius: AppRadii.pillBorder,
-                    ),
-                    child: Text(
-                      _daySummaryText(state.currentDayClasses),
-                      style: context.meta,
+            ];
+          },
+          body: isLoading
+              ? ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.gutter,
+                    12,
+                    AppSpacing.gutter,
+                    28,
+                  ),
+                  itemCount: 4,
+                  itemBuilder: (_, index) => const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6.0),
+                    child: ShimmerSkeleton(
+                      height: 82,
+                      borderRadius: AppRadii.cardBorder,
                     ),
                   ),
-                ],
-              ),
-            ),
-
-            // 4. Swipeable Day Timetable
-            Expanded(
-              child: PixelRefreshIndicator(
-                onRefresh: () =>
-                    ref.read(dashboardViewModelProvider.notifier).refresh(),
-                color: colors.primary,
-                backgroundColor: context.surfaceColor,
-                child: isLoading
-                    ? ListView.builder(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.gutter,
-                          vertical: 8,
+                )
+              : (dashboardState is AsyncError && state.weeklyClasses.isEmpty)
+                  ? PixelRefreshIndicator(
+                      onRefresh: () => ref
+                          .read(dashboardViewModelProvider.notifier)
+                          .refresh(),
+                      color: colors.primary,
+                      backgroundColor: context.surfaceColor,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
                         ),
-                        itemCount: 4,
-                        itemBuilder: (_, index) => const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 6.0),
-                          child: ShimmerSkeleton(
-                            height: 78,
-                            borderRadius: AppRadii.cardBorder,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.gutter,
+                            16,
+                            AppSpacing.gutter,
+                            32,
+                          ),
+                          child: ErrorPanel(
+                            failure: dashboardState.error is Failure
+                                ? dashboardState.error as Failure
+                                : UnexpectedFailure(
+                                    dashboardState.error.toString()),
+                            onRetry: () => ref
+                                .read(dashboardViewModelProvider.notifier)
+                                .refresh(),
                           ),
                         ),
-                      )
-                    : (dashboardState is AsyncError &&
-                            state.weeklyClasses.isEmpty)
-                        ? PixelRefreshIndicator(
+                      ),
+                    )
+                  : PageView.builder(
+                      controller: _pageController,
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
+                      ),
+                      itemCount: TimetableState.dayNames.length,
+                      onPageChanged: (index) {
+                        if (ref.read(timetableProvider).selectedDayIndex !=
+                            index) {
+                          HapticFeedback.selectionClick();
+                          ref
+                              .read(timetableProvider.notifier)
+                              .selectDay(index);
+                        }
+                      },
+                      itemBuilder: (context, dayIndex) {
+                        final dayName = TimetableState.dayNames[dayIndex];
+                        final dayClasses = List<TimetableClass>.from(
+                            state.weeklyClasses[dayName] ?? [])
+                          ..sort((a, b) =>
+                              a.startMinutes.compareTo(b.startMinutes));
+
+                        final bool shouldAnimate = !disableAnimations &&
+                            !_animatedDays.contains(dayIndex) &&
+                            dayClasses.isNotEmpty;
+                        if (shouldAnimate) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            _animatedDays.add(dayIndex);
+                          });
+                        }
+
+                        final attendanceList = switch (dashboardState) {
+                          AsyncData(:final value) => value.attendance,
+                          _ => const <AttendanceItem>[],
+                        };
+
+                        return RepaintBoundary(
+                          child: PixelRefreshIndicator(
                             onRefresh: () => ref
                                 .read(dashboardViewModelProvider.notifier)
                                 .refresh(),
                             color: colors.primary,
                             backgroundColor: context.surfaceColor,
-                            child: SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(
-                                parent: BouncingScrollPhysics(),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.gutter,
-                                  16,
-                                  AppSpacing.gutter,
-                                  112,
-                                ),
-                                child: ErrorPanel(
-                                  failure: dashboardState.error is Failure
-                                      ? dashboardState.error as Failure
-                                      : UnexpectedFailure(
-                                          dashboardState.error.toString()),
-                                  onRetry: () => ref
-                                      .read(dashboardViewModelProvider.notifier)
-                                      .refresh(),
-                                ),
+                            child: _TimetableDayList(
+                              dayIndex: dayIndex,
+                              dayClasses: dayClasses,
+                              attendanceList: attendanceList,
+                              now: now,
+                              shouldAnimate: shouldAnimate,
+                              onClassTap: (c, attendance, isOngoing) =>
+                                  _showClassDetailSheet(
+                                context,
+                                c,
+                                attendance,
+                                isOngoing: isOngoing,
+                                now: now,
                               ),
                             ),
-                          )
-                        : PageView.builder(
-                            controller: _pageController,
-                            physics: const AlwaysScrollableScrollPhysics(
-                              parent: BouncingScrollPhysics(),
-                            ),
-                            itemCount: TimetableState.dayNames.length,
-                            onPageChanged: (index) {
-                              if (ref
-                                      .read(timetableProvider)
-                                      .selectedDayIndex !=
-                                  index) {
-                                HapticFeedback.selectionClick();
-                                ref
-                                    .read(timetableProvider.notifier)
-                                    .selectDay(index);
-                              }
-                            },
-                            itemBuilder: (context, dayIndex) {
-                              final dayName = TimetableState.dayNames[dayIndex];
-                              final dayClasses = List<TimetableClass>.from(
-                                  state.weeklyClasses[dayName] ?? [])
-                                ..sort((a, b) =>
-                                    a.startMinutes.compareTo(b.startMinutes));
-
-                              final Widget dayContent;
-                              if (dayClasses.isEmpty) {
-                                dayContent = const SingleChildScrollView(
-                                  physics: AlwaysScrollableScrollPhysics(),
-                                  child: Padding(
-                                    padding: EdgeInsets.only(
-                                      top: 32,
-                                      bottom: 112,
-                                    ),
-                                    child: AppEmptyState(
-                                      icon: Icons.event_available_outlined,
-                                      title: 'No classes scheduled',
-                                      description:
-                                          'Enjoy your free day! No instructional lectures scheduled.',
-                                    ),
-                                  ),
-                                );
-                              } else {
-                                final attendanceList = switch (dashboardState) {
-                                  AsyncData(:final value) => value.attendance,
-                                  _ => const <AttendanceItem>[],
-                                };
-                                final todayIndex =
-                                    (now.weekday - 1).clamp(0, 6);
-                                final todayName =
-                                    TimetableState.dayNames[todayIndex];
-                                final isTodayTab = dayIndex == todayIndex;
-                                final currentMinutes =
-                                    now.hour * 60 + now.minute;
-
-                                dayContent = SingleChildScrollView(
-                                  physics: const AlwaysScrollableScrollPhysics(
-                                    parent: BouncingScrollPhysics(),
-                                  ),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    AppSpacing.gutter,
-                                    4,
-                                    AppSpacing.gutter,
-                                    112,
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      for (int index = 0;
-                                          index < dayClasses.length;
-                                          index++)
-                                        Builder(
-                                          builder: (context) {
-                                            final c = dayClasses[index];
-                                            final isOngoing = isTodayTab &&
-                                                c.isOngoingAt(now, todayName);
-                                            final isPast = (dayIndex <
-                                                    todayIndex) ||
-                                                (isTodayTab &&
-                                                    currentMinutes >=
-                                                        c.endMinutes &&
-                                                    !isOngoing);
-                                            final attendance = _matchAttendance(
-                                              c,
-                                              attendanceList,
-                                            );
-                                            final nextClass = index + 1 <
-                                                    dayClasses.length
-                                                ? dayClasses[index + 1]
-                                                : null;
-                                            final gapMins = nextClass != null
-                                                ? nextClass.startMinutes -
-                                                    c.endMinutes
-                                                : 0;
-                                            final showGap = gapMins >= 15;
-                                            final isInGapNow = isTodayTab &&
-                                                showGap &&
-                                                currentMinutes >=
-                                                    c.endMinutes &&
-                                                currentMinutes <
-                                                    nextClass!.startMinutes;
-
-                                            return Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                IntrinsicHeight(
-                                                  child: Row(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .stretch,
-                                                    children: [
-                                                      _PeriodRailSegment(
-                                                        item: c,
-                                                        minuteNow: isTodayTab
-                                                            ? currentMinutes
-                                                            : null,
-                                                        connectTop: index > 0,
-                                                        connectBottom: index +
-                                                                1 <
-                                                            dayClasses.length,
-                                                      ),
-                                                      const SizedBox(width: 10),
-                                                      Expanded(
-                                                        child:
-                                                            _TimetableAgendaRow(
-                                                          item: c,
-                                                          index: index,
-                                                          total:
-                                                              dayClasses.length,
-                                                          isTodayTab:
-                                                              isTodayTab,
-                                                          isOngoing: isOngoing,
-                                                          isPast: isPast,
-                                                          now: now,
-                                                          currentMinutes:
-                                                              currentMinutes,
-                                                          attendance:
-                                                              attendance,
-                                                          onTap: () =>
-                                                              _showClassDetailSheet(
-                                                            context,
-                                                            c,
-                                                            attendance,
-                                                            isOngoing:
-                                                                isOngoing,
-                                                            now: now,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                                if (showGap)
-                                                  IntrinsicHeight(
-                                                    child: Row(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .stretch,
-                                                      children: [
-                                                        _GapRailConnector(
-                                                          isNow: isInGapNow,
-                                                          progress: isInGapNow &&
-                                                                  gapMins > 0
-                                                              ? ((currentMinutes -
-                                                                          c.endMinutes) /
-                                                                      gapMins)
-                                                                  .clamp(
-                                                                      0.0, 1.0)
-                                                              : null,
-                                                        ),
-                                                        const SizedBox(
-                                                            width: 10),
-                                                        Expanded(
-                                                          child:
-                                                              _TimetableGapRow(
-                                                            nextStartTime:
-                                                                nextClass!
-                                                                    .startTime,
-                                                            gapMinutes: gapMins,
-                                                            isNow: isInGapNow,
-                                                            remainingMinutes:
-                                                                isInGapNow
-                                                                    ? nextClass
-                                                                            .startMinutes -
-                                                                        currentMinutes
-                                                                    : gapMins,
-                                                            isPast: (dayIndex <
-                                                                    todayIndex) ||
-                                                                (isTodayTab &&
-                                                                    currentMinutes >=
-                                                                        nextClass
-                                                                            .startMinutes),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  )
-                                                else if (index + 1 <
-                                                    dayClasses.length)
-                                                  const SizedBox(
-                                                    height: 8,
-                                                    child: Row(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .stretch,
-                                                      children: [
-                                                        _GapRailConnector(
-                                                          isNow: false,
-                                                          progress: null,
-                                                        ),
-                                                        Expanded(
-                                                          child:
-                                                              SizedBox.shrink(),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                              ],
-                                            );
-                                          },
-                                        ),
-                                    ],
-                                  ),
-                                );
-                              }
-
-                              return RepaintBoundary(
-                                child: PixelRefreshIndicator(
-                                  onRefresh: () => ref
-                                      .read(dashboardViewModelProvider.notifier)
-                                      .refresh(),
-                                  color: colors.primary,
-                                  backgroundColor: context.surfaceColor,
-                                  child: dayContent,
-                                ),
-                              );
-                            },
                           ),
-              ),
-            ),
-          ],
+                        );
+                      },
+                    ),
         ),
       ),
     );
@@ -677,25 +398,6 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     final count = sorted.length;
     final label = count == 1 ? '1 class' : '$count classes';
     return '$label · ${sorted.first.startTime}–${sorted.last.endTime}';
-  }
-
-  AttendanceItem? _matchAttendance(
-    TimetableClass c,
-    List<AttendanceItem> list,
-  ) {
-    final code = c.courseCode.trim().toUpperCase();
-    if (code.isEmpty) return null;
-    for (final a in list) {
-      if (a.courseCode.trim().toUpperCase() == code && a.isLab == c.isLab) {
-        return a;
-      }
-    }
-    for (final a in list) {
-      if (a.courseCode.trim().toUpperCase() == code) {
-        return a;
-      }
-    }
-    return null;
   }
 
   void _showClassDetailSheet(
@@ -722,73 +424,37 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.isLab
-                        ? colors.tertiaryContainer
-                        : colors.secondaryContainer,
-                    borderRadius: AppRadii.pillBorder,
-                  ),
-                  child: Text(
-                    [
-                      if (c.courseCode.isNotEmpty) c.courseCode,
-                      c.isLab ? 'LAB' : 'THEORY',
-                      if (c.credits.isNotEmpty) '${c.credits} cr',
-                    ].join(' · '),
-                    style: context.meta.copyWith(
-                      color: c.isLab
-                          ? colors.onTertiaryContainer
-                          : colors.onSecondaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                StatChip(
+                  label: [
+                    if (c.courseCode.isNotEmpty) c.courseCode,
+                    c.isLab ? 'LAB' : 'THEORY',
+                    if (c.credits.isNotEmpty) '${c.credits} cr',
+                  ].join(' · '),
+                  tone: c.isLab ? StatChipTone.tertiary : StatChipTone.secondary,
                 ),
                 const Spacer(),
                 if (isOngoing)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: status.healthyContainer,
-                      borderRadius: AppRadii.pillBorder,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        StatusDot(color: status.healthy, size: 6),
-                        const SizedBox(width: 6),
-                        Text(
-                          'LIVE NOW',
-                          style: context.meta.copyWith(
-                            color: status.onHealthyContainer,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
+                  StatChip.primary(
+                    label: 'LIVE NOW',
+                    dotColor: colors.primary,
                   ),
               ],
             ),
             const SizedBox(height: 12),
             Text(
               c.courseName,
-              style: context.pageTitle.copyWith(fontSize: 21),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 14),
             if (isOngoing) ...[
-              PixelWavyProgress(
-                value: c.progress(now).clamp(0.0, 1.0),
-                height: 11,
-                strokeWidth: 3.2,
-                waveAmplitude: 2.0,
-                color: status.healthy,
-                trackColor: context.surfaceWellColor,
+              ClipRRect(
+                borderRadius: AppRadii.pillBorder,
+                child: LinearProgressIndicator(
+                  value: c.progress(now).clamp(0.0, 1.0),
+                  minHeight: 6,
+                  color: colors.primary,
+                  backgroundColor: colors.secondaryContainer,
+                ),
               ),
               const SizedBox(height: 16),
             ],
@@ -877,13 +543,13 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                           const SizedBox(height: 2),
                           Text(
                             attendance.attendancePercentage >= 75
-                                ? 'Safe to miss ${attendance.marginToBunk()} ${attendance.marginToBunk() == 1 ? 'class' : 'classes'}'
-                                : 'Attend ${attendance.classesNeededToReach()} more for 75%',
+                                ? 'Can skip ${attendance.marginToBunk()} more ${attendance.marginToBunk() == 1 ? 'class' : 'classes'}'
+                                : 'Attend ${attendance.classesNeededToReach()} more to reach 75%',
                             style: context.meta.copyWith(
                               color: (attendance.attendancePercentage >= 75
                                       ? status.onHealthyContainer
                                       : colors.onErrorContainer)
-                                  .withValues(alpha: 0.82),
+                                  .withValues(alpha: 0.85),
                             ),
                           ),
                         ],
@@ -900,45 +566,357 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
   }
 }
 
-class _TimetableAgendaRow extends StatelessWidget {
-  final TimetableClass item;
-  final int index;
-  final int total;
-  final bool isTodayTab;
-  final bool isOngoing;
-  final bool isPast;
+class _WeekDateStrip extends StatelessWidget {
   final DateTime now;
-  final int currentMinutes;
-  final AttendanceItem? attendance;
-  final VoidCallback onTap;
+  final int selectedDayIndex;
+  final Map<String, List<TimetableClass>> weeklyClasses;
+  final ValueChanged<int> onDayTapped;
 
-  const _TimetableAgendaRow({
-    required this.item,
-    required this.index,
-    required this.total,
-    required this.isTodayTab,
-    required this.isOngoing,
-    required this.isPast,
+  const _WeekDateStrip({
     required this.now,
-    required this.currentMinutes,
-    required this.attendance,
-    required this.onTap,
+    required this.selectedDayIndex,
+    required this.weeklyClasses,
+    required this.onDayTapped,
   });
 
-  String? _countdownLabel() {
-    if (!isTodayTab) return null;
-    if (isOngoing) {
-      final left = item.endMinutes - currentMinutes;
-      return left > 0 ? '${left}m left' : null;
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final currentMonday = now.subtract(Duration(days: now.weekday - 1));
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        decoration: BoxDecoration(
+          color: context.surfaceColor,
+          borderRadius: BorderRadius.circular(32),
+        ),
+        child: Row(
+          children: [
+            for (int index = 0; index < TimetableState.dayNames.length; index++)
+              Expanded(
+                child: Builder(
+                  builder: (context) {
+                    final dayName = TimetableState.dayNames[index];
+                    final dayDate = currentMonday.add(Duration(days: index));
+                    final isToday = now.day == dayDate.day &&
+                        now.month == dayDate.month &&
+                        now.year == dayDate.year;
+                    final isSelected = selectedDayIndex == index;
+                    final classCount =
+                        (weeklyClasses[dayName] ?? const []).length;
+                    final shortDay = dayName.substring(0, 3);
+
+                    final labelColor = isSelected
+                        ? colors.onPrimaryContainer
+                        : isToday
+                            ? colors.primary
+                            : colors.onSurfaceVariant;
+                    final numColor = isSelected
+                        ? colors.onPrimaryContainer
+                        : isToday
+                            ? colors.primary
+                            : colors.onSurface;
+
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onDayTapped(index),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 54),
+                        child: Center(
+                          child: AnimatedContainer(
+                            duration: disableAnimations
+                                ? Duration.zero
+                                : const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            width: 46,
+                            height: 54,
+                            decoration: !isSelected && isToday
+                                ? BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: colors.primary,
+                                      width: 1.5,
+                                    ),
+                                  )
+                                : null,
+                            child: CustomPaint(
+                              painter: isSelected
+                                  ? _ScallopCirclePainter(
+                                      color: colors.primaryContainer,
+                                      rotation: 0.0,
+                                    )
+                                  : null,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    shortDay,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontSize: 10,
+                                      height: 1.05,
+                                      fontWeight: isSelected || isToday
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: labelColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    '${dayDate.day}',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontSize: 14,
+                                      height: 1.1,
+                                      fontWeight: FontWeight.w600,
+                                      color: numColor,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  if (classCount > 0) ...[
+                                    const SizedBox(height: 3),
+                                    FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          for (int d = 0; d < classCount; d++)
+                                            Container(
+                                              width: 3.0,
+                                              height: 3.0,
+                                              margin:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 0.8,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: colors.onSurfaceVariant,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimetableDayList extends StatelessWidget {
+  final int dayIndex;
+  final List<TimetableClass> dayClasses;
+  final List<AttendanceItem> attendanceList;
+  final DateTime now;
+  final bool shouldAnimate;
+  final void Function(
+    TimetableClass c,
+    AttendanceItem? attendance,
+    bool isOngoing,
+  ) onClassTap;
+
+  const _TimetableDayList({
+    required this.dayIndex,
+    required this.dayClasses,
+    required this.attendanceList,
+    required this.now,
+    required this.shouldAnimate,
+    required this.onClassTap,
+  });
+
+  AttendanceItem? _matchAttendance(TimetableClass c) {
+    final code = c.courseCode.trim().toUpperCase();
+    if (code.isEmpty) return null;
+    for (final a in attendanceList) {
+      if (a.courseCode.trim().toUpperCase() == code && a.isLab == c.isLab) {
+        return a;
+      }
     }
-    if (!isPast) {
-      final until = item.startMinutes - currentMinutes;
-      if (until > 0 && until <= 60) {
-        return 'in ${until}m';
+    for (final a in attendanceList) {
+      if (a.courseCode.trim().toUpperCase() == code) {
+        return a;
       }
     }
     return null;
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final overlapHandle =
+        NestedScrollView.sliverOverlapAbsorberHandleFor(context);
+
+    if (dayClasses.isEmpty) {
+      return CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        slivers: [
+          SliverOverlapInjector(handle: overlapHandle),
+          const SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.gutter,
+              24,
+              AppSpacing.gutter,
+              32,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: AppEmptyState(
+                icon: Icons.event_available_outlined,
+                title: 'No classes scheduled',
+                description:
+                    'Enjoy your free day! No instructional lectures scheduled.',
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final todayIndex = (now.weekday - 1).clamp(0, 6);
+    final todayName = TimetableState.dayNames[todayIndex];
+    final isTodayTab = dayIndex == todayIndex;
+    final currentMinutes = now.hour * 60 + now.minute;
+
+    int? nextClassIndex;
+    if (isTodayTab) {
+      for (int i = 0; i < dayClasses.length; i++) {
+        final item = dayClasses[i];
+        final isOngoing = item.isOngoingAt(now, todayName);
+        final isUpcoming = item.startMinutes > currentMinutes;
+        if (!isOngoing && isUpcoming) {
+          nextClassIndex = i;
+          break;
+        }
+      }
+    }
+
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      slivers: [
+        SliverOverlapInjector(handle: overlapHandle),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.gutter,
+            10,
+            AppSpacing.gutter,
+            32,
+          ),
+          sliver: SliverList.builder(
+            itemCount: dayClasses.length,
+            itemBuilder: (context, index) {
+              final c = dayClasses[index];
+              final isOngoing = isTodayTab && c.isOngoingAt(now, todayName);
+              final isPast = (dayIndex < todayIndex) ||
+                  (isTodayTab && currentMinutes >= c.endMinutes && !isOngoing);
+              final isNext = nextClassIndex == index;
+              final attendance = _matchAttendance(c);
+
+              final nextClass =
+                  index + 1 < dayClasses.length ? dayClasses[index + 1] : null;
+              final gapMins =
+                  nextClass != null ? nextClass.startMinutes - c.endMinutes : 0;
+              final showGap = gapMins >= 15;
+              final isInGapNow = isTodayTab &&
+                  showGap &&
+                  currentMinutes >= c.endMinutes &&
+                  currentMinutes < nextClass!.startMinutes;
+
+              Widget cardWidget = _TimetableClassCard(
+                item: c,
+                isOngoing: isOngoing,
+                isNext: isNext,
+                isPast: isPast,
+                now: now,
+                currentMinutes: currentMinutes,
+                onTap: () => onClassTap(c, attendance, isOngoing),
+              );
+
+              if (shouldAnimate) {
+                cardWidget = cardWidget
+                    .animate(
+                      delay: Duration(milliseconds: 30 * index),
+                    )
+                    .fadeIn(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                    )
+                    .moveY(
+                      begin: 8,
+                      end: 0,
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                    );
+              }
+
+              return RepaintBoundary(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    cardWidget,
+                    if (showGap)
+                      _TimetableGapRow(
+                        nextStartTime: nextClass!.startTime,
+                        gapMinutes: gapMins,
+                        isNow: isInGapNow,
+                        remainingMinutes: isInGapNow
+                            ? nextClass.startMinutes - currentMinutes
+                            : gapMins,
+                        isPast: (dayIndex < todayIndex) ||
+                            (isTodayTab &&
+                                currentMinutes >= nextClass.startMinutes),
+                      )
+                    else if (index + 1 < dayClasses.length)
+                      const SizedBox(height: 10),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TimetableClassCard extends StatelessWidget {
+  final TimetableClass item;
+  final bool isOngoing;
+  final bool isNext;
+  final bool isPast;
+  final DateTime now;
+  final int currentMinutes;
+  final VoidCallback onTap;
+
+  const _TimetableClassCard({
+    required this.item,
+    required this.isOngoing,
+    required this.isNext,
+    required this.isPast,
+    required this.now,
+    required this.currentMinutes,
+    required this.onTap,
+  });
 
   ({String primary, String secondary}) _roomParts() {
     if (item.roomNo.isNotEmpty) {
@@ -948,12 +926,12 @@ class _TimetableAgendaRow extends StatelessWidget {
       );
     }
     final raw = item.venue.trim();
-    if (raw.isEmpty) return (primary: '—', secondary: '');
+    if (raw.isEmpty) return (primary: '', secondary: '');
     final idx = raw.indexOf('-');
     if (idx > 0 && idx < raw.length - 1) {
       return (
-        primary: raw.substring(0, idx).trim(),
-        secondary: raw.substring(idx + 1).trim(),
+        primary: raw.substring(idx + 1).trim(),
+        secondary: raw.substring(0, idx).trim(),
       );
     }
     return (primary: raw, secondary: '');
@@ -962,225 +940,198 @@ class _TimetableAgendaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final status = context.statusColors;
-    final countdown = _countdownLabel();
+    final theme = Theme.of(context);
     final room = _roomParts();
-    final att = attendance;
+    final courseAccent = CourseColors.forCourse(item.courseCode, colors);
+    final remainingMinutes = (item.endMinutes - currentMinutes).clamp(0, 300);
 
-    final cardColor = isOngoing
-        ? colors.primaryContainer
-        : context.surfaceColor;
-    final fade = isPast ? 0.56 : 1.0;
-    final primaryText = (isOngoing
-            ? colors.onPrimaryContainer
-            : context.textPrimaryColor)
-        .withValues(alpha: fade);
-    final secondaryText = (isOngoing
-            ? colors.onPrimaryContainer.withValues(alpha: 0.82)
-            : context.textSecondaryColor)
-        .withValues(alpha: fade);
+    final titleColor =
+        isOngoing ? colors.onPrimaryContainer : colors.onSurface;
+    final metaColor = isOngoing
+        ? colors.onPrimaryContainer.withValues(alpha: 0.85)
+        : colors.onSurfaceVariant;
 
-    return PressableScale(
+    Widget card = AppCard(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(22, 13, 12, 13),
-        decoration: BoxDecoration(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(999),
-          border: isOngoing ? null : context.cardBorder,
-          boxShadow: context.cardShadow,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (item.courseCode.isNotEmpty || countdown != null) ...[
-                        Row(
-                          children: [
-                            if (item.courseCode.isNotEmpty)
-                              Text(
-                                item.courseCode,
-                                style: context.meta.copyWith(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.35,
-                                  height: 1.15,
-                                  color: secondaryText,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            if (countdown != null) ...[
-                              Flexible(
-                                child: Text(
-                                  item.courseCode.isNotEmpty
-                                      ? ' · $countdown'
-                                      : countdown,
-                                  style: context.meta.copyWith(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    height: 1.15,
-                                    color: isOngoing
-                                        ? status.healthy
-                                        : colors.primary,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                      ],
-                      Text(
-                        item.courseName,
-                        style: context.rowTitle.copyWith(
-                          color: primaryText,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
-                          height: 1.2,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+      variant: isOngoing ? AppCardVariant.primary : AppCardVariant.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Leading time column
+              SizedBox(
+                width: 48,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      item.startTime,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: titleColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      const SizedBox(height: 4),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                      maxLines: 1,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.endTime,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: metaColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      maxLines: 1,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+
+              // Small 8dp tonal dot derived from ColorScheme
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: isOngoing ? colors.primary : courseAccent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 12),
+
+              // Center: course code + state chip above course title (max 2 lines)
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (item.courseCode.isNotEmpty || isOngoing || isNext) ...[
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(
-                            Icons.schedule_rounded,
-                            size: 13,
-                            color: (isOngoing
-                                    ? colors.primary
-                                    : secondaryText)
-                                .withValues(alpha: fade),
-                          ),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              '${item.startTime} – ${item.endTime}',
-                              style: TextStyle(
-                                fontFamily: context.rowTitle.fontFamily,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                height: 1.15,
-                                color: (isOngoing
-                                        ? colors.primary
-                                        : primaryText.withValues(alpha: 0.88))
-                                    .withValues(alpha: fade),
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                          if (item.courseCode.isNotEmpty)
+                            Text(
+                              item.courseCode,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                letterSpacing: 0.6,
+                                color: metaColor,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                          ),
+                          if (isOngoing)
+                            Text(
+                              'Ends in $remainingMinutes min',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                letterSpacing: 0.2,
+                                color: colors.onPrimaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          else if (isNext)
+                            const StatChip.tertiary(
+                              label: 'Up next',
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                            ),
                         ],
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    Text(
+                      item.courseName,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: titleColor,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+
+              if (room.primary.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: isOngoing
+                        ? colors.surface.withValues(alpha: 0.22)
+                        : colors.surfaceContainerHighest,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (room.secondary.isNotEmpty) ...[
+                        Text(
+                          room.secondary,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            letterSpacing: 0.3,
+                            color: isOngoing
+                                ? colors.onPrimaryContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          ' · ',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            letterSpacing: 0,
+                            color: isOngoing
+                                ? colors.onPrimaryContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      Text(
+                        room.primary,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          letterSpacing: 0.3,
+                          color: isOngoing
+                              ? colors.onPrimaryContainer
+                              : colors.onSurface,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                // Circular pure-black room badge with attendance ring around it
-                () {
-                  final Widget roomCircle = Container(
-                    width: 48,
-                    height: 48,
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: isPast ? 0.72 : 1.0),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              room.primary,
-                              style: TextStyle(
-                                fontFamily: context.rowTitle.fontFamily,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                height: 1.05,
-                                color: Colors.white.withValues(alpha: fade),
-                              ),
-                              maxLines: 1,
-                              textAlign: TextAlign.center,
-                            ),
-                            if (room.secondary.isNotEmpty)
-                              Text(
-                                room.secondary,
-                                style: context.meta.copyWith(
-                                  fontSize: 9,
-                                  height: 1.05,
-                                  color: Colors.white
-                                      .withValues(alpha: 0.74 * fade),
-                                ),
-                                maxLines: 1,
-                                textAlign: TextAlign.center,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-
-                  if (att == null) {
-                    return SizedBox(
-                      width: 58,
-                      height: 58,
-                      child: Center(child: roomCircle),
-                    );
-                  }
-
-                  return StatRing(
-                    progress:
-                        (att.attendancePercentage / 100.0).clamp(0.0, 1.0),
-                    size: 58,
-                    strokeWidth: 3.4,
-                    color: (att.attendancePercentage >= 75
-                            ? status.healthy
-                            : colors.error)
-                        .withValues(alpha: fade),
-                    trackColor: isOngoing
-                        ? colors.onPrimaryContainer.withValues(alpha: 0.16)
-                        : context.surfaceWellColor,
-                    centerChild: roomCircle,
-                  );
-                }(),
               ],
-            ),
-            if (isOngoing) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.only(left: 2, right: 10),
-                child: PixelWavyProgress(
-                  value: item.progress(now).clamp(0.0, 1.0),
-                  height: 7,
-                  strokeWidth: 2.5,
-                  waveAmplitude: 1.4,
-                  color: status.healthy,
-                  trackColor:
-                      colors.onPrimaryContainer.withValues(alpha: 0.16),
-                ),
-              ),
             ],
+          ),
+          if (isOngoing) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: AppRadii.pillBorder,
+              child: LinearProgressIndicator(
+                value: item.progress(now).clamp(0.0, 1.0),
+                minHeight: 4,
+                color: colors.primary,
+                backgroundColor:
+                    colors.onPrimaryContainer.withValues(alpha: 0.18),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
+
+    if (isPast) {
+      card = Opacity(opacity: 0.6, child: card);
+    }
+
+    return card;
   }
 }
 
@@ -1210,235 +1161,44 @@ class _TimetableGapRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final fade = isPast ? 0.56 : 1.0;
-    final accent =
-        (isNow ? colors.primary : context.textMetaColor).withValues(alpha: fade);
+    final theme = Theme.of(context);
+    final textColor =
+        isNow ? colors.primary : colors.onSurfaceVariant;
     final label = isNow
         ? 'Free until $nextStartTime · ${_formatDuration(remainingMinutes)} left'
         : 'Free until $nextStartTime · ${_formatDuration(gapMinutes)}';
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const SizedBox(width: 12),
-          Container(
-            width: 20,
-            height: 20,
-            decoration: BoxDecoration(
-              color: context.surfaceWellColor,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.coffee_outlined,
-              size: 12,
-              color: accent,
-            ),
+          Icon(
+            Icons.schedule_outlined,
+            size: 14,
+            color: textColor,
           ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-              child: Text(
-                label,
-                style: context.meta.copyWith(
-                  color: accent,
-                  fontWeight: isNow ? FontWeight.w700 : FontWeight.w500,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: textColor,
+                fontWeight: isNow ? FontWeight.w600 : FontWeight.w400,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
       ),
     );
-  }
-}
 
-/// Period segment of the vertical day progress bar aligned directly beside
-/// its class card, centered vertically with the card height.
-class _PeriodRailSegment extends StatelessWidget {
-  final TimetableClass item;
-  final int? minuteNow;
-  final bool connectTop;
-  final bool connectBottom;
-
-  const _PeriodRailSegment({
-    required this.item,
-    required this.minuteNow,
-    required this.connectTop,
-    required this.connectBottom,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return SizedBox(
-      width: 12,
-      child: CustomPaint(
-        painter: _PeriodRailSegmentPainter(
-          item: item,
-          minuteNow: minuteNow,
-          connectTop: connectTop,
-          connectBottom: connectBottom,
-          trackColor: context.surfaceWellColor,
-          theoryColor: colors.primary,
-          labColor: colors.tertiary,
-          nowMarkerColor: context.textPrimaryColor,
-        ),
-      ),
-    );
-  }
-}
-
-class _PeriodRailSegmentPainter extends CustomPainter {
-  final TimetableClass item;
-  final int? minuteNow;
-  final bool connectTop;
-  final bool connectBottom;
-  final Color trackColor;
-  final Color theoryColor;
-  final Color labColor;
-  final Color nowMarkerColor;
-
-  const _PeriodRailSegmentPainter({
-    required this.item,
-    required this.minuteNow,
-    required this.connectTop,
-    required this.connectBottom,
-    required this.trackColor,
-    required this.theoryColor,
-    required this.labColor,
-    required this.nowMarkerColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const w = 6.0;
-    final left = (size.width - w) / 2;
-    const r = Radius.circular(w / 2);
-    final trackLeft = left + w / 2 - 1.0;
-
-    final segTop = 4.0;
-    final segBottom = (size.height - 4.0).clamp(segTop + w, size.height);
-    final segHeight = segBottom - segTop;
-
-    if (connectTop) {
-      canvas.drawRect(
-        Rect.fromLTWH(trackLeft, 0, 2.0, segTop + 2),
-        Paint()..color = trackColor,
-      );
+    if (isPast) {
+      return Opacity(opacity: 0.6, child: row);
     }
-    if (connectBottom) {
-      canvas.drawRect(
-        Rect.fromLTWH(trackLeft, segBottom - 2, 2.0, size.height - segBottom + 2),
-        Paint()..color = trackColor,
-      );
-    }
-
-    final base = item.isLab ? labColor : theoryColor;
-    final rect = Rect.fromLTWH(left, segTop, w, segHeight);
-    final rrect = RRect.fromRectAndRadius(rect, r);
-
-    canvas.drawRRect(
-      rrect,
-      Paint()..color = minuteNow == null ? base : base.withValues(alpha: 0.28),
-    );
-
-    if (minuteNow != null && minuteNow! > item.startMinutes) {
-      final duration = (item.endMinutes - item.startMinutes).clamp(1, 24 * 60);
-      final done = ((minuteNow! - item.startMinutes) / duration).clamp(0.0, 1.0);
-      canvas.save();
-      canvas.clipRect(Rect.fromLTWH(left, segTop, w, segHeight * done));
-      canvas.drawRRect(rrect, Paint()..color = base);
-      canvas.restore();
-
-      if (minuteNow! < item.endMinutes) {
-        final my = (segTop + segHeight * done - 1.5)
-            .clamp(0.0, size.height - 3.0);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(0, my, size.width, 3.0),
-            const Radius.circular(1.5),
-          ),
-          Paint()..color = nowMarkerColor,
-        );
-      }
-    }
+    return row;
   }
-
-  @override
-  bool shouldRepaint(covariant _PeriodRailSegmentPainter old) =>
-      old.item != item ||
-      old.minuteNow != minuteNow ||
-      old.connectTop != connectTop ||
-      old.connectBottom != connectBottom ||
-      old.theoryColor != theoryColor ||
-      old.labColor != labColor;
-}
-
-class _GapRailConnector extends StatelessWidget {
-  final bool isNow;
-  final double? progress;
-
-  const _GapRailConnector({
-    required this.isNow,
-    required this.progress,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 12,
-      child: CustomPaint(
-        painter: _GapRailConnectorPainter(
-          trackColor: context.surfaceWellColor,
-          nowMarkerColor: context.textPrimaryColor,
-          isNow: isNow,
-          progress: progress,
-        ),
-      ),
-    );
-  }
-}
-
-class _GapRailConnectorPainter extends CustomPainter {
-  final Color trackColor;
-  final Color nowMarkerColor;
-  final bool isNow;
-  final double? progress;
-
-  const _GapRailConnectorPainter({
-    required this.trackColor,
-    required this.nowMarkerColor,
-    required this.isNow,
-    required this.progress,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final trackLeft = size.width / 2 - 1.0;
-    canvas.drawRect(
-      Rect.fromLTWH(trackLeft, 0, 2.0, size.height),
-      Paint()..color = trackColor,
-    );
-    if (isNow && progress != null) {
-      final my = (size.height * progress! - 1.5).clamp(0.0, size.height - 3.0);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(0, my, size.width, 3.0),
-          const Radius.circular(1.5),
-        ),
-        Paint()..color = nowMarkerColor,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _GapRailConnectorPainter old) =>
-      old.isNow != isNow ||
-      old.progress != progress ||
-      old.trackColor != trackColor;
 }
 
 class _ScallopCirclePainter extends CustomPainter {

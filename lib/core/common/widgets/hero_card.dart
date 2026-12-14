@@ -47,8 +47,6 @@ class HeroCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: AppRadii.heroBorder,
-        border: context.cardBorder,
-        boxShadow: context.cardShadow,
       ),
       child: child,
     );

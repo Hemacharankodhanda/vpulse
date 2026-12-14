@@ -9,6 +9,7 @@ import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
+import '../../../../core/common/widgets/screen_header.dart';
 import '../../../../core/services/downloads/downloaded_item.dart';
 import '../../../../core/services/downloads/downloads_service.dart';
 import '../../../../core/theme/radii.dart';
@@ -72,41 +73,16 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 1. Header
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter,
-                16,
-                AppSpacing.gutter,
-                14,
+            ScreenHeader(
+              overline: 'OFFLINE LIBRARY',
+              title: 'Downloads',
+              leading: RoundedIconButton(
+                icon: Icons.arrow_back_rounded,
+                onTap: () => Navigator.of(context).maybePop(),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const RoundedEyebrow('OFFLINE LIBRARY'),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      RoundedIconButton(
-                        icon: Icons.arrow_back_rounded,
-                        onTap: () => Navigator.of(context).maybePop(),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Downloads',
-                          style: context.pageTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      RoundedIconButton(
-                        icon: Icons.refresh_rounded,
-                        onTap: () =>
-                            ref.read(downloadsProvider.notifier).refresh(),
-                      ),
-                    ],
-                  ),
-                ],
+              action: RoundedIconButton(
+                icon: Icons.refresh_rounded,
+                onTap: () => ref.read(downloadsProvider.notifier).refresh(),
               ),
             ),
 

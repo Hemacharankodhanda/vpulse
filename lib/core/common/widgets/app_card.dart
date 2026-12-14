@@ -4,11 +4,10 @@ import '../../theme/spacing.dart';
 import '../../theme/tokens.dart';
 import 'pressable_scale.dart';
 
-enum AppCardVariant { surface, elevated }
+enum AppCardVariant { surface, elevated, primary, secondary }
 
-/// Google Pixel Material You AppCard:
-/// Clean tonal container (`surfaceColor` or `surfaceElevatedColor`), 24px radius,
-/// flat M3 elevation with zero drop shadows or glass blur.
+/// Material 3 / Pixel tonal card using surface layering (no borders or shadows)
+/// and a 28dp corner radius.
 class AppCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -51,11 +50,29 @@ class AppCard extends StatelessWidget {
     this.useBlur = false,
   }) : variant = AppCardVariant.elevated;
 
+  const AppCard.primary({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.padding = AppSpacing.cardPadding,
+    this.borderRadius = AppRadii.cardBorder,
+    this.tintColor,
+    this.glowColor,
+    this.courseAccentColor,
+    this.width,
+    this.height,
+    this.useBlur = false,
+  }) : variant = AppCardVariant.primary;
+
   @override
   Widget build(BuildContext context) {
-    final baseColor = variant == AppCardVariant.elevated
-        ? context.surfaceElevatedColor
-        : context.surfaceColor;
+    final colors = context.colors;
+    final baseColor = switch (variant) {
+      AppCardVariant.surface => context.surfaceColor,
+      AppCardVariant.elevated => colors.surfaceContainerHigh,
+      AppCardVariant.primary => colors.primaryContainer,
+      AppCardVariant.secondary => colors.secondaryContainer,
+    };
 
     final effectiveTint = tintColor ?? courseAccentColor;
     final bgColor = effectiveTint != null

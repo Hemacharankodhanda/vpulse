@@ -40,51 +40,39 @@ class StatusColors extends ThemeExtension<StatusColors> {
     required this.onAccentContainer,
   });
 
-  static const dark = StatusColors(
-    healthy: Color(0xFF34D399),
-    healthyContainer: Color(0x2634D399),
-    onHealthyContainer: Color(0xFF6EE7B7),
-    warning: Color(0xFFFBBF24),
-    warningContainer: Color(0x26FBBF24),
-    onWarningContainer: Color(0xFFFDE68A),
-    destructive: Color(0xFFF87171),
-    destructiveContainer: Color(0x26F87171),
-    onDestructiveContainer: Color(0xFFFCA5A5),
-    info: Color(0xFF93C5FD),
-    infoContainer: Color(0x2293C5FD),
-    onInfoContainer: Color(0xFFDBEAFE),
-    accent: Color(0xFF818CF8),
-    accentContainer: Color(0x26818CF8),
-    onAccentContainer: Color(0xFFE0E7FF),
+  static const Color _fallbackSeedGreen = Color(0xFF22C55E);
+
+  static final StatusColors dark = StatusColors.fromColorScheme(
+    ColorScheme.fromSeed(
+      seedColor: _fallbackSeedGreen,
+      brightness: Brightness.dark,
+    ),
   );
 
-  static const light = StatusColors(
-    healthy: Color(0xFF16A34A),
-    healthyContainer: Color(0x1F16A34A),
-    onHealthyContainer: Color(0xFF15803D),
-    warning: Color(0xFFD97706),
-    warningContainer: Color(0x1FD97706),
-    onWarningContainer: Color(0xFFB45309),
-    destructive: Color(0xFFDC2626),
-    destructiveContainer: Color(0x1FDC2626),
-    onDestructiveContainer: Color(0xFFB91C1C),
-    info: Color(0xFF2563EB),
-    infoContainer: Color(0x1A2563EB),
-    onInfoContainer: Color(0xFF1D4ED8),
-    accent: Color(0xFF4F46E5),
-    accentContainer: Color(0x1F4F46E5),
-    onAccentContainer: Color(0xFF3730A3),
+  static final StatusColors light = StatusColors.fromColorScheme(
+    ColorScheme.fromSeed(
+      seedColor: _fallbackSeedGreen,
+      brightness: Brightness.light,
+    ),
   );
 
+  /// Derives all semantic status tones directly from the active [ColorScheme].
   factory StatusColors.fromColorScheme(ColorScheme scheme) {
-    final isDark = scheme.brightness == Brightness.dark;
-    final base = isDark ? dark : light;
-    return base.copyWith(
+    return StatusColors(
+      healthy: scheme.primary,
+      healthyContainer: scheme.primaryContainer,
+      onHealthyContainer: scheme.onPrimaryContainer,
+      warning: scheme.tertiary,
+      warningContainer: scheme.tertiaryContainer,
+      onWarningContainer: scheme.onTertiaryContainer,
+      destructive: scheme.error,
+      destructiveContainer: scheme.errorContainer,
+      onDestructiveContainer: scheme.onErrorContainer,
       info: scheme.secondary,
-      infoContainer: scheme.secondaryContainer.withValues(alpha: isDark ? 0.5 : 0.7),
+      infoContainer: scheme.secondaryContainer,
       onInfoContainer: scheme.onSecondaryContainer,
       accent: scheme.primary,
-      accentContainer: scheme.primaryContainer.withValues(alpha: isDark ? 0.65 : 0.8),
+      accentContainer: scheme.primaryContainer,
       onAccentContainer: scheme.onPrimaryContainer,
     );
   }
@@ -116,7 +104,8 @@ class StatusColors extends ThemeExtension<StatusColors> {
       onWarningContainer: onWarningContainer ?? this.onWarningContainer,
       destructive: destructive ?? this.destructive,
       destructiveContainer: destructiveContainer ?? this.destructiveContainer,
-      onDestructiveContainer: onDestructiveContainer ?? this.onDestructiveContainer,
+      onDestructiveContainer:
+          onDestructiveContainer ?? this.onDestructiveContainer,
       info: info ?? this.info,
       infoContainer: infoContainer ?? this.infoContainer,
       onInfoContainer: onInfoContainer ?? this.onInfoContainer,
@@ -131,42 +120,60 @@ class StatusColors extends ThemeExtension<StatusColors> {
     if (other is! StatusColors) return this;
     return StatusColors(
       healthy: Color.lerp(healthy, other.healthy, t) ?? healthy,
-      healthyContainer: Color.lerp(healthyContainer, other.healthyContainer, t) ?? healthyContainer,
-      onHealthyContainer: Color.lerp(onHealthyContainer, other.onHealthyContainer, t) ?? onHealthyContainer,
+      healthyContainer:
+          Color.lerp(healthyContainer, other.healthyContainer, t) ??
+              healthyContainer,
+      onHealthyContainer:
+          Color.lerp(onHealthyContainer, other.onHealthyContainer, t) ??
+              onHealthyContainer,
       warning: Color.lerp(warning, other.warning, t) ?? warning,
-      warningContainer: Color.lerp(warningContainer, other.warningContainer, t) ?? warningContainer,
-      onWarningContainer: Color.lerp(onWarningContainer, other.onWarningContainer, t) ?? onWarningContainer,
+      warningContainer:
+          Color.lerp(warningContainer, other.warningContainer, t) ??
+              warningContainer,
+      onWarningContainer:
+          Color.lerp(onWarningContainer, other.onWarningContainer, t) ??
+              onWarningContainer,
       destructive: Color.lerp(destructive, other.destructive, t) ?? destructive,
-      destructiveContainer: Color.lerp(destructiveContainer, other.destructiveContainer, t) ?? destructiveContainer,
-      onDestructiveContainer: Color.lerp(onDestructiveContainer, other.onDestructiveContainer, t) ?? onDestructiveContainer,
+      destructiveContainer:
+          Color.lerp(destructiveContainer, other.destructiveContainer, t) ??
+              destructiveContainer,
+      onDestructiveContainer:
+          Color.lerp(onDestructiveContainer, other.onDestructiveContainer, t) ??
+              onDestructiveContainer,
       info: Color.lerp(info, other.info, t) ?? info,
-      infoContainer: Color.lerp(infoContainer, other.infoContainer, t) ?? infoContainer,
-      onInfoContainer: Color.lerp(onInfoContainer, other.onInfoContainer, t) ?? onInfoContainer,
+      infoContainer:
+          Color.lerp(infoContainer, other.infoContainer, t) ?? infoContainer,
+      onInfoContainer:
+          Color.lerp(onInfoContainer, other.onInfoContainer, t) ??
+              onInfoContainer,
       accent: Color.lerp(accent, other.accent, t) ?? accent,
-      accentContainer: Color.lerp(accentContainer, other.accentContainer, t) ?? accentContainer,
-      onAccentContainer: Color.lerp(onAccentContainer, other.onAccentContainer, t) ?? onAccentContainer,
+      accentContainer:
+          Color.lerp(accentContainer, other.accentContainer, t) ??
+              accentContainer,
+      onAccentContainer:
+          Color.lerp(onAccentContainer, other.onAccentContainer, t) ??
+              onAccentContainer,
     );
   }
 }
 
 extension StatusColorsContext on BuildContext {
   StatusColors get statusColors =>
-      Theme.of(this).extension<StatusColors>() ?? StatusColors.dark;
+      Theme.of(this).extension<StatusColors>() ??
+      StatusColors.fromColorScheme(Theme.of(this).colorScheme);
 }
 
-/// CourseColors: Material You harmonious pastel/tonal course accent tags.
+/// Derives consistent per-course tonal colors from the active [ColorScheme].
 abstract final class CourseColors {
-  static const List<Color> palette = [
-    Color(0xFF6366F1),
-    Color(0xFF14B8A6),
-    Color(0xFFF43F5E),
-    Color(0xFF8B5CF6),
-    Color(0xFF0EA5E9),
-    Color(0xFFF59E0B),
-    Color(0xFF10B981),
-  ];
-
-  static Color forCourse(String courseCode) {
+  static Color forCourse(String courseCode, ColorScheme scheme) {
+    final palette = <Color>[
+      scheme.primary,
+      scheme.tertiary,
+      scheme.secondary,
+      Color.lerp(scheme.primary, scheme.tertiary, 0.5) ?? scheme.primary,
+      Color.lerp(scheme.secondary, scheme.primary, 0.5) ?? scheme.secondary,
+      Color.lerp(scheme.tertiary, scheme.secondary, 0.5) ?? scheme.tertiary,
+    ];
     if (courseCode.isEmpty) return palette.first;
     final hash = courseCode.codeUnits.fold<int>(0, (acc, c) => acc + c);
     return palette[hash % palette.length];

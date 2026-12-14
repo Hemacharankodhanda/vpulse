@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/common/widgets/app_card.dart';
 import '../../../../core/common/widgets/app_empty_state.dart';
 import '../../../../core/common/widgets/error_panel.dart';
 import '../../../../core/common/widgets/liquid_glass.dart';
@@ -11,17 +12,75 @@ import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rolling_text.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
+import '../../../../core/common/widgets/screen_header.dart';
 import '../../../../core/common/widgets/shimmer_skeleton.dart';
+import '../../../../core/common/widgets/stat_chip.dart';
 import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
-import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../model/attendance_item.dart';
 import '../../viewmodel/attendance_viewmodel.dart';
 
 enum AttendanceCategory { theory, lab }
+
+const double _kAttendanceThreshold = 75.0;
+const double _kNearLimitBuffer = 3.0;
+
+({Color accent, Color container, Color onContainer}) _attendanceTone(
+  ColorScheme colors,
+  double percentage,
+) {
+  if (percentage < _kAttendanceThreshold) {
+    return (
+      accent: colors.error,
+      container: colors.errorContainer,
+      onContainer: colors.onErrorContainer,
+    );
+  }
+  if (percentage < _kAttendanceThreshold + _kNearLimitBuffer) {
+    return (
+      accent: colors.tertiary,
+      container: colors.tertiaryContainer,
+      onContainer: colors.onTertiaryContainer,
+    );
+  }
+  return (
+    accent: colors.primary,
+    container: colors.primaryContainer,
+    onContainer: colors.onPrimaryContainer,
+  );
+}
+
+int _projectedMarginToBunk(int attended, int total, {double target = 75.0}) {
+  if (total <= 0) return 0;
+  final targetFrac = target / 100.0;
+  final maxTotal = attended / targetFrac;
+  final bunkable = (maxTotal - total).floor();
+  return bunkable > 0 ? bunkable : 0;
+}
+
+int _projectedClassesNeeded(int attended, int total, {double target = 75.0}) {
+  if (total <= 0) return 0;
+  final pct = (attended / total) * 100.0;
+  if (pct >= target) return 0;
+  final targetFrac = target / 100.0;
+  final numerator = targetFrac * total - attended;
+  final denominator = 1.0 - targetFrac;
+  if (denominator <= 0) return 0;
+  return (numerator / denominator).ceil();
+}
+
+String _actionableAttendanceMessage(int attended, int total, double pct) {
+  if (pct >= _kAttendanceThreshold) {
+    final bunkMargin = _projectedMarginToBunk(attended, total, target: _kAttendanceThreshold);
+    final unit = bunkMargin == 1 ? 'class' : 'classes';
+    return 'Can skip $bunkMargin more $unit';
+  }
+  final needed = _projectedClassesNeeded(attended, total, target: _kAttendanceThreshold);
+  return 'Attend $needed more to reach 75%';
+}
 
 class AttendanceMatrixPage extends ConsumerStatefulWidget {
   const AttendanceMatrixPage({super.key});
@@ -53,11 +112,17 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
     setState(() {
       _selectedCategory = category;
     });
-    _pageController.animateToPage(
-      category.index,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-    );
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _pageController.jumpToPage(category.index);
+    } else {
+      _pageController.animateToPage(
+        category.index,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   @override
@@ -84,7 +149,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                     AppSpacing.gutter,
                     24,
                     AppSpacing.gutter,
-                    112,
+                    32,
                   ),
                   child: ErrorPanel(
                     failure: error is Failure
@@ -118,6 +183,28 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
           a.marginToBunk(target: 75.0).compareTo(b.marginToBunk(target: 75.0)),
     );
 
+    int totalAttended = 0;
+    int totalConducted = 0;
+    for (final a in list) {
+      totalAttended += a.attendedClasses;
+      totalConducted += a.totalClasses;
+    }
+    final overallPct =
+        totalConducted > 0 ? (totalAttended / totalConducted * 100.0) : 0.0;
+
+    AttendanceItem? closestCourse;
+    double bestDistance = double.infinity;
+    for (final a in list) {
+      final distance = (a.attendancePercentage - _kAttendanceThreshold).abs();
+      if (closestCourse == null ||
+          distance < bestDistance ||
+          (distance == bestDistance &&
+              a.attendancePercentage < closestCourse.attendancePercentage)) {
+        closestCourse = a;
+        bestDistance = distance;
+      }
+    }
+
     int theoryAttended = 0;
     int theoryConducted = 0;
     for (final a in theoryList) {
@@ -138,64 +225,56 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. Page Header & Semester Picker
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.gutter,
-            20,
-            AppSpacing.gutter,
-            14,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const RoundedEyebrow('ACADEMIC COMPLIANCE'),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Attendance',
-                      style: context.pageTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      RoundedIconButton(
-                        icon: Icons.refresh_rounded,
-                        onTap: () => ref
-                            .read(attendanceViewModelProvider.notifier)
-                            .refresh(),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
+        ScreenHeader(
+          overline: 'ACADEMIC COMPLIANCE',
+          title: 'Attendance',
+          action: RoundedIconButton(
+            icon: Icons.refresh_rounded,
+            tooltip: 'Refresh attendance',
+            onTap: () =>
+                ref.read(attendanceViewModelProvider.notifier).refresh(),
           ),
         ),
 
-        // 2. Theory / Lab M3 pill segmented switcher
+        if (list.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+            child: _AttendanceSummaryCard(
+              overallPct: overallPct,
+              courseCount: list.length,
+              closestCourse: closestCourse,
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
-          child: RoundedSegmentedTabs(
-            labels: const ['Theory', 'Lab'],
-            selectedIndex: _selectedCategory.index,
-            expandItems: true,
-            pageController: _pageController,
-            onChanged: (index) =>
-                _onCategoryTapped(AttendanceCategory.values[index]),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<AttendanceCategory>(
+              segments: const [
+                ButtonSegment<AttendanceCategory>(
+                  value: AttendanceCategory.theory,
+                  label: Text('Theory'),
+                ),
+                ButtonSegment<AttendanceCategory>(
+                  value: AttendanceCategory.lab,
+                  label: Text('Lab'),
+                ),
+              ],
+              selected: {_selectedCategory},
+              onSelectionChanged: (selection) {
+                if (selection.isNotEmpty) {
+                  _onCategoryTapped(selection.first);
+                }
+              },
+            ),
           ),
         ),
 
         const SizedBox(height: 12),
 
-        // 4. Sliding List Views
         Expanded(
           child: PixelRefreshIndicator(
             onRefresh: () =>
@@ -211,7 +290,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                       AppSpacing.gutter,
                       32,
                       AppSpacing.gutter,
-                      112,
+                      32,
                     ),
                     children: const [
                       AppEmptyState(
@@ -277,7 +356,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
           AppSpacing.gutter,
           28,
           AppSpacing.gutter,
-          112,
+          32,
         ),
         children: [
           AppEmptyState(
@@ -289,7 +368,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
         ],
       );
     } else {
-      content = ListView(
+      content = ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
@@ -297,42 +376,45 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
           AppSpacing.gutter,
           4,
           AppSpacing.gutter,
-          112,
+          32,
         ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                RoundedEyebrow(title),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: context.surfaceWellColor,
-                    borderRadius: AppRadii.pillBorder,
+        itemCount: courses.length + 1,
+        itemBuilder: (context, idx) {
+          if (idx == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: RoundedEyebrow(title),
                   ),
-                  child: Text(
-                    '${courses.length} courses · ${categoryPct.toStringAsFixed(1)}%',
-                    style: context.meta,
+                  const SizedBox(width: 8),
+                  StatChip(
+                    label:
+                        '${courses.length} ${courses.length == 1 ? 'course' : 'courses'} · ${categoryPct.toStringAsFixed(1)}%',
                   ),
-                ),
-              ],
+                ],
+              ),
+            );
+          }
+
+          final courseIndex = idx - 1;
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: courseIndex < courses.length - 1 ? 12 : 0,
             ),
-          ),
-          for (int i = 0; i < courses.length; i++) ...[
-            PixelEntrance(
-              index: i,
-              slideOffsetY: 8,
-              child: _CourseAttendanceRow(
-                item: courses[i],
-                showDivider: false,
+            child: RepaintBoundary(
+              child: PixelEntrance(
+                index: courseIndex,
+                slideOffsetY: 8,
+                child: _CourseAttendanceRow(
+                  item: courses[courseIndex],
+                ),
               ),
             ),
-            if (i < courses.length - 1) const SizedBox(height: 12),
-          ],
-        ],
+          );
+        },
       );
     }
 
@@ -366,13 +448,90 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
             ],
           ),
           SizedBox(height: 16),
-          ShimmerSkeleton(height: 46, borderRadius: AppRadii.pillBorder),
-          SizedBox(height: 20),
-          ShimmerSkeleton(height: 64, borderRadius: AppRadii.cardBorder),
-          SizedBox(height: 10),
-          ShimmerSkeleton(height: 64, borderRadius: AppRadii.cardBorder),
-          SizedBox(height: 10),
-          ShimmerSkeleton(height: 64, borderRadius: AppRadii.cardBorder),
+          ShimmerSkeleton(height: 84, borderRadius: AppRadii.cardBorder),
+          SizedBox(height: 14),
+          ShimmerSkeleton(height: 44, borderRadius: AppRadii.pillBorder),
+          SizedBox(height: 18),
+          ShimmerSkeleton(height: 112, borderRadius: AppRadii.cardBorder),
+          SizedBox(height: 12),
+          ShimmerSkeleton(height: 112, borderRadius: AppRadii.cardBorder),
+        ],
+      ),
+    );
+  }
+}
+
+class _AttendanceSummaryCard extends StatelessWidget {
+  final double overallPct;
+  final int courseCount;
+  final AttendanceItem? closestCourse;
+
+  const _AttendanceSummaryCard({
+    required this.overallPct,
+    required this.courseCount,
+    required this.closestCourse,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    final tone = _attendanceTone(colors, overallPct);
+
+    return AppCard.elevated(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      child: Row(
+        children: [
+          PixelShapeBadge(
+            kind: PixelShapeKind.scallop12,
+            size: 56,
+            backgroundColor: tone.container,
+            child: Text(
+              '${overallPct.round()}%',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: tone.onContainer,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Overall Attendance',
+                        style: theme.textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    StatChip(
+                      label:
+                          '$courseCount ${courseCount == 1 ? 'course' : 'courses'}',
+                    ),
+                  ],
+                ),
+                if (closestCourse != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Closest to limit: ${closestCourse!.courseName}, ${closestCourse!.attendancePercentage.round()}%',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -381,11 +540,9 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
 
 class _CourseAttendanceRow extends ConsumerWidget {
   final AttendanceItem item;
-  final bool showDivider;
 
   const _CourseAttendanceRow({
     required this.item,
-    required this.showDivider,
   });
 
   @override
@@ -398,198 +555,114 @@ class _CourseAttendanceRow extends ConsumerWidget {
       additionalAttended: attendOffset,
       additionalMissed: missOffset,
     );
-
-    final bunkMargin = item.marginToBunk(target: 75.0);
-    final classesNeeded = item.classesNeededToReach(target: 75.0);
-    final colors = context.colors;
-    final status = context.statusColors;
-
-    final bool isBelow = projectedPct < 75.0;
-    final bool isEdge = !isBelow && bunkMargin == 0;
-    final Color statusColor = isBelow
-        ? status.destructive
-        : isEdge
-            ? status.warning
-            : status.healthy;
-    final Color statusContainer = isBelow
-        ? status.destructiveContainer
-        : isEdge
-            ? status.warningContainer
-            : status.healthyContainer;
-    final Color onStatusContainer = isBelow
-        ? status.onDestructiveContainer
-        : isEdge
-            ? status.onWarningContainer
-            : status.onHealthyContainer;
-    const PixelShapeKind badgeShape = PixelShapeKind.scallop8;
-
     final int projectedAttended = item.attendedClasses + attendOffset;
     final int projectedTotal = item.totalClasses + attendOffset + missOffset;
     final bool hasSimulation = attendOffset > 0 || missOffset > 0;
 
-    final String statusLabel = projectedPct >= 75.0
-        ? (bunkMargin > 0 ? 'Can skip $bunkMargin' : 'At limit')
-        : 'Attend $classesNeeded more';
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    final tone = _attendanceTone(colors, projectedPct);
 
-    return PressableScale(
+    final String statusLabel = _actionableAttendanceMessage(
+      projectedAttended,
+      projectedTotal,
+      projectedPct,
+    );
+
+    return AppCard(
       onTap: () => _showCourseDetailSheet(context, ref, item),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: context.surfaceColor,
-          borderRadius: AppRadii.cardBorder,
-          border: context.cardBorder,
-          boxShadow: context.cardShadow,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                PixelShapeBadge(
-                  kind: badgeShape,
-                  size: 60,
-                  backgroundColor: statusContainer,
-                  child: RollingText(
-                    '${projectedPct.round()}%',
-                    style: TextStyle(
-                      fontFamily: context.keyNumber.fontFamily,
-                      fontSize: projectedPct.round() >= 100 ? 15.5 : 17.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      color: onStatusContainer,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              PixelShapeBadge(
+                kind: PixelShapeKind.scallop8,
+                size: 56,
+                backgroundColor: tone.container,
+                child: RollingText(
+                  '${projectedPct.round()}%',
+                  style: TextStyle(
+                    fontFamily: context.keyNumber.fontFamily,
+                    fontSize: projectedPct.round() >= 100 ? 15 : 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
+                    color: tone.onContainer,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.courseName,
-                        style: context.rowTitle.copyWith(fontSize: 15),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 5),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: item.isLab
-                                  ? colors.tertiaryContainer
-                                  : colors.secondaryContainer,
-                              borderRadius: AppRadii.pillBorder,
-                            ),
-                            child: Text(
-                              item.isLab ? 'LAB' : 'THEORY',
-                              style: TextStyle(
-                                fontFamily: context.meta.fontFamily,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                color: item.isLab
-                                    ? colors.onTertiaryContainer
-                                    : colors.onSecondaryContainer,
-                              ),
-                            ),
-                          ),
-                          Text(
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.courseName,
+                      style: theme.textTheme.titleMedium,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
                             [
                               item.courseCode,
                               if (item.courseSlot.isNotEmpty) item.courseSlot,
                             ].join(' · '),
-                            style: context.meta,
+                            style: theme.textTheme.bodySmall,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '$projectedAttended/$projectedTotal',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        if (hasSimulation) ...[
+                          const SizedBox(width: 6),
+                          const StatChip.primary(
+                            label: 'Sim',
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                          ),
                         ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            PixelLinearProgress(
-              value: (projectedPct / 100.0).clamp(0.0, 1.0),
-              height: 8,
-              color: statusColor,
-              trackColor: colors.surfaceContainerHighest,
-              haloColor: context.surfaceColor,
-              threshold: 0.75,
-              thresholdColor: colors.onSurface,
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                RollingText(
-                  '$projectedAttended',
-                  style: context.rowTitle.copyWith(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  '/$projectedTotal',
-                  style: context.secondary.copyWith(
-                    fontSize: 13.5,
-                    color: context.textSecondaryColor,
-                  ),
-                ),
-                if (hasSimulation) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
+                      ],
                     ),
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      borderRadius: AppRadii.pillBorder,
-                    ),
-                    child: Text(
-                      'Sim',
-                      style: context.meta.copyWith(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusContainer,
-                    borderRadius: AppRadii.pillBorder,
-                  ),
-                  child: Text(
-                    statusLabel,
-                    style: context.meta.copyWith(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: onStatusContainer,
-                    ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          PixelLinearProgress(
+            value: (projectedPct / 100.0).clamp(0.0, 1.0),
+            height: 8,
+            duration: const Duration(milliseconds: 400),
+            color: tone.accent,
+            trackColor: colors.surfaceContainerHighest,
+            haloColor: context.surfaceColor,
+            threshold: 0.75,
+            thresholdColor: colors.onSurface,
+          ),
+          const SizedBox(height: 10),
+          StatChip(
+            label: statusLabel,
+            backgroundColor: tone.container,
+            foregroundColor: tone.onContainer,
+          ),
+        ],
       ),
     );
   }
@@ -623,12 +696,16 @@ class _CourseDetailSheet extends ConsumerWidget {
       additionalAttended: attendOffset,
       additionalMissed: missOffset,
     );
-    final isProjectedSafe = projectedPct >= 75.0;
+    final projectedAttended = course.attendedClasses + attendOffset;
+    final projectedTotal = course.totalClasses + attendOffset + missOffset;
 
-    final bunkMargin = course.marginToBunk(target: 75.0);
-    final classesNeeded = course.classesNeededToReach(target: 75.0);
-    final status = context.statusColors;
     final colors = context.colors;
+    final tone = _attendanceTone(colors, projectedPct);
+    final actionableMsg = _actionableAttendanceMessage(
+      projectedAttended,
+      projectedTotal,
+      projectedPct,
+    );
 
     final effectiveCourseId =
         course.courseId.isNotEmpty ? course.courseId : course.courseCode;
@@ -653,7 +730,6 @@ class _CourseDetailSheet extends ConsumerWidget {
           child: Expanded(
             child: Column(
               children: [
-                // Sheet Header
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.gutter,
@@ -681,22 +757,8 @@ class _CourseDetailSheet extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.secondaryContainer,
-                          borderRadius: AppRadii.pillBorder,
-                        ),
-                        child: Text(
-                          course.isLab ? 'LAB' : 'THEORY',
-                          style: context.meta.copyWith(
-                            color: colors.onSecondaryContainer,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                      StatChip.secondary(
+                        label: course.isLab ? 'LAB' : 'THEORY',
                       ),
                     ],
                   ),
@@ -704,7 +766,6 @@ class _CourseDetailSheet extends ConsumerWidget {
 
                 Divider(color: context.hairlineColor),
 
-                // Bunk simulator header
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.gutter,
@@ -719,9 +780,7 @@ class _CourseDetailSheet extends ConsumerWidget {
                           Text(
                             '${projectedPct.toStringAsFixed(1)}%',
                             style: context.keyNumber.copyWith(
-                              color: isProjectedSafe
-                                  ? status.healthy
-                                  : status.destructive,
+                              color: tone.accent,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -729,14 +788,14 @@ class _CourseDetailSheet extends ConsumerWidget {
                             size: const Size(18, 18),
                             painter: AttendanceCirclePainter(
                               percentage: projectedPct,
-                              greenColor: status.healthy,
-                              redColor: status.destructive,
+                              greenColor: tone.accent,
+                              redColor: colors.error,
                               strokeWidth: 2.2,
                             ),
                           ),
                           const SizedBox(width: 10),
                           Text(
-                            '${course.attendedClasses + attendOffset} / ${course.totalClasses + attendOffset + missOffset}',
+                            '$projectedAttended / $projectedTotal',
                             style: context.secondary.copyWith(
                               fontWeight: FontWeight.w600,
                               color: context.textPrimaryColor,
@@ -754,14 +813,12 @@ class _CourseDetailSheet extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'After: ${projectedPct.toStringAsFixed(1)}% · ${isProjectedSafe ? (bunkMargin > 0 ? "Safe to skip $bunkMargin more" : "At limit") : "Attend $classesNeeded more"}',
+                        'After: ${projectedPct.toStringAsFixed(1)}% · $actionableMsg',
                         style: TextStyle(
                           fontFamily: context.rowTitle.fontFamily,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: isProjectedSafe
-                              ? status.healthy
-                              : status.destructive,
+                          color: tone.accent,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -835,23 +892,7 @@ class _CourseDetailSheet extends ConsumerWidget {
                           onTap: () => ref
                               .read(attendanceSimulationProvider.notifier)
                               .reset(course.courseId),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.primaryContainer,
-                              borderRadius: AppRadii.pillBorder,
-                            ),
-                            child: Text(
-                              'Reset',
-                              style: context.meta.copyWith(
-                                color: colors.onPrimaryContainer,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
+                          child: const StatChip.primary(label: 'Reset'),
                         ),
                     ],
                   ),
@@ -959,10 +1000,10 @@ class _CourseDetailSheet extends ConsumerWidget {
                               final isAbsent = rec.isAbsent;
                               final isOnDuty = rec.isOnDuty;
                               final Color statusColor = isPresent
-                                  ? status.healthy
+                                  ? colors.primary
                                   : (isOnDuty
-                                      ? status.warning
-                                      : status.destructive);
+                                      ? colors.tertiary
+                                      : colors.error);
                               final String statusText = rec.status.isNotEmpty
                                   ? rec.status
                                   : (isPresent
@@ -1063,17 +1104,22 @@ class _CourseDetailSheet extends ConsumerWidget {
         children: [
           PressableScale(
             onTap: onDecrement,
-            child: Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: context.surfaceColor,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.remove_rounded,
-                size: 16,
-                color: colors.onSurface,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              child: Center(
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: context.surfaceColor,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.remove_rounded,
+                    size: 16,
+                    color: colors.onSurface,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1098,17 +1144,22 @@ class _CourseDetailSheet extends ConsumerWidget {
           ),
           PressableScale(
             onTap: onIncrement,
-            child: Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.add_rounded,
-                size: 16,
-                color: colors.onPrimaryContainer,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              child: Center(
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.add_rounded,
+                    size: 16,
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
               ),
             ),
           ),

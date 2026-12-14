@@ -9,6 +9,7 @@ import '../../../../core/common/widgets/pixel_motion.dart';
 import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
+import '../../../../core/common/widgets/screen_header.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/tokens.dart';
@@ -106,38 +107,23 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
             ),
             children: [
               // 1. Header
-              Row(
-                children: [
-                  RoundedIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const RoundedEyebrow('VTOP COURSE PAGE'),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Course Page',
-                          style: context.pageTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+              ScreenHeader(
+                overline: 'VTOP COURSE PAGE',
+                title: 'Course Page',
+                padding: EdgeInsets.zero,
+                leading: RoundedIconButton(
+                  icon: Icons.arrow_back_rounded,
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+                action: RoundedIconButton(
+                  icon: Icons.folder_copy_outlined,
+                  tintColor: colors.secondaryContainer,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DownloadsPage(initialTab: 0),
                     ),
                   ),
-                  RoundedIconButton(
-                    icon: Icons.folder_copy_outlined,
-                    tintColor: colors.secondaryContainer,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const DownloadsPage(initialTab: 0),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
 
               const SizedBox(height: 18),

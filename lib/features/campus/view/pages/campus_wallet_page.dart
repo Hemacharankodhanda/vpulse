@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pixel_motion.dart';
-import '../../../../core/common/widgets/pixel_shapes.dart';
-import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
+import '../../../../core/common/widgets/screen_header.dart';
+import '../../../../core/common/widgets/stat_chip.dart';
 import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/services/downloads/downloaded_item.dart';
 import '../../../../core/services/downloads/downloads_service.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
-import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../academics/view/pages/academics_analytics_page.dart';
 import '../../../course_page/view/pages/course_page_screen.dart';
@@ -21,9 +21,9 @@ import '../../../timetable/view/widgets/calendar_sync_sheet.dart';
 import '../../viewmodel/campus_viewmodel.dart';
 import 'campus_service_detail_page.dart';
 
-/// Google Pixel Material You Services Hub:
-/// Prominent Calendar Sync card at the top followed by Pixel Settings-style
-/// grouped service cards.
+/// Material 3 / Pixel Services Hub:
+/// Google Calendar Sync hero banner followed by a bento layout grouped under
+/// "Study & files" and "Campus life".
 class CampusWalletPage extends ConsumerWidget {
   const CampusWalletPage({super.key});
 
@@ -36,7 +36,7 @@ class CampusWalletPage extends ConsumerWidget {
           : '${data.outings.length} outing ${data.outings.length == 1 ? 'request' : 'requests'}',
       CampusServiceType.biometric => data.biometrics.isEmpty
           ? 'No punches recorded today'
-          : '${data.biometrics.length} ${data.biometrics.length == 1 ? 'punch' : 'punches'} today · Last ${data.biometrics.first.inTime}',
+          : '${data.biometrics.length} ${data.biometrics.length == 1 ? 'punch' : 'punches'} today',
       CampusServiceType.finance => () {
           final totalPending = data.pendingFees.fold<double>(
             0.0,
@@ -65,7 +65,7 @@ class CampusWalletPage extends ConsumerWidget {
           : type.subtitle,
       CampusServiceType.calendar => data.calendarDays.isEmpty
           ? type.subtitle
-          : '${data.calendarDays.length} academic calendar events',
+          : '${data.calendarDays.length} calendar events',
     };
   }
 
@@ -75,7 +75,7 @@ class CampusWalletPage extends ConsumerWidget {
     CampusHubData? data,
   ) {
     if (data == null) return null;
-    final status = context.statusColors;
+    final colors = context.colors;
 
     return switch (type) {
       CampusServiceType.finance => data.pendingFees.fold<double>(
@@ -83,61 +83,24 @@ class CampusWalletPage extends ConsumerWidget {
                 (acc, f) => acc + f.amount,
               ) >
               0
-          ? status.destructive
+          ? colors.error
           : null,
       CampusServiceType.tasks => data.assignments.any((a) => !a.isSubmitted)
-          ? status.warning
+          ? colors.tertiary
           : null,
       _ => null,
     };
   }
 
-  (Color bg, Color fg) _badgeColorsFor(
-    BuildContext context,
-    CampusServiceType type,
-  ) {
-    final colors = context.colors;
+  IconData _symbolFor(CampusServiceType type) {
     return switch (type) {
-      CampusServiceType.outings => (
-          colors.primaryContainer,
-          colors.onPrimaryContainer,
-        ),
-      CampusServiceType.biometric => (
-          colors.tertiaryContainer,
-          colors.onTertiaryContainer,
-        ),
-      CampusServiceType.finance => (
-          colors.secondaryContainer,
-          colors.onSecondaryContainer,
-        ),
-      CampusServiceType.tasks => (
-          colors.primaryContainer,
-          colors.onPrimaryContainer,
-        ),
-      CampusServiceType.faculty => (
-          colors.tertiaryContainer,
-          colors.onTertiaryContainer,
-        ),
-      CampusServiceType.mentor => (
-          colors.secondaryContainer,
-          colors.onSecondaryContainer,
-        ),
-      CampusServiceType.calendar => (
-          colors.primaryContainer,
-          colors.onPrimaryContainer,
-        ),
-    };
-  }
-
-  PixelShapeKind _shapeFor(CampusServiceType type) {
-    return switch (type) {
-      CampusServiceType.outings => PixelShapeKind.squircle,
-      CampusServiceType.biometric => PixelShapeKind.clover4,
-      CampusServiceType.finance => PixelShapeKind.scallop8,
-      CampusServiceType.tasks => PixelShapeKind.softBurst,
-      CampusServiceType.faculty => PixelShapeKind.clover4,
-      CampusServiceType.mentor => PixelShapeKind.scallop12,
-      CampusServiceType.calendar => PixelShapeKind.arch3,
+      CampusServiceType.outings => Symbols.directions_bus_rounded,
+      CampusServiceType.biometric => Symbols.fingerprint_rounded,
+      CampusServiceType.finance => Symbols.account_balance_wallet_rounded,
+      CampusServiceType.tasks => Symbols.assignment_rounded,
+      CampusServiceType.faculty => Symbols.groups_rounded,
+      CampusServiceType.mentor => Symbols.person_pin_rounded,
+      CampusServiceType.calendar => Symbols.event_note_rounded,
     };
   }
 
@@ -173,6 +136,7 @@ class CampusWalletPage extends ConsumerWidget {
       _ => null,
     };
     final colors = context.colors;
+    final theme = Theme.of(context);
 
     final downloaded = switch (ref.watch(downloadsProvider)) {
       AsyncData(:final value) => value,
@@ -181,6 +145,19 @@ class CampusWalletPage extends ConsumerWidget {
     final downloadsSubtitle = downloaded.isEmpty
         ? 'Offline materials & passes'
         : '${downloaded.length} saved offline';
+
+    double cgpa = 0.0;
+    try {
+      final dashboardAsync = ref.watch(dashboardViewModelProvider);
+      if (dashboardAsync case AsyncData(:final value)) {
+        cgpa = value.gradeHistory.effectiveCgpa > 0
+            ? value.gradeHistory.effectiveCgpa
+            : value.gradeHistory.cgpa;
+      }
+    } catch (_) {}
+    final academicsSubtitle = cgpa > 0
+        ? 'CGPA ${cgpa.toStringAsFixed(2)} · Grades & exams'
+        : 'Grades, CGPA & exams';
 
     return Scaffold(
       backgroundColor: context.canvasColor,
@@ -197,214 +174,164 @@ class CampusWalletPage extends ConsumerWidget {
             ),
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.gutter,
-              20,
+              4,
               AppSpacing.gutter,
-              112,
+              32,
             ),
             children: [
-              // 1. Page Header
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: RoundedEyebrow('CAMPUS SERVICES'),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      'Campus & Services',
-                      style: context.pageTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              ScreenHeader(
+                overline: 'CAMPUS SERVICES',
+                title: 'Campus & Services',
+                padding: const EdgeInsets.only(top: 12, bottom: 16),
+                action: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RoundedIconButton(
+                      icon: Symbols.calendar_month_rounded,
+                      tintColor: colors.primaryContainer,
+                      tooltip: 'Calendar sync',
+                      onTap: () => _openCalendarSync(context, ref),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      RoundedIconButton(
-                        icon: Icons.calendar_month_rounded,
-                        tintColor: colors.primaryContainer,
-                        onTap: () => _openCalendarSync(context, ref),
-                      ),
-                      const SizedBox(width: 8),
-                      RoundedIconButton(
-                        icon: Icons.refresh_rounded,
-                        onTap: () => ref
-                            .read(campusViewModelProvider.notifier)
-                            .refresh(),
-                      ),
-                    ],
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    RoundedIconButton(
+                      icon: Icons.refresh_rounded,
+                      tooltip: 'Refresh services',
+                      onTap: () => ref
+                          .read(campusViewModelProvider.notifier)
+                          .refresh(),
+                    ),
+                  ],
+                ),
               ),
 
-              const SizedBox(height: 18),
-
-              // Featured Top Action: Google Calendar Timetable Sync
-              PixelEntrance(
-                index: 0,
-                child: PressableScale(
-                  onTap: () => _openCalendarSync(context, ref),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
+              // Featured Top Banner: Google Calendar Sync (primaryContainer hero card)
+              RepaintBoundary(
+                child: PixelEntrance(
+                  index: 0,
+                  child: Material(
+                    color: colors.primaryContainer,
+                    borderRadius: AppRadii.heroBorder,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _openCalendarSync(context, ref),
                       borderRadius: AppRadii.heroBorder,
-                      boxShadow: context.cardShadow,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: AppRadii.heroBorder,
-                      child: Stack(
-                        children: [
-                          Positioned(
-                            right: -28,
-                            top: -36,
-                            child: PixelWatermarkShape(
-                              kind: PixelShapeKind.scallop12,
-                              size: 145,
-                              color: colors.primary.withValues(alpha: 0.11),
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: colors.primary,
+                                borderRadius: AppRadii.innerBorder,
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                Symbols.calendar_month_rounded,
+                                size: 24,
+                                color: colors.onPrimary,
+                              ),
                             ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(18),
-                            child: Row(
-                              children: [
-                                PixelShapeBadge(
-                                  kind: PixelShapeKind.scallop12,
-                                  size: 46,
-                                  backgroundColor: colors.primary,
-                                  icon: Icons.calendar_month_rounded,
-                                  iconSize: 21,
-                                  iconColor: colors.onPrimary,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
                                     children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              'Google Calendar Sync',
-                                              style: context.rowTitle.copyWith(
-                                                color: colors.onPrimaryContainer,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                                      Flexible(
+                                        child: Text(
+                                          'Google Calendar Sync',
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                            color: colors.onPrimaryContainer,
                                           ),
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: colors.primary,
-                                              borderRadius: AppRadii.pillBorder,
-                                            ),
-                                            child: Text(
-                                              'SYNC',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: colors.onPrimary,
-                                                letterSpacing: 0.6,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        'Sync daily timetable & classes to your calendar',
-                                        style: context.secondary.copyWith(
-                                          color: colors.onPrimaryContainer
-                                              .withValues(alpha: 0.82),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      StatChip(
+                                        label: 'SYNC',
+                                        backgroundColor: colors.primary,
+                                        foregroundColor: colors.onPrimary,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
                                       ),
                                     ],
                                   ),
-                                ),
-                                const SizedBox(width: 8),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 20,
-                                  color: colors.onPrimaryContainer,
-                                ),
-                              ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Sync daily timetable & classes to your calendar',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onPrimaryContainer
+                                          .withValues(alpha: 0.85),
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
 
-              const SizedBox(height: 22),
+              const SizedBox(height: 24),
 
-              // Section 1: Study & Storage (2x2 Bento Grid)
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: RoundedEyebrow('STUDY & FILES'),
-              ),
+              // Section 1: Study & files (Wide Academics tile + 2-column grid)
+              const _SectionLabel('Study & files'),
               const SizedBox(height: 10),
-              _buildBentoRow(
-                left: _ServiceBentoTile(
+              RepaintBoundary(
+                child: _ServiceWideTile(
                   title: 'Academics',
-                  icon: Icons.school_outlined,
-                  shape: PixelShapeKind.scallop12,
-                  subtitle: 'Grades, CGPA & exams',
-                  statusColor: null,
-                  badgeColors: (
-                    colors.tertiaryContainer,
-                    colors.onTertiaryContainer,
-                  ),
+                  subtitle: academicsSubtitle,
+                  icon: Symbols.school_rounded,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const AcademicsAnalyticsPage(),
                     ),
                   ),
                 ),
-                right: _ServiceBentoTile(
+              ),
+              const SizedBox(height: 10),
+              _buildBentoRow(
+                left: _ServiceBentoTile(
                   title: 'Course Page',
-                  icon: Icons.auto_stories_outlined,
-                  shape: PixelShapeKind.squircle,
+                  icon: Symbols.menu_book_rounded,
                   subtitle: 'Slides & materials',
                   statusColor: null,
-                  badgeColors: (
-                    colors.primaryContainer,
-                    colors.onPrimaryContainer,
-                  ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const CoursePageScreen(),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              _buildBentoRow(
-                left: _ServiceBentoTile(
+                right: _ServiceBentoTile(
                   title: 'Downloads',
-                  icon: Icons.download_for_offline_outlined,
-                  shape: PixelShapeKind.clover4,
+                  icon: Symbols.download_for_offline_rounded,
                   subtitle: downloadsSubtitle,
                   statusColor: null,
-                  badgeColors: (
-                    colors.secondaryContainer,
-                    colors.onSecondaryContainer,
-                  ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const DownloadsPage(),
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              _buildBentoRow(
+                left: _buildServiceTile(
+                  context,
+                  CampusServiceType.tasks,
+                  data,
                 ),
                 right: _buildServiceTile(
                   context,
@@ -413,13 +340,10 @@ class CampusWalletPage extends ConsumerWidget {
                 ),
               ),
 
-              const SizedBox(height: 22),
+              const SizedBox(height: 24),
 
-              // Section 2: Campus Life & People (3x2 Bento Grid)
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: RoundedEyebrow('CAMPUS LIFE'),
-              ),
+              // Section 2: Campus life (2-column grid + wide Mentor tile)
+              const _SectionLabel('Campus life'),
               const SizedBox(height: 10),
               _buildBentoRow(
                 left: _buildServiceTile(
@@ -442,21 +366,17 @@ class CampusWalletPage extends ConsumerWidget {
                 ),
                 right: _buildServiceTile(
                   context,
-                  CampusServiceType.tasks,
+                  CampusServiceType.faculty,
                   data,
                 ),
               ),
               const SizedBox(height: 10),
-              _buildBentoRow(
-                left: _buildServiceTile(
-                  context,
-                  CampusServiceType.faculty,
-                  data,
-                ),
-                right: _buildServiceTile(
-                  context,
-                  CampusServiceType.mentor,
-                  data,
+              RepaintBoundary(
+                child: _ServiceWideTile(
+                  title: CampusServiceType.mentor.title,
+                  subtitle: _subtitleFor(CampusServiceType.mentor, data),
+                  icon: _symbolFor(CampusServiceType.mentor),
+                  onTap: () => _openService(context, CampusServiceType.mentor),
                 ),
               ),
             ],
@@ -467,14 +387,16 @@ class CampusWalletPage extends ConsumerWidget {
   }
 
   Widget _buildBentoRow({required Widget left, required Widget right}) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: left),
-          const SizedBox(width: 10),
-          Expanded(child: right),
-        ],
+    return RepaintBoundary(
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: left),
+            const SizedBox(width: 10),
+            Expanded(child: right),
+          ],
+        ),
       ),
     );
   }
@@ -486,12 +408,104 @@ class CampusWalletPage extends ConsumerWidget {
   ) {
     return _ServiceBentoTile(
       title: type.title,
-      icon: type.icon,
-      shape: _shapeFor(type),
+      icon: _symbolFor(type),
       subtitle: _subtitleFor(type, data),
       statusColor: _statusColorFor(context, type, data),
-      badgeColors: _badgeColorsFor(context, type),
       onTap: () => _openService(context, type),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String text;
+
+  const _SectionLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.colors;
+    return Text(
+      text,
+      style: (theme.textTheme.labelMedium ?? context.eyebrow).copyWith(
+        letterSpacing: 1.2,
+        color: colors.onSurfaceVariant,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+class _ServiceWideTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _ServiceWideTile({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+
+    return Material(
+      color: context.surfaceColor,
+      borderRadius: AppRadii.cardBorder,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadii.cardBorder,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: AppRadii.innerBorder,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
+                  size: 24,
+                  color: colors.onSecondaryContainer,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -499,83 +513,83 @@ class CampusWalletPage extends ConsumerWidget {
 class _ServiceBentoTile extends StatelessWidget {
   final String title;
   final IconData icon;
-  final PixelShapeKind shape;
   final String subtitle;
   final Color? statusColor;
-  final (Color bg, Color fg) badgeColors;
   final VoidCallback onTap;
 
   const _ServiceBentoTile({
     required this.title,
     required this.icon,
-    required this.shape,
     required this.subtitle,
     required this.statusColor,
-    required this.badgeColors,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return PressableScale(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: context.surfaceColor,
-          borderRadius: AppRadii.cardBorder,
-          border: context.cardBorder,
-          boxShadow: context.cardShadow,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PixelShapeBadge(
-                  kind: shape,
-                  size: 42,
-                  backgroundColor: badgeColors.$1,
-                  icon: icon,
-                  iconSize: 20,
-                  iconColor: badgeColors.$2,
-                ),
-                if (statusColor != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: StatusDot(color: statusColor!, size: 8),
-                  )
-                else
-                  Icon(
-                    Icons.arrow_outward_rounded,
-                    size: 16,
-                    color: context.textMetaColor,
+    final colors = context.colors;
+    final theme = Theme.of(context);
+
+    return Material(
+      color: context.surfaceColor,
+      borderRadius: AppRadii.cardBorder,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadii.cardBorder,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer,
+                      borderRadius: AppRadii.innerBorder,
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      icon,
+                      size: 24,
+                      color: colors.onSecondaryContainer,
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: context.rowTitle.copyWith(fontSize: 15),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: context.secondary.copyWith(fontSize: 12),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ],
+                  if (statusColor != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: StatusDot(color: statusColor!, size: 8),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

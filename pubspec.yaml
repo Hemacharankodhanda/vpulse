@@ -55,6 +55,7 @@ dependencies:
   dynamic_color: ^2.1.0
   pdfrx: ^2.4.5
   open_filex: ^5.0.0
+  material_symbols_icons: ^4.2960.0
 
 dev_dependencies:
   flutter_test:

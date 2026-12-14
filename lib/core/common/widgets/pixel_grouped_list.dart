@@ -70,8 +70,6 @@ class PixelGroupedItem extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? context.surfaceColor,
         borderRadius: radius,
-        border: context.cardBorder,
-        boxShadow: context.cardShadow,
       ),
       child: child,
     );

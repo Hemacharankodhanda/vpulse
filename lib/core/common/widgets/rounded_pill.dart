@@ -421,16 +421,21 @@ class RoundedIconButton extends StatelessWidget {
         HapticFeedback.lightImpact();
         onTap();
       },
-      child: Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: tintColor ?? context.surfaceWellColor,
-        ),
-        child: Icon(
-          icon,
-          size: size,
-          color: colors.onSurface,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        child: Center(
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: tintColor ?? context.surfaceWellColor,
+            ),
+            child: Icon(
+              icon,
+              size: size,
+              color: colors.onSurface,
+            ),
+          ),
         ),
       ),
     );

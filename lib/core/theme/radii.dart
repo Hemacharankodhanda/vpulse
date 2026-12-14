@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Google Pixel Material You (M3 Expressive) corner radii:
-/// Generous rounded cards, grouped inner corners, and stadium pills.
+/// Material 3 / Pixel shape radii:
+/// 28dp cards & hero containers, 16dp inner icon containers, StadiumBorder pills.
 abstract final class AppRadii {
-  static const double card = 24.0;
+  static const double card = 28.0;
   static const double hero = 28.0;
   static const double groupedInner = 6.0;
   static const double inner = 16.0;

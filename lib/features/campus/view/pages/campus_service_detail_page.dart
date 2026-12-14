@@ -1026,7 +1026,9 @@ class _CampusServiceDetailPageState
                       ? Icons.receipt_long_rounded
                       : Icons.verified_rounded,
                   iconSize: 22,
-                  iconColor: Colors.white,
+                  iconColor: totalPending > 0
+                      ? context.colors.onError
+                      : context.colors.onPrimary,
                 ),
               ],
             ),

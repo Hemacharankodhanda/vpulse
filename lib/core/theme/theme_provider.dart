@@ -11,7 +11,7 @@ enum AppSeedPalette {
     id: 'dynamic',
     label: 'Wallpaper Dynamic',
     subtitle: 'Adapts to your device wallpaper',
-    seedColor: Color(0xFF4D44E3),
+    seedColor: Color(0xFF22C55E),
   ),
   indigo(
     id: 'indigo',

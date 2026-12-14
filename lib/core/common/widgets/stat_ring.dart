@@ -6,7 +6,7 @@ class StatRing extends StatefulWidget {
   final double progress; // 0.0 to 1.0 (or >1.0)
   final double size;
   final double strokeWidth;
-  final Color color;
+  final Color? color;
   final Color? trackColor;
   final Widget? centerChild;
   final bool showThresholdTick;
@@ -18,12 +18,12 @@ class StatRing extends StatefulWidget {
     required this.progress,
     this.size = 48.0,
     this.strokeWidth = 4.0,
-    this.color = const Color(0xFF22C55E),
+    this.color,
     this.trackColor,
     this.centerChild,
     this.showThresholdTick = false,
     this.threshold = 0.75,
-    this.animationDuration = const Duration(milliseconds: 700),
+    this.animationDuration = const Duration(milliseconds: 280),
   });
 
   @override
@@ -69,8 +69,11 @@ class _StatRingState extends State<StatRing> with SingleTickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final effectiveColor = widget.color ?? colors.primary;
     final effectiveTrackColor =
-        widget.trackColor ?? context.colors.secondaryContainer;
+        widget.trackColor ?? colors.secondaryContainer;
+    final tickColor = colors.onSurface.withValues(alpha: 0.9);
 
     return SizedBox(
       width: widget.size,
@@ -86,10 +89,11 @@ class _StatRingState extends State<StatRing> with SingleTickerProviderStateMixin
                 painter: _StatRingPainter(
                   progress: _animation.value,
                   strokeWidth: widget.strokeWidth,
-                  color: widget.color,
+                  color: effectiveColor,
                   trackColor: effectiveTrackColor,
                   showThresholdTick: widget.showThresholdTick,
                   threshold: widget.threshold,
+                  tickColor: tickColor,
                 ),
               );
             },
@@ -108,6 +112,7 @@ class _StatRingPainter extends CustomPainter {
   final Color trackColor;
   final bool showThresholdTick;
   final double threshold;
+  final Color tickColor;
 
   _StatRingPainter({
     required this.progress,
@@ -116,6 +121,7 @@ class _StatRingPainter extends CustomPainter {
     required this.trackColor,
     required this.showThresholdTick,
     required this.threshold,
+    required this.tickColor,
   });
 
   @override
@@ -188,7 +194,7 @@ class _StatRingPainter extends CustomPainter {
       );
 
       final tickPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.9)
+        ..color = tickColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0
         ..strokeCap = StrokeCap.round;
@@ -203,6 +209,7 @@ class _StatRingPainter extends CustomPainter {
         oldDelegate.color != color ||
         oldDelegate.trackColor != trackColor ||
         oldDelegate.strokeWidth != strokeWidth ||
-        oldDelegate.showThresholdTick != showThresholdTick;
+        oldDelegate.showThresholdTick != showThresholdTick ||
+        oldDelegate.tickColor != tickColor;
   }
 }

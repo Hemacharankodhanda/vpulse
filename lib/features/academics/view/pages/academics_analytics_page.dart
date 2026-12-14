@@ -11,6 +11,7 @@ import '../../../../core/common/widgets/pixel_motion.dart';
 import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
+import '../../../../core/common/widgets/screen_header.dart';
 import '../../../../core/common/widgets/shimmer_skeleton.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/theme/radii.dart';
@@ -123,51 +124,20 @@ class _AcademicsAnalyticsPageState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // 1. Page Header & Semester Picker
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter,
-                20,
-                AppSpacing.gutter,
-                14,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const RoundedEyebrow('SCHOLASTIC PERFORMANCE'),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      if (canPop) ...[
-                        RoundedIconButton(
-                          icon: Icons.arrow_back_rounded,
-                          onTap: () => Navigator.of(context).maybePop(),
-                        ),
-                        const SizedBox(width: 10),
-                      ],
-                      Expanded(
-                        child: Text(
-                          'Academics',
-                          style: context.pageTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RoundedIconButton(
-                            icon: Icons.refresh_rounded,
-                            onTap: () => ref
-                                .read(dashboardViewModelProvider.notifier)
-                                .refresh(),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
+            ScreenHeader(
+              overline: 'SCHOLASTIC PERFORMANCE',
+              title: 'Academics',
+              leading: canPop
+                  ? RoundedIconButton(
+                      icon: Icons.arrow_back_rounded,
+                      onTap: () => Navigator.of(context).maybePop(),
+                    )
+                  : null,
+              action: RoundedIconButton(
+                icon: Icons.refresh_rounded,
+                onTap: () => ref
+                    .read(dashboardViewModelProvider.notifier)
+                    .refresh(),
               ),
             ),
 

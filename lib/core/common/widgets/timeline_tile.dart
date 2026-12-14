@@ -35,28 +35,29 @@ class TimelineTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final (Color dotColor, Widget dotContent, double opacity) = switch (status) {
       TimelineStatus.past => (
-          const Color(0xFF525252),
-          const Icon(Icons.check, size: 10, color: Colors.white),
-          0.55,
+          colors.surfaceContainerHighest,
+          Icon(Icons.check, size: 10, color: colors.onSurfaceVariant),
+          0.6,
         ),
       TimelineStatus.current => (
-          AppTheme.safeGreen,
+          colors.primary,
           Container(
             width: 6,
             height: 6,
-            decoration: const BoxDecoration(
-              color: Colors.white,
+            decoration: BoxDecoration(
+              color: colors.onPrimary,
               shape: BoxShape.circle,
             ),
           ),
           1.0,
         ),
       TimelineStatus.upcoming => (
-          const Color(0xFF737373),
+          colors.outlineVariant,
           const SizedBox.shrink(),
-          0.95,
+          1.0,
         ),
     };
 
@@ -66,7 +67,6 @@ class TimelineTile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Left Time Column
             SizedBox(
               width: 54,
               child: Padding(
@@ -76,22 +76,18 @@ class TimelineTile extends StatelessWidget {
                   children: [
                     Text(
                       startTime,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFFAFAFA),
-                        fontFeatures: [FontFeature.tabularFigures()],
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: colors.onSurface,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     if (endTime != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         endTime!,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF737373),
-                          fontFeatures: [FontFeature.tabularFigures()],
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -100,14 +96,11 @@ class TimelineTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-
-            // Rail with Dot and Connecting Line
             SizedBox(
               width: 20,
               child: Stack(
                 alignment: Alignment.topCenter,
                 children: [
-                  // Top line segment
                   if (!isFirst)
                     Positioned(
                       top: 0,
@@ -115,20 +108,18 @@ class TimelineTile extends StatelessWidget {
                       height: 12,
                       child: Container(
                         width: 2,
-                        color: const Color(0xFF262626),
+                        color: colors.outlineVariant.withValues(alpha: 0.45),
                       ),
                     ),
-                  // Bottom line segment
                   if (!isLast)
                     Positioned(
                       top: 12,
                       bottom: 0,
                       child: Container(
                         width: 2,
-                        color: const Color(0xFF262626),
+                        color: colors.outlineVariant.withValues(alpha: 0.45),
                       ),
                     ),
-                  // The Rail Dot
                   Positioned(
                     top: 4,
                     child: Container(
@@ -137,15 +128,6 @@ class TimelineTile extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: dotColor,
                         shape: BoxShape.circle,
-                        boxShadow: status == TimelineStatus.current
-                            ? [
-                                BoxShadow(
-                                  color: AppTheme.safeGreen.withValues(alpha: 0.45),
-                                  blurRadius: 8,
-                                  spreadRadius: 2,
-                                ),
-                              ]
-                            : null,
                       ),
                       child: Center(child: dotContent),
                     ),
@@ -154,8 +136,6 @@ class TimelineTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-
-            // Class Card on Right
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 12.0),
@@ -163,9 +143,8 @@ class TimelineTile extends StatelessWidget {
                   onTap: onTap,
                   courseAccentColor: courseColor,
                   variant: status == TimelineStatus.current
-                      ? AppCardVariant.elevated
+                      ? AppCardVariant.primary
                       : AppCardVariant.surface,
-                  glowColor: status == TimelineStatus.current ? AppTheme.safeGreen : null,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,11 +156,7 @@ class TimelineTile extends StatelessWidget {
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFFFAFAFA),
-                              ),
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
                           if (status == TimelineStatus.current) ...[
@@ -200,10 +175,7 @@ class TimelineTile extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFFA3A3A3),
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                       if (room != null || slot != null) ...[
                         const SizedBox(height: 8),
