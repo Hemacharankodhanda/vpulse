@@ -2502,11 +2502,11 @@ class _FacultyDetailSheetState extends State<_FacultyDetailSheet> {
   void initState() {
     super.initState();
     _member = widget.initial;
-    if (_member.cabin.isEmpty ||
-        _member.email.isEmpty ||
-        (_member.openHours.isEmpty && _member.officeHours.isEmpty)) {
-      _fetchDetails();
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _fetchDetails();
+      }
+    });
   }
 
   Future<void> _fetchDetails() async {
