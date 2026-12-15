@@ -745,7 +745,17 @@ class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              if (!hasNoClasses) ...[
+              if (hasNoClasses) ...[
+                PixelShapeBadge(
+                  kind: PixelShapeKind.scallop8,
+                  size: 56,
+                  backgroundColor: colors.surfaceContainerHighest,
+                  icon: Icons.hourglass_empty_rounded,
+                  iconSize: 22,
+                  iconColor: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 14),
+              ] else ...[
                 PixelShapeBadge(
                   kind: PixelShapeKind.scallop8,
                   size: 56,
@@ -819,11 +829,30 @@ class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
             ],
           ),
           if (hasNoClasses) ...[
-            const SizedBox(height: 10),
-            Text(
-              'No classes yet',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: AppRadii.innerBorder,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.schedule_outlined,
+                    size: 15,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'No classes yet',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
           ] else ...[
@@ -883,8 +912,12 @@ class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
                       ] else
                         StatChip(
                           label: statusLabel,
-                          backgroundColor: tone.container,
-                          foregroundColor: tone.onContainer,
+                          backgroundColor: projectedPct >= _kAttendanceThreshold
+                              ? context.semanticColors.cautionContainer
+                              : tone.container,
+                          foregroundColor: projectedPct >= _kAttendanceThreshold
+                              ? context.semanticColors.onCautionContainer
+                              : tone.onContainer,
                         ),
                     ],
                   ),

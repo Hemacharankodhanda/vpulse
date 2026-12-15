@@ -2293,31 +2293,55 @@ class _CampusServiceDetailPageState
                                 child: isExpanded
                                     ? Padding(
                                         padding: const EdgeInsets.only(
-                                          top: 10,
+                                          top: 12,
                                           left: 64,
                                         ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
+                                        child: Wrap(
+                                          spacing: 8,
+                                          runSpacing: 8,
                                           children: [
                                             for (final d in entry.groupedDays)
-                                              Padding(
+                                              Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  vertical: 3,
+                                                  horizontal: 10,
+                                                  vertical: 6,
                                                 ),
-                                                child: Text(
-                                                  DateFormat(
-                                                    'EEE, d MMM',
-                                                    'en_US',
-                                                  ).format(d),
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .bodySmall
-                                                      ?.copyWith(
-                                                        color: colors
-                                                            .onSurfaceVariant,
-                                                      ),
+                                                decoration: BoxDecoration(
+                                                  color: colors
+                                                      .surfaceContainerHighest,
+                                                  borderRadius:
+                                                      AppRadii.pillBorder,
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    StatusDot(
+                                                      color: dotColor,
+                                                      size: 5,
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Text(
+                                                      DateFormat(
+                                                        'EEE, d MMM',
+                                                        'en_US',
+                                                      ).format(d),
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelMedium
+                                                          ?.copyWith(
+                                                            color: colors
+                                                                .onSurface,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            fontFeatures: const [
+                                                              FontFeature
+                                                                  .tabularFigures(),
+                                                            ],
+                                                          ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
                                           ],
