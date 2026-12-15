@@ -121,7 +121,6 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
                     physics: const BouncingScrollPhysics(),
                     onPageChanged: (index) {
                       if (_selectedTab != index) {
-                        HapticFeedback.selectionClick();
                         setState(() => _selectedTab = index);
                       }
                     },

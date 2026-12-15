@@ -18,6 +18,7 @@ import '../../../../core/common/widgets/status_badge.dart';
 import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/haptics.dart';
+import '../../../../core/semantic_colors.dart';
 import '../../../../core/services/downloads/downloaded_item.dart';
 import '../../../../core/services/downloads/downloads_service.dart';
 import '../../../../core/theme/radii.dart';
@@ -100,6 +101,7 @@ class _CampusServiceDetailPageState
   DateTime _calendarMonth =
       DateTime(DateTime.now().year, DateTime.now().month, 1);
   DateTime? _selectedCalendarDate;
+  final Map<DateTime, GlobalKey> _calendarRowKeys = {};
 
   String? _downloadingPassId;
 
@@ -1705,7 +1707,6 @@ class _CampusServiceDetailPageState
     }
 
     final colors = context.colors;
-    final status = context.statusColors;
 
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -1823,8 +1824,13 @@ class _CampusServiceDetailPageState
                       final dayEvents = dayEventMap[cellDate] ?? const [];
                       final hasExam = dayEvents.any((e) => e.isExamDay);
                       final hasHoliday = dayEvents.any((e) => e.isHoliday);
-                      final hasInstructional =
-                          dayEvents.any((e) => e.isInstructionalDay);
+                      final hasAcademicEvent = dayEvents.any(
+                        (e) =>
+                            !e.isInstructionalDay && !e.isExamDay && !e.isHoliday,
+                      );
+                      final hasNonInstructionalDot =
+                          hasExam || hasHoliday || hasAcademicEvent;
+                      final sem = context.semanticColors;
 
                       return Expanded(
                         child: GestureDetector(
@@ -1837,6 +1843,27 @@ class _CampusServiceDetailPageState
                                 _selectedCalendarDate = cellDate;
                               }
                             });
+                            if (!isSelected) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                final key = _calendarRowKeys[cellDate];
+                                final targetCtx = key?.currentContext;
+                                if (targetCtx != null) {
+                                  final disableAnimations =
+                                      MediaQuery.maybeDisableAnimationsOf(
+                                            context,
+                                          ) ??
+                                          false;
+                                  Scrollable.ensureVisible(
+                                    targetCtx,
+                                    duration: disableAnimations
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 250),
+                                    curve: Curves.easeOutCubic,
+                                    alignment: 0.15,
+                                  );
+                                }
+                              });
+                            }
                           },
                           child: Container(
                             height: 36,
@@ -1869,7 +1896,7 @@ class _CampusServiceDetailPageState
                                     ],
                                   ),
                                 ),
-                                if (dayEvents.isNotEmpty) ...[
+                                if (hasNonInstructionalDot) ...[
                                   const SizedBox(height: 2),
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
@@ -1884,7 +1911,7 @@ class _CampusServiceDetailPageState
                                           decoration: BoxDecoration(
                                             color: isToday
                                                 ? colors.onPrimary
-                                                : status.destructive,
+                                                : sem.danger,
                                             shape: BoxShape.circle,
                                           ),
                                         ),
@@ -1898,13 +1925,11 @@ class _CampusServiceDetailPageState
                                           decoration: BoxDecoration(
                                             color: isToday
                                                 ? colors.onPrimary
-                                                : status.healthy,
+                                                : colors.tertiary,
                                             shape: BoxShape.circle,
                                           ),
                                         ),
-                                      if (hasInstructional &&
-                                          !hasExam &&
-                                          !hasHoliday)
+                                      if (hasAcademicEvent)
                                         Container(
                                           width: 4,
                                           height: 4,
@@ -1914,7 +1939,7 @@ class _CampusServiceDetailPageState
                                           decoration: BoxDecoration(
                                             color: isToday
                                                 ? colors.onPrimary
-                                                : colors.primary,
+                                                : colors.secondary,
                                             shape: BoxShape.circle,
                                           ),
                                         ),
@@ -1966,18 +1991,22 @@ class _CampusServiceDetailPageState
       if (_calendarFilter == 'Instructional') return d.isInstructionalDay;
       if (_calendarFilter == 'Holidays') return d.isHoliday;
       if (_calendarFilter == 'Exams') return d.isExamDay;
-      return true;
+      return !d.isInstructionalDay;
     }).toList();
 
-    final displayedDays = _selectedCalendarDate == null
-        ? filtered
-        : filtered.where((d) {
-            final parsed = _parseCalendarDate(d.date);
-            if (parsed == null) return false;
-            return parsed.year == _selectedCalendarDate!.year &&
-                parsed.month == _selectedCalendarDate!.month &&
-                parsed.day == _selectedCalendarDate!.day;
-          }).toList();
+    final entries = _calendarFilter == 'Instructional'
+        ? _groupInstructionalRanges(filtered)
+        : [
+            for (final d in filtered)
+              _CalendarDisplayEntry(
+                date: _parseCalendarDate(d.date),
+                title: _cleanCalendarTitle(d.description),
+                eventType: d.eventType,
+                isHoliday: d.isHoliday,
+                isExamDay: d.isExamDay,
+                isInstructional: d.isInstructionalDay,
+              ),
+          ];
 
     return PixelRefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
@@ -1994,35 +2023,49 @@ class _CampusServiceDetailPageState
 
           const SizedBox(height: 16),
 
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              children: [
-                RoundedFilterChip(
-                  label: 'All Events',
-                  isSelected: _calendarFilter == 'All',
-                  onTap: () => setState(() => _calendarFilter = 'All'),
-                ),
-                const SizedBox(width: 8),
-                RoundedFilterChip(
-                  label: 'Instructional Days',
-                  isSelected: _calendarFilter == 'Instructional',
-                  onTap: () => setState(() => _calendarFilter = 'Instructional'),
-                ),
-                const SizedBox(width: 8),
-                RoundedFilterChip(
-                  label: 'Holidays',
-                  isSelected: _calendarFilter == 'Holidays',
-                  onTap: () => setState(() => _calendarFilter = 'Holidays'),
-                ),
-                const SizedBox(width: 8),
-                RoundedFilterChip(
-                  label: 'Examinations',
-                  isSelected: _calendarFilter == 'Exams',
-                  onTap: () => setState(() => _calendarFilter = 'Exams'),
-                ),
+          ShaderMask(
+            shaderCallback: (rect) => const LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                Colors.white,
+                Colors.white,
+                Colors.transparent,
               ],
+              stops: [0.0, 0.9, 1.0],
+            ).createShader(rect),
+            blendMode: BlendMode.dstIn,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(right: 24),
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  RoundedFilterChip(
+                    label: 'All Events',
+                    isSelected: _calendarFilter == 'All',
+                    onTap: () => setState(() => _calendarFilter = 'All'),
+                  ),
+                  const SizedBox(width: 8),
+                  RoundedFilterChip(
+                    label: 'Instructional Days',
+                    isSelected: _calendarFilter == 'Instructional',
+                    onTap: () => setState(() => _calendarFilter = 'Instructional'),
+                  ),
+                  const SizedBox(width: 8),
+                  RoundedFilterChip(
+                    label: 'Holidays',
+                    isSelected: _calendarFilter == 'Holidays',
+                    onTap: () => setState(() => _calendarFilter = 'Holidays'),
+                  ),
+                  const SizedBox(width: 8),
+                  RoundedFilterChip(
+                    label: 'Examinations',
+                    isSelected: _calendarFilter == 'Exams',
+                    onTap: () => setState(() => _calendarFilter = 'Exams'),
+                  ),
+                ],
+              ),
             ),
           ),
 
@@ -2030,11 +2073,7 @@ class _CampusServiceDetailPageState
 
           Row(
             children: [
-              RoundedEyebrow(
-                _selectedCalendarDate != null
-                    ? 'Events on ${_selectedCalendarDate!.day} ${_monthNames[_selectedCalendarDate!.month]}'
-                    : 'Calendar Events',
-              ),
+              const RoundedEyebrow('Calendar Events'),
               const Spacer(),
               if (_selectedCalendarDate != null)
                 PressableScale(
@@ -2047,7 +2086,7 @@ class _CampusServiceDetailPageState
                       borderRadius: AppRadii.pillBorder,
                     ),
                     child: Text(
-                      'Show all',
+                      'Clear',
                       style: context.meta.copyWith(
                         color: context.colors.onSecondaryContainer,
                         fontWeight: FontWeight.w600,
@@ -2060,54 +2099,144 @@ class _CampusServiceDetailPageState
 
           const SizedBox(height: 12),
 
-          if (displayedDays.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 36),
+          if (entries.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
               child: AppEmptyState(
                 icon: Icons.event_busy_outlined,
                 title: 'No calendar events',
-                description: _selectedCalendarDate != null
-                    ? 'No events scheduled on this day.'
-                    : 'No academic calendar entries match the selected filter.',
-                actionLabel:
-                    _selectedCalendarDate != null ? 'Show All Events' : null,
-                onAction: _selectedCalendarDate != null
-                    ? () => setState(() => _selectedCalendarDate = null)
-                    : null,
+                description:
+                    'No academic calendar entries match the selected filter.',
               ),
             )
           else
             PixelGroupedList(
               children: [
-                for (int i = 0; i < displayedDays.length; i++)
+                for (int i = 0; i < entries.length; i++)
                   Builder(
                     builder: (_) {
-                      final d = displayedDays[i];
-                      final status = context.statusColors;
-                      final dotColor = d.isHoliday
-                          ? status.healthy
-                          : (d.isExamDay
-                              ? status.destructive
-                              : context.colors.primary);
-                      final tone = d.isHoliday
-                          ? BadgeTone.healthy
-                          : (d.isExamDay
+                      final entry = entries[i];
+                      final sem = context.semanticColors;
+                      final colors = context.colors;
+                      final dotColor = entry.isHoliday
+                          ? colors.tertiary
+                          : (entry.isExamDay
+                              ? sem.danger
+                              : (entry.isInstructional
+                                  ? sem.safe
+                                  : colors.secondary));
+                      final tone = entry.isHoliday
+                          ? BadgeTone.accent
+                          : (entry.isExamDay
                               ? BadgeTone.destructive
-                              : BadgeTone.accent);
+                              : (entry.isInstructional
+                                  ? BadgeTone.healthy
+                                  : BadgeTone.neutral));
+
+                      final dateKey = entry.date != null
+                          ? DateTime(
+                              entry.date!.year,
+                              entry.date!.month,
+                              entry.date!.day,
+                            )
+                          : null;
+                      final rowKey = dateKey != null
+                          ? (_calendarRowKeys[dateKey] ??= GlobalKey())
+                          : null;
+                      final isHighlighted = _selectedCalendarDate != null &&
+                          dateKey != null &&
+                          dateKey == _selectedCalendarDate;
+
+                      final showTypeChip = entry.eventType.trim().isNotEmpty &&
+                          !entry.title
+                              .toLowerCase()
+                              .contains(entry.eventType.trim().toLowerCase());
 
                       return PixelGroupedItem(
+                        key: rowKey,
                         index: i,
-                        total: displayedDays.length,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: FlatRow(
-                          showDivider: false,
-                          leading: StatusDot(color: dotColor, size: 8),
-                          title: d.description,
-                          subtitle: '${d.date} · ${d.dayName}',
-                          trailing: StatusBadge(
-                            label: d.eventType,
-                            tone: tone,
-                          ),
+                        total: entries.length,
+                        color: isHighlighted
+                            ? colors.primaryContainer.withValues(alpha: 0.45)
+                            : null,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: isHighlighted
+                                    ? colors.primary
+                                    : colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    entry.date != null
+                                        ? '${entry.date!.day}'
+                                        : '—',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.05,
+                                          color: isHighlighted
+                                              ? colors.onPrimary
+                                              : colors.onSurface,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                  ),
+                                  if (entry.date != null)
+                                    Text(
+                                      DateFormat('EEE', 'en_US')
+                                          .format(entry.date!),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            fontSize: 10,
+                                            height: 1.05,
+                                            color: isHighlighted
+                                                ? colors.onPrimary
+                                                : colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            StatusDot(color: dotColor, size: 7),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                entry.title,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                      color: colors.onSurface,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                              ),
+                            ),
+                            if (showTypeChip) ...[
+                              const SizedBox(width: 8),
+                              StatusBadge(
+                                label: entry.eventType,
+                                tone: tone,
+                              ),
+                            ],
+                          ],
                         ),
                       );
                     },
@@ -2117,6 +2246,73 @@ class _CampusServiceDetailPageState
         ],
       ),
     );
+  }
+
+  String _cleanCalendarTitle(String raw) {
+    return raw
+        .replaceFirst(
+          RegExp(
+            r'^Instructional Day\s*-\s*General\s*\(Semester\)\s*-\s*',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .replaceFirst(
+          RegExp(r'^Instructional Day\s*-\s*', caseSensitive: false),
+          '',
+        )
+        .trim();
+  }
+
+  List<_CalendarDisplayEntry> _groupInstructionalRanges(
+    List<AcademicCalendarDay> days,
+  ) {
+    final sorted = days
+        .map((d) => (day: d, date: _parseCalendarDate(d.date)))
+        .where((e) => e.date != null)
+        .toList()
+      ..sort((a, b) => a.date!.compareTo(b.date!));
+
+    if (sorted.isEmpty) return const [];
+
+    final List<_CalendarDisplayEntry> grouped = [];
+    DateTime rangeStart = sorted.first.date!;
+    DateTime rangeEnd = sorted.first.date!;
+    int count = 1;
+
+    void flush() {
+      final startStr = DateFormat('d MMM', 'en_US').format(rangeStart);
+      final endStr = DateFormat('d MMM', 'en_US').format(rangeEnd);
+      final label = count == 1
+          ? '$startStr · Working day'
+          : '$startStr - $endStr · Working days';
+      grouped.add(
+        _CalendarDisplayEntry(
+          date: rangeStart,
+          title: label,
+          eventType: 'Working',
+          isHoliday: false,
+          isExamDay: false,
+          isInstructional: true,
+        ),
+      );
+    }
+
+    for (int i = 1; i < sorted.length; i++) {
+      final d = sorted[i].date!;
+      final diff = d.difference(rangeEnd).inDays;
+      if (diff <= 1) {
+        rangeEnd = d;
+        count++;
+      } else {
+        flush();
+        rangeStart = d;
+        rangeEnd = d;
+        count = 1;
+      }
+    }
+    flush();
+    return grouped;
   }
 
   Widget _buildSkeleton(BuildContext context) {
@@ -2817,4 +3013,22 @@ class _FacultyDetailSheetState extends State<_FacultyDetailSheet> {
       ],
     );
   }
+}
+
+class _CalendarDisplayEntry {
+  final DateTime? date;
+  final String title;
+  final String eventType;
+  final bool isHoliday;
+  final bool isExamDay;
+  final bool isInstructional;
+
+  const _CalendarDisplayEntry({
+    required this.date,
+    required this.title,
+    required this.eventType,
+    required this.isHoliday,
+    required this.isExamDay,
+    required this.isInstructional,
+  });
 }

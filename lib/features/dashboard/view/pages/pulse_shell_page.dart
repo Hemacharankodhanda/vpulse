@@ -1,7 +1,8 @@
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/haptics.dart';
+import '../../../../core/services/native/quick_actions_service.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../attendance/view/pages/attendance_matrix_page.dart';
 import '../../../campus/view/pages/campus_wallet_page.dart';
@@ -52,7 +53,8 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage>
 
   void _onTabSelected(int index) {
     if (_currentIndex == index) return;
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
+    ref.read(shellTabProvider.notifier).select(index);
     final disableAnimations =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final reverse = index < _currentIndex;
@@ -104,7 +106,11 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    ref.listen<int>(shellTabProvider, (_, next) {
+      if (next != _currentIndex) {
+        _onTabSelected(next);
+      }
+    });
 
     return Scaffold(
       backgroundColor: context.canvasColor,
@@ -139,30 +145,76 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage>
             ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: _onTabSelected,
-        backgroundColor: context.isDark
-            ? colors.surfaceContainer
-            : colors.surfaceContainerLow,
-        indicatorColor: colors.secondaryContainer,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.calendar_today_outlined),
-            selectedIcon: Icon(Icons.calendar_today_rounded),
-            label: 'Timetable',
+      bottomNavigationBar: _buildBottomNav(context),
+    );
+  }
+
+  Widget _buildBottomNav(BuildContext context) {
+    final colors = context.colors;
+    final textTheme = Theme.of(context).textTheme;
+    final barBg = context.isDark
+        ? colors.surfaceContainer
+        : colors.surfaceContainerLow;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: barBg,
+        border: Border(
+          top: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.32),
+            width: 0.5,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.check_circle_outline_rounded),
-            selectedIcon: Icon(Icons.check_circle_rounded),
-            label: 'Attendance',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view_rounded),
-            label: 'Services',
-          ),
-        ],
+        ),
+      ),
+      child: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          height: 66,
+          backgroundColor: barBg,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          indicatorColor: colors.secondaryContainer,
+          indicatorShape: const StadiumBorder(),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          iconTheme: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return IconThemeData(
+              size: 22,
+              color: selected
+                  ? colors.onSecondaryContainer
+                  : colors.onSurfaceVariant,
+            );
+          }),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return textTheme.labelSmall?.copyWith(
+              fontSize: 11.5,
+              letterSpacing: 0.1,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? colors.onSurface : colors.onSurfaceVariant,
+            );
+          }),
+        ),
+        child: NavigationBar(
+          selectedIndex: _currentIndex,
+          onDestinationSelected: _onTabSelected,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.calendar_today_outlined),
+              selectedIcon: Icon(Icons.calendar_today_rounded),
+              label: 'Timetable',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.check_circle_outline_rounded),
+              selectedIcon: Icon(Icons.check_circle_rounded),
+              label: 'Attendance',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.grid_view_outlined),
+              selectedIcon: Icon(Icons.grid_view_rounded),
+              label: 'Services',
+            ),
+          ],
+        ),
       ),
     );
   }

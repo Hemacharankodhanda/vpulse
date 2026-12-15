@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_color_utilities/material_color_utilities.dart';
 
 @immutable
 class StatusColors extends ThemeExtension<StatusColors> {
@@ -163,19 +164,23 @@ extension StatusColorsContext on BuildContext {
       StatusColors.fromColorScheme(Theme.of(this).colorScheme);
 }
 
-/// Derives consistent per-course tonal colors from the active [ColorScheme].
+/// Derives consistent per-course tonal colors from the active [ColorScheme]
+/// using HCT (Hue, Chroma, Tone) and dynamic-scheme harmonization.
 abstract final class CourseColors {
   static Color forCourse(String courseCode, ColorScheme scheme) {
-    final palette = <Color>[
-      scheme.primary,
-      scheme.tertiary,
-      scheme.secondary,
-      Color.lerp(scheme.primary, scheme.tertiary, 0.5) ?? scheme.primary,
-      Color.lerp(scheme.secondary, scheme.primary, 0.5) ?? scheme.secondary,
-      Color.lerp(scheme.tertiary, scheme.secondary, 0.5) ?? scheme.tertiary,
-    ];
-    if (courseCode.isEmpty) return palette.first;
-    final hash = courseCode.codeUnits.fold<int>(0, (acc, c) => acc + c);
-    return palette[hash % palette.length];
+    if (courseCode.isEmpty) return scheme.primary;
+
+    // FNV-1a 32-bit hash for well-distributed hue across similar course codes
+    // (e.g. ECE2003 vs ECE2006).
+    int hash = 0x811c9dc5;
+    for (final unit in courseCode.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0x7fffffff;
+    }
+    final hue = (hash % 360).toDouble();
+    final isDark = scheme.brightness == Brightness.dark;
+    final hct = Hct.from(hue, 44.0, isDark ? 80.0 : 40.0);
+    final harmonized = Blend.harmonize(hct.toInt(), scheme.primary.toARGB32());
+    return Color(harmonized);
   }
 }

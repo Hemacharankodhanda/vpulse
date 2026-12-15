@@ -208,22 +208,20 @@ void main() {
     expect(find.text('NoSQL Databases'), findsOneWidget);
     expect(find.text('CSE3009'), findsOneWidget);
     expect(find.text('Dr. Smith'), findsNothing);
-    expect(find.text('AB2'), findsOneWidget);
-    expect(find.text('101'), findsOneWidget);
+    expect(find.text('AB2 · 101'), findsOneWidget);
 
     // Swipe horizontally to Tuesday (Page 1)
-    await tester.fling(find.byType(PageView), const Offset(-500, 0), 1000);
+    await tester.fling(find.byType(PageView).last, const Offset(-500, 0), 1000);
     await tester.pumpAndSettle();
 
     // Now Tuesday class should be visible
-    expect(find.text('Microprocessors Lab'), findsOneWidget);
+    expect(find.text('Microprocessors Lab'), findsAtLeastNWidgets(1));
     expect(find.text('ECE2014'), findsOneWidget);
     expect(find.text('Prof. Johnson'), findsNothing);
-    expect(find.text('CB'), findsOneWidget);
-    expect(find.text('412'), findsOneWidget);
+    expect(find.text('CB · 412'), findsOneWidget);
 
     // Tapping a class opens the detail bottom sheet with faculty and remaining details
-    await tester.tap(find.text('Microprocessors Lab'));
+    await tester.tap(find.text('Microprocessors Lab').last);
     await tester.pumpAndSettle();
     expect(find.text('Venue'), findsOneWidget);
     expect(find.text('Faculty'), findsOneWidget);
@@ -232,7 +230,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Swipe back to Monday (Page 0)
-    await tester.fling(find.byType(PageView), const Offset(500, 0), 1000);
+    await tester.fling(find.byType(PageView).last, const Offset(500, 0), 1000);
     await tester.pumpAndSettle();
 
     expect(find.text('NoSQL Databases'), findsOneWidget);

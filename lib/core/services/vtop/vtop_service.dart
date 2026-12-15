@@ -511,15 +511,14 @@ class VtopClientService {
     throw const VtopSessionExpiredException('No active VTOP session.');
   }
 
-  Future<List<BiometricLog>> fetchBiometrics(
-    String date, {
+  Future<T> _runAuthenticated<T>({
+    required Future<T> Function(VtopClient client) operation,
     String? username,
     String? password,
   }) async {
     if (_client != null && _isInitialized) {
       try {
-        final records = await _client!.getBiometrics(date);
-        return records;
+        return await operation(_client!);
       } on VtopSessionExpiredException {
         // Stale session, re-authenticate via executeWithRetry below
       } catch (_) {
@@ -530,9 +529,98 @@ class VtopClientService {
       return await executeWithRetry(
         username: username,
         password: password,
-        operation: (client) => client.getBiometrics(date),
+        operation: operation,
       );
     }
     throw const VtopSessionExpiredException('No active VTOP session.');
+  }
+
+  Future<List<BiometricLog>> fetchBiometrics(
+    String date, {
+    String? username,
+    String? password,
+  }) {
+    return _runAuthenticated(
+      username: username,
+      password: password,
+      operation: (client) => client.getBiometrics(date),
+    );
+  }
+
+  Future<List<OutingPass>> fetchOutings({
+    String? username,
+    String? password,
+  }) {
+    return _runAuthenticated(
+      username: username,
+      password: password,
+      operation: (client) => client.getOutings(),
+    );
+  }
+
+  Future<List<PendingFee>> fetchPendingPayments({
+    String? username,
+    String? password,
+  }) {
+    return _runAuthenticated(
+      username: username,
+      password: password,
+      operation: (client) => client.getPendingFees(),
+    );
+  }
+
+  Future<List<FeeReceipt>> fetchPaymentReceipts({
+    String? username,
+    String? password,
+  }) {
+    return _runAuthenticated(
+      username: username,
+      password: password,
+      operation: (client) => client.getFeeReceipts(),
+    );
+  }
+
+  Future<List<AssignmentItem>> fetchDigitalAssignments(
+    String semesterSubId, {
+    String? username,
+    String? password,
+  }) {
+    return _runAuthenticated(
+      username: username,
+      password: password,
+      operation: (client) => client.getDigitalAssignments(semesterSubId),
+    );
+  }
+
+  Future<List<AcademicCalendarDay>> fetchAcademicCalendar(
+    String semesterSubId, {
+    String? username,
+    String? password,
+  }) {
+    return _runAuthenticated(
+      username: username,
+      password: password,
+      operation: (client) => client.getAcademicCalendar(semesterSubId),
+    );
+  }
+
+  Future<FacultyMember?> fetchFacultyDetails({
+    required String empId,
+    String name = '',
+    String designation = '',
+    String school = '',
+    String? username,
+    String? password,
+  }) {
+    return _runAuthenticated(
+      username: username,
+      password: password,
+      operation: (client) => client.getFacultyDetails(
+        empId: empId,
+        name: name,
+        designation: designation,
+        school: school,
+      ),
+    );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -15,15 +16,40 @@ import '../../../../core/common/widgets/shimmer_skeleton.dart';
 import '../../../../core/common/widgets/stat_chip.dart';
 import '../../../../core/common/widgets/stat_ring.dart';
 import '../../../../core/errors/failure.dart';
+import '../../../../core/haptics.dart';
+import '../../../../core/motion.dart';
+import '../../../../core/semantic_colors.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../attendance/model/attendance_item.dart';
+import '../../../attendance/viewmodel/attendance_viewmodel.dart';
+import '../../../course_page/view/pages/course_page_screen.dart';
+import '../../../dashboard/view/widgets/spotlight_sheet.dart';
 import '../../../dashboard/viewmodel/dashboard_viewmodel.dart';
 import '../../../profile/view/pages/profile_page.dart';
 import '../../model/timetable_class.dart';
 import '../../viewmodel/timetable_viewmodel.dart';
+import '../widgets/day_cell.dart';
+import '../widgets/day_ribbon_scrubber.dart';
+import '../widgets/timetable_hero.dart';
+
+String _formatRoomLabel(TimetableClass item) {
+  if (item.roomNo.isNotEmpty) {
+    final block = item.block.replaceAll(' ALL', '').trim();
+    return block.isNotEmpty ? '$block · ${item.roomNo}' : item.roomNo;
+  }
+  final raw = item.venue.trim();
+  if (raw.isEmpty) return '';
+  final idx = raw.indexOf('-');
+  if (idx > 0 && idx < raw.length - 1) {
+    final block = raw.substring(0, idx).trim();
+    final room = raw.substring(idx + 1).trim();
+    return block.isNotEmpty ? '$block · $room' : room;
+  }
+  return raw;
+}
 
 class TimetableSchedulePage extends ConsumerStatefulWidget {
   const TimetableSchedulePage({super.key});
@@ -34,25 +60,73 @@ class TimetableSchedulePage extends ConsumerStatefulWidget {
 }
 
 class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
+  static const int _initialWeekPage = 52;
+  static const int _totalWeekPages = 105;
+
   late final PageController _pageController;
+  late final PageController _weekPageController;
   final Set<int> _animatedDays = <int>{};
+  int _displayedWeekOffset = 0;
+  int _selectedWeekOffset = 0;
+  int? _highlightedDayIndex;
+  int? _highlightedClassIndex;
+  Timer? _highlightTimer;
+  final Map<int, GlobalKey> _activeDayCardKeys = {};
 
   @override
   void initState() {
     super.initState();
     final initialIndex = ref.read(timetableProvider).selectedDayIndex;
     _pageController = PageController(initialPage: initialIndex);
+    _weekPageController = PageController(initialPage: _initialWeekPage);
   }
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
     _pageController.dispose();
+    _weekPageController.dispose();
     super.dispose();
   }
 
-  void _onDayTapped(int index) {
+  void _focusClassFromRibbon(int dayIndex, int classIndex) {
+    setState(() {
+      _highlightedDayIndex = dayIndex;
+      _highlightedClassIndex = classIndex;
+    });
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) {
+        setState(() {
+          _highlightedClassIndex = null;
+        });
+      }
+    });
+
+    final key = _activeDayCardKeys[classIndex];
+    final ctx = key?.currentContext;
+    if (ctx != null) {
+      final disableAnimations =
+          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: 0.12,
+      );
+    }
+  }
+
+  void _onDayTapped(int weekOffset, int index) {
+    Haptics.selectionClick();
+    if (_selectedWeekOffset != weekOffset) {
+      setState(() {
+        _selectedWeekOffset = weekOffset;
+      });
+    }
     if (ref.read(timetableProvider).selectedDayIndex == index) return;
-    HapticFeedback.selectionClick();
     ref.read(timetableProvider.notifier).selectDay(index);
     final disableAnimations =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -64,6 +138,54 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOutCubic,
       );
+    }
+  }
+
+  void _onWeekPageChanged(int pageIndex) {
+    final nextOffset = pageIndex - _initialWeekPage;
+    if (_displayedWeekOffset == nextOffset) return;
+    setState(() {
+      _displayedWeekOffset = nextOffset;
+    });
+  }
+
+  void _jumpToToday() {
+    Haptics.selectionClick();
+    final now = DateTime.now();
+    final todayIndex = (now.weekday - 1).clamp(0, 6);
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    setState(() {
+      _displayedWeekOffset = 0;
+      _selectedWeekOffset = 0;
+    });
+
+    if (_weekPageController.hasClients) {
+      if (disableAnimations) {
+        _weekPageController.jumpToPage(_initialWeekPage);
+      } else {
+        _weekPageController.animateToPage(
+          _initialWeekPage,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
+
+    if (ref.read(timetableProvider).selectedDayIndex != todayIndex) {
+      ref.read(timetableProvider.notifier).selectDay(todayIndex);
+      if (_pageController.hasClients) {
+        if (disableAnimations) {
+          _pageController.jumpToPage(todayIndex);
+        } else {
+          _pageController.animateToPage(
+            todayIndex,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      }
     }
   }
 
@@ -95,6 +217,15 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
       }
     });
 
+    const double toolbarH = 56.0;
+    const double expandedHeaderH = 74.0;
+    final currentClasses = state.currentDayClasses;
+    final bool hasRibbon = currentClasses.isNotEmpty;
+    final double pinnedStripHeaderH = hasRibbon ? 166.0 : 138.0;
+    final todayIndex = (now.weekday - 1).clamp(0, 6);
+    final showTodayChip =
+        _displayedWeekOffset != 0 || state.selectedDayIndex != todayIndex;
+
     return Scaffold(
       backgroundColor: context.canvasColor,
       body: SafeArea(
@@ -102,176 +233,233 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
         child: NestedScrollView(
           headerSliverBuilder: (context, innerBoxIsScrolled) {
             return [
-              SliverOverlapAbsorber(
-                handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
-                sliver: SliverAppBar(
-                  pinned: true,
-                  expandedHeight: 112,
-                  toolbarHeight: 60,
-                  automaticallyImplyLeading: false,
-                  backgroundColor: context.canvasColor,
-                  surfaceTintColor: Colors.transparent,
-                  elevation: 0,
-                  scrolledUnderElevation: 0,
-                  flexibleSpace: LayoutBuilder(
-                    builder: (context, constraints) {
-                      const minExtent = 60.0;
-                      const maxExtent = 112.0;
-                      final collapseT =
-                          ((maxExtent - constraints.maxHeight) /
-                                  (maxExtent - minExtent))
-                              .clamp(0.0, 1.0);
-                      final overlineOpacity =
-                          (1.0 - collapseT * 2.2).clamp(0.0, 1.0);
-
-                      final expandedStyle =
-                          (theme.textTheme.headlineLarge ?? context.pageTitle)
-                              .copyWith(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w500,
-                      );
-                      final collapsedStyle =
-                          (theme.textTheme.titleLarge ?? context.pageTitle)
-                              .copyWith(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w500,
-                      );
-                      final titleStyle = TextStyle.lerp(
-                            expandedStyle,
-                            collapsedStyle,
-                            collapseT,
-                          ) ??
-                          expandedStyle;
-
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.gutter,
+              SliverAppBar(
+                pinned: true,
+                primary: false,
+                expandedHeight: expandedHeaderH,
+                collapsedHeight: toolbarH,
+                toolbarHeight: toolbarH,
+                automaticallyImplyLeading: false,
+                backgroundColor: context.canvasColor,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.gutter - 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RoundedIconButton(
+                          icon: Icons.search_rounded,
+                          tooltip: 'Search courses, rooms & services',
+                          onTap: () => SpotlightSheet.show(context),
                         ),
-                        child: Stack(
-                          children: [
-                            Positioned(
-                              left: 0,
-                              right: 108,
-                              bottom: 12,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (overlineOpacity > 0.02)
-                                    Opacity(
-                                      opacity: overlineOpacity,
-                                      child: Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 4),
-                                        child: Text(
-                                          'ACADEMIC SCHEDULE',
-                                          style: (theme.textTheme.labelMedium ??
-                                                  context.eyebrow)
-                                              .copyWith(
-                                            letterSpacing: 1.2,
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ),
-                                  Text(
-                                    'Timetable',
-                                    style: titleStyle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
+                        const SizedBox(width: 4),
+                        RoundedIconButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Refresh timetable',
+                          onTap: () => ref
+                              .read(dashboardViewModelProvider.notifier)
+                              .refresh(),
+                        ),
+                        if (dashboardState case AsyncData(:final value)) ...[
+                          const SizedBox(width: 4),
+                          PressableScale(
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => ProfilePage(data: value),
+                                ),
+                              );
+                            },
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              child: Center(
+                                child: PixelShapeBadge(
+                                  kind: PixelShapeKind.clover4,
+                                  size: 40,
+                                  backgroundColor: colors.primaryContainer,
+                                  icon: Icons.person_outline_rounded,
+                                  iconSize: 20,
+                                  iconColor: colors.onPrimaryContainer,
+                                ),
                               ),
                             ),
-                            Positioned(
-                              right: 0,
-                              top: 6,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  RoundedIconButton(
-                                    icon: Icons.refresh_rounded,
-                                    tooltip: 'Refresh timetable',
-                                    onTap: () => ref
-                                        .read(
-                                            dashboardViewModelProvider.notifier)
-                                        .refresh(),
-                                  ),
-                                  if (dashboardState
-                                      case AsyncData(:final value)) ...[
-                                    const SizedBox(width: 4),
-                                    PressableScale(
-                                      onTap: () {
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                ProfilePage(data: value),
-                                          ),
-                                        );
-                                      },
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minWidth: 48,
-                                          minHeight: 48,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                flexibleSpace: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final collapseT =
+                        ((expandedHeaderH - constraints.maxHeight) /
+                                (expandedHeaderH - toolbarH))
+                            .clamp(0.0, 1.0);
+                    final overlineOpacity =
+                        (1.0 - collapseT * 2.2).clamp(0.0, 1.0);
+
+                    final expandedStyle =
+                        (theme.textTheme.headlineLarge ?? context.pageTitle)
+                            .copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w500,
+                    );
+                    final collapsedStyle =
+                        (theme.textTheme.titleLarge ?? context.pageTitle)
+                            .copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w500,
+                    );
+                    final titleStyle = TextStyle.lerp(
+                          expandedStyle,
+                          collapsedStyle,
+                          collapseT,
+                        ) ??
+                        expandedStyle;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(
+                        left: AppSpacing.gutter,
+                        right: 120,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (overlineOpacity > 0.02)
+                              ClipRect(
+                                child: Align(
+                                  alignment: Alignment.topLeft,
+                                  heightFactor: overlineOpacity,
+                                  child: Opacity(
+                                    opacity: overlineOpacity,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 2),
+                                      child: Text(
+                                        'ACADEMIC SCHEDULE',
+                                        style: (theme.textTheme.labelMedium ??
+                                                context.eyebrow)
+                                            .copyWith(
+                                          letterSpacing: 1.2,
+                                          color: colors.onSurfaceVariant,
                                         ),
-                                        child: Center(
-                                          child: PixelShapeBadge(
-                                            kind: PixelShapeKind.clover4,
-                                            size: 40,
-                                            backgroundColor:
-                                                colors.primaryContainer,
-                                            icon: Icons.person_outline_rounded,
-                                            iconSize: 20,
-                                            iconColor:
-                                                colors.onPrimaryContainer,
-                                          ),
-                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                  ],
-                                ],
+                                  ),
+                                ),
                               ),
+                            Text(
+                              'Timetable',
+                              style: titleStyle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _WeekDateStrip(
-                        now: now,
-                        selectedDayIndex: state.selectedDayIndex,
-                        weeklyClasses: state.weeklyClasses,
-                        onDayTapped: _onDayTapped,
-                      ),
-                      const SizedBox(height: 12),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.gutter,
-                          2,
-                          AppSpacing.gutter,
-                          10,
+              SliverOverlapAbsorber(
+                handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
+                sliver: SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _PinnedWeekHeaderDelegate(
+                    height: pinnedStripHeaderH,
+                    backgroundColor: context.canvasColor,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 8),
+                        _WeekDateStrip(
+                          now: now,
+                          selectedDayIndex: state.selectedDayIndex,
+                          selectedWeekOffset: _selectedWeekOffset,
+                          initialWeekPage: _initialWeekPage,
+                          totalWeekPages: _totalWeekPages,
+                          weekPageController: _weekPageController,
+                          weeklyClasses: state.weeklyClasses,
+                          onWeekChanged: _onWeekPageChanged,
+                          onDayTapped: _onDayTapped,
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            RoundedEyebrow(state.currentDayName.toUpperCase()),
-                            StatChip(
-                              label: _daySummaryText(state.currentDayClasses),
+                        if (hasRibbon) ...[
+                          const SizedBox(height: 6),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.gutter + 4,
                             ),
-                          ],
+                            child: DayRibbonScrubber(
+                              classes: currentClasses,
+                              isToday: state.selectedDayIndex == todayIndex &&
+                                  _selectedWeekOffset == 0,
+                              now: now,
+                              onClassFocused: (idx) => _focusClassFromRibbon(
+                                state.selectedDayIndex,
+                                idx,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.gutter,
+                          ),
+                          child: SizedBox(
+                            height: 32,
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: RoundedEyebrow(
+                                    state.currentDayName.toUpperCase(),
+                                  ),
+                                ),
+                                if (showTodayChip) ...[
+                                  const SizedBox(width: 8),
+                                  ActionChip(
+                                    onPressed: _jumpToToday,
+                                    label: const Text('Today'),
+                                    shape: const StadiumBorder(),
+                                    side: BorderSide.none,
+                                    backgroundColor:
+                                        colors.surfaceContainerHighest,
+                                    labelStyle:
+                                        theme.textTheme.labelMedium?.copyWith(
+                                      letterSpacing: 0.2,
+                                      color: colors.onSurface,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                ],
+                                const Spacer(),
+                                const SizedBox(width: 8),
+                                StatChip(
+                                  label: _daySummaryText(state.currentDayClasses),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -331,9 +519,13 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                       ),
                       itemCount: TimetableState.dayNames.length,
                       onPageChanged: (index) {
+                        if (_selectedWeekOffset != _displayedWeekOffset) {
+                          setState(() {
+                            _selectedWeekOffset = _displayedWeekOffset;
+                          });
+                        }
                         if (ref.read(timetableProvider).selectedDayIndex !=
                             index) {
-                          HapticFeedback.selectionClick();
                           ref
                               .read(timetableProvider.notifier)
                               .selectDay(index);
@@ -370,9 +562,16 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                             child: _TimetableDayList(
                               dayIndex: dayIndex,
                               dayClasses: dayClasses,
+                              weeklyClasses: state.weeklyClasses,
                               attendanceList: attendanceList,
                               now: now,
                               shouldAnimate: shouldAnimate,
+                              highlightedIndex: _highlightedDayIndex == dayIndex
+                                  ? _highlightedClassIndex
+                                  : null,
+                              cardKeys: dayIndex == state.selectedDayIndex
+                                  ? _activeDayCardKeys
+                                  : null,
                               onClassTap: (c, attendance, isOngoing) =>
                                   _showClassDetailSheet(
                                 context,
@@ -380,6 +579,12 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                                 attendance,
                                 isOngoing: isOngoing,
                                 now: now,
+                              ),
+                              onClassLongPress: (c, attendance) =>
+                                  _showClassQuickActions(
+                                context,
+                                c,
+                                attendance,
                               ),
                             ),
                           ),
@@ -400,6 +605,107 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     return '$label · ${sorted.first.startTime}–${sorted.last.endTime}';
   }
 
+  void _showClassQuickActions(
+    BuildContext context,
+    TimetableClass c,
+    AttendanceItem? attendance,
+  ) {
+    unawaited(Haptics.mediumImpact());
+    final colors = context.colors;
+    final roomText = c.venue.isNotEmpty
+        ? c.venue
+        : [
+            if (c.block.isNotEmpty) c.block.replaceAll(' ALL', '').trim(),
+            if (c.roomNo.isNotEmpty) c.roomNo,
+          ].join(' · ');
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => LiquidGlassSheet(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              c.courseName,
+              style: Theme.of(sheetCtx).textTheme.titleMedium,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (c.courseCode.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                '${c.courseCode} · ${c.startTime}–${c.endTime}',
+                style: Theme.of(sheetCtx).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (roomText.isNotEmpty)
+              ListTile(
+                leading: Icon(Icons.copy_rounded, color: colors.primary),
+                title: Text('Copy room ($roomText)'),
+                onTap: () async {
+                  Navigator.of(sheetCtx).pop();
+                  await Clipboard.setData(ClipboardData(text: roomText));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Copied "$roomText"')),
+                    );
+                  }
+                },
+              ),
+            ListTile(
+              leading: Icon(Icons.menu_book_rounded, color: colors.primary),
+              title: const Text('Open course page'),
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CoursePageScreen(),
+                  ),
+                );
+              },
+            ),
+            if (attendance != null)
+              ListTile(
+                leading: Icon(
+                  Icons.event_busy_rounded,
+                  color: colors.tertiary,
+                ),
+                title: const Text('Simulate skip (+1 class)'),
+                subtitle: Text(
+                  'Projects ${attendance.projectPercentage(additionalMissed: (ref.read(attendanceSimulationProvider).missOffsets[attendance.courseId] ?? 0) + 1).toStringAsFixed(1)}%',
+                ),
+                onTap: () {
+                  Navigator.of(sheetCtx).pop();
+                  Haptics.lightImpact();
+                  final notifier =
+                      ref.read(attendanceSimulationProvider.notifier);
+                  final current = ref
+                          .read(attendanceSimulationProvider)
+                          .missOffsets[attendance.courseId] ??
+                      0;
+                  notifier.setMissOffset(attendance.courseId, current + 1);
+                  final nextPct = attendance.projectPercentage(
+                    additionalMissed: current + 1,
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Simulated skip for ${c.courseCode}: ${nextPct.toStringAsFixed(1)}%',
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showClassDetailSheet(
     BuildContext context,
     TimetableClass c,
@@ -407,10 +713,13 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
     required bool isOngoing,
     required DateTime now,
   }) {
-    unawaited(HapticFeedback.selectionClick());
+    unawaited(Haptics.mediumImpact());
     final colors = context.colors;
-    final status = context.statusColors;
     final durationMins = c.durationMinutes;
+    final formattedRoom = _formatRoomLabel(c);
+    final semTone = attendance != null
+        ? context.semanticColors.forAttendance(attendance.attendancePercentage)
+        : null;
 
     showModalBottomSheet<void>(
       context: context,
@@ -471,17 +780,12 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                     label: 'Time',
                     value: '${c.startTime} – ${c.endTime} (${durationMins}m)',
                   ),
-                  if (c.venue.isNotEmpty || c.roomNo.isNotEmpty) ...[
+                  if (formattedRoom.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     _ClassDetailRow(
                       icon: Icons.location_on_outlined,
                       label: 'Venue',
-                      value: c.venue.isNotEmpty
-                          ? c.venue
-                          : [
-                              if (c.roomNo.isNotEmpty) c.roomNo,
-                              if (c.block.isNotEmpty) c.block,
-                            ].join(' · '),
+                      value: formattedRoom,
                     ),
                   ],
                   if (c.faculty.isNotEmpty) ...[
@@ -505,14 +809,12 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                 ],
               ),
             ),
-            if (attendance != null) ...[
+            if (attendance != null && semTone != null) ...[
               const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: attendance.attendancePercentage >= 75
-                      ? status.healthyContainer
-                      : colors.errorContainer,
+                  color: semTone.container,
                   borderRadius: AppRadii.cardBorder,
                 ),
                 child: Row(
@@ -522,9 +824,8 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                           .clamp(0.0, 1.0),
                       size: 32,
                       strokeWidth: 3.0,
-                      color: attendance.attendancePercentage >= 75
-                          ? status.healthy
-                          : colors.error,
+                      color: semTone.color,
+                      trackColor: colors.surfaceContainerHighest,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -535,9 +836,7 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                             'Attendance · ${attendance.attendancePercentage.toStringAsFixed(1)}% (${attendance.attendedClasses}/${attendance.totalClasses})',
                             style: context.rowTitle.copyWith(
                               fontSize: 13.5,
-                              color: attendance.attendancePercentage >= 75
-                                  ? status.onHealthyContainer
-                                  : colors.onErrorContainer,
+                              color: semTone.onContainer,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -546,10 +845,7 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                                 ? 'Can skip ${attendance.marginToBunk()} more ${attendance.marginToBunk() == 1 ? 'class' : 'classes'}'
                                 : 'Attend ${attendance.classesNeededToReach()} more to reach 75%',
                             style: context.meta.copyWith(
-                              color: (attendance.attendancePercentage >= 75
-                                      ? status.onHealthyContainer
-                                      : colors.onErrorContainer)
-                                  .withValues(alpha: 0.85),
+                              color: semTone.onContainer.withValues(alpha: 0.85),
                             ),
                           ),
                         ],
@@ -559,6 +855,62 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                 ),
               ),
             ],
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (attendance != null)
+                  ActionChip(
+                    avatar: const Icon(Icons.event_busy_rounded, size: 16),
+                    label: const Text('Simulate skip'),
+                    onPressed: () {
+                      Haptics.lightImpact();
+                      final simNotifier =
+                          ref.read(attendanceSimulationProvider.notifier);
+                      final current = ref
+                              .read(attendanceSimulationProvider)
+                              .missOffsets[attendance.courseId] ??
+                          0;
+                      simNotifier.setMissOffset(attendance.courseId, current + 1);
+                      Navigator.of(context).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Simulated skipping 1 ${c.courseCode.isNotEmpty ? c.courseCode : c.courseName} class',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ActionChip(
+                  avatar: const Icon(Icons.menu_book_rounded, size: 16),
+                  label: const Text('Course page'),
+                  onPressed: () {
+                    Haptics.lightImpact();
+                    Navigator.of(context).pop();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const CoursePageScreen(),
+                      ),
+                    );
+                  },
+                ),
+                if (formattedRoom.isNotEmpty)
+                  ActionChip(
+                    avatar: const Icon(Icons.copy_rounded, size: 16),
+                    label: const Text('Copy room'),
+                    onPressed: () {
+                      Haptics.lightImpact();
+                      Clipboard.setData(ClipboardData(text: formattedRoom));
+                      Navigator.of(context).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Copied $formattedRoom')),
+                      );
+                    },
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -566,156 +918,260 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
   }
 }
 
+class _PinnedWeekHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final double height;
+  final Color backgroundColor;
+  final Widget child;
+
+  const _PinnedWeekHeaderDelegate({
+    required this.height,
+    required this.backgroundColor,
+    required this.child,
+  });
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return SizedBox(
+      height: height,
+      child: ColoredBox(
+        color: backgroundColor,
+        child: child,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedWeekHeaderDelegate oldDelegate) {
+    return oldDelegate.height != height ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.child != child;
+  }
+}
+
 class _WeekDateStrip extends StatelessWidget {
   final DateTime now;
   final int selectedDayIndex;
+  final int selectedWeekOffset;
+  final int initialWeekPage;
+  final int totalWeekPages;
+  final PageController weekPageController;
   final Map<String, List<TimetableClass>> weeklyClasses;
-  final ValueChanged<int> onDayTapped;
+  final ValueChanged<int> onWeekChanged;
+  final void Function(int weekOffset, int dayIndex) onDayTapped;
 
   const _WeekDateStrip({
     required this.now,
     required this.selectedDayIndex,
+    required this.selectedWeekOffset,
+    required this.initialWeekPage,
+    required this.totalWeekPages,
+    required this.weekPageController,
     required this.weeklyClasses,
+    required this.onWeekChanged,
     required this.onDayTapped,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
+    final colors = Theme.of(context).colorScheme;
     final disableAnimations =
         MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final currentMonday = now.subtract(Duration(days: now.weekday - 1));
+    final today = DateTime(now.year, now.month, now.day);
+    final currentWeekMonday =
+        today.subtract(Duration(days: today.weekday - 1));
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-        decoration: BoxDecoration(
-          color: context.surfaceColor,
-          borderRadius: BorderRadius.circular(32),
-        ),
-        child: Row(
-          children: [
-            for (int index = 0; index < TimetableState.dayNames.length; index++)
-              Expanded(
-                child: Builder(
-                  builder: (context) {
-                    final dayName = TimetableState.dayNames[index];
-                    final dayDate = currentMonday.add(Duration(days: index));
-                    final isToday = now.day == dayDate.day &&
-                        now.month == dayDate.month &&
-                        now.year == dayDate.year;
-                    final isSelected = selectedDayIndex == index;
-                    final classCount =
-                        (weeklyClasses[dayName] ?? const []).length;
-                    final shortDay = dayName.substring(0, 3);
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+        child: Container(
+          height: 84,
+          decoration: ShapeDecoration(
+            color: colors.surfaceContainerHigh,
+            shape: const StadiumBorder(),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+            child: PageView.builder(
+              controller: weekPageController,
+              itemCount: totalWeekPages,
+              onPageChanged: onWeekChanged,
+              itemBuilder: (context, pageIndex) {
+                final weekOffset = pageIndex - initialWeekPage;
+                final weekMonday =
+                    currentWeekMonday.add(Duration(days: weekOffset * 7));
+                final isSelectedWeek = weekOffset == selectedWeekOffset;
 
-                    final labelColor = isSelected
-                        ? colors.onPrimaryContainer
-                        : isToday
-                            ? colors.primary
-                            : colors.onSurfaceVariant;
-                    final numColor = isSelected
-                        ? colors.onPrimaryContainer
-                        : isToday
-                            ? colors.primary
-                            : colors.onSurface;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      const int count = 7;
+                      final double slotWidth = constraints.maxWidth / count;
+                      final double cellWidth =
+                          math.min(DayCell.width, slotWidth);
+                      final double gap = math.max(
+                        0.0,
+                        (constraints.maxWidth - count * cellWidth) /
+                            (count + 1),
+                      );
+                      final double indicatorLeft =
+                          gap + selectedDayIndex * (cellWidth + gap);
 
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onDayTapped(index),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 54),
-                        child: Center(
-                          child: AnimatedContainer(
-                            duration: disableAnimations
-                                ? Duration.zero
-                                : const Duration(milliseconds: 200),
-                            curve: Curves.easeOutCubic,
-                            width: 46,
-                            height: 54,
-                            decoration: !isSelected && isToday
-                                ? BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: colors.primary,
-                                      width: 1.5,
-                                    ),
-                                  )
-                                : null,
-                            child: CustomPaint(
-                              painter: isSelected
-                                  ? _ScallopCirclePainter(
-                                      color: colors.primaryContainer,
-                                      rotation: 0.0,
-                                    )
-                                  : null,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    shortDay,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontSize: 10,
-                                      height: 1.05,
-                                      fontWeight: isSelected || isToday
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                      color: labelColor,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    '${dayDate.day}',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontSize: 14,
-                                      height: 1.1,
-                                      fontWeight: FontWeight.w600,
-                                      color: numColor,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  if (classCount > 0) ...[
-                                    const SizedBox(height: 3),
-                                    FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          for (int d = 0; d < classCount; d++)
-                                            Container(
-                                              width: 3.0,
-                                              height: 3.0,
-                                              margin:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 0.8,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: colors.onSurfaceVariant,
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
+                      return Stack(
+                        children: [
+                          if (isSelectedWeek)
+                            _SpringSlidingSelection(
+                              targetLeft: indicatorLeft,
+                              width: cellWidth,
+                              height: DayCell.height,
+                              disableAnimations: disableAnimations,
+                              color: colors.primaryContainer,
                             ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              for (int index = 0;
+                                  index < TimetableState.dayNames.length;
+                                  index++)
+                                Builder(
+                                  builder: (context) {
+                                    final dayName =
+                                        TimetableState.dayNames[index];
+                                    final dayDate = weekMonday.add(
+                                      Duration(days: index),
+                                    );
+                                    final isToday = dayDate == today;
+                                    final isPast = dayDate.isBefore(today);
+                                    final isSelected = isSelectedWeek &&
+                                        selectedDayIndex == index;
+                                    final classCount =
+                                        (weeklyClasses[dayName] ?? const [])
+                                            .length;
+                                    final shortDay = dayName.substring(0, 3);
+
+                                    return SizedBox(
+                                      width: cellWidth,
+                                      height: DayCell.height,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: DayCell(
+                                          weekdayLabel: shortDay,
+                                          dayNumber: dayDate.day,
+                                          classCount: classCount,
+                                          isSelected: isSelected,
+                                          isToday: isToday,
+                                          isPast: isPast,
+                                          onTap: () =>
+                                              onDayTapped(weekOffset, index),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                            ],
                           ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
+                        ],
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpringSlidingSelection extends StatefulWidget {
+  final double targetLeft;
+  final double width;
+  final double height;
+  final bool disableAnimations;
+  final Color color;
+
+  const _SpringSlidingSelection({
+    required this.targetLeft,
+    required this.width,
+    required this.height,
+    required this.disableAnimations,
+    required this.color,
+  });
+
+  @override
+  State<_SpringSlidingSelection> createState() =>
+      _SpringSlidingSelectionState();
+}
+
+class _SpringSlidingSelectionState extends State<_SpringSlidingSelection>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController.unbounded(
+      vsync: this,
+      value: widget.targetLeft,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _SpringSlidingSelection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.targetLeft != widget.targetLeft) {
+      if (widget.disableAnimations) {
+        _controller.value = widget.targetLeft;
+      } else {
+        _controller.animateWith(
+          AppSprings.simulation(
+            spring: AppSprings.snappy,
+            start: _controller.value,
+            end: widget.targetLeft,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        return Positioned(
+          left: _controller.value,
+          top: 0,
+          width: widget.width,
+          height: widget.height,
+          child: child!,
+        );
+      },
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: widget.color,
+          shape: const StadiumBorder(),
         ),
       ),
     );
@@ -725,22 +1181,33 @@ class _WeekDateStrip extends StatelessWidget {
 class _TimetableDayList extends StatelessWidget {
   final int dayIndex;
   final List<TimetableClass> dayClasses;
+  final Map<String, List<TimetableClass>> weeklyClasses;
   final List<AttendanceItem> attendanceList;
   final DateTime now;
   final bool shouldAnimate;
+  final int? highlightedIndex;
+  final Map<int, GlobalKey>? cardKeys;
   final void Function(
     TimetableClass c,
     AttendanceItem? attendance,
     bool isOngoing,
   ) onClassTap;
+  final void Function(
+    TimetableClass c,
+    AttendanceItem? attendance,
+  )? onClassLongPress;
 
   const _TimetableDayList({
     required this.dayIndex,
     required this.dayClasses,
+    required this.weeklyClasses,
     required this.attendanceList,
     required this.now,
     required this.shouldAnimate,
+    this.highlightedIndex,
+    this.cardKeys,
     required this.onClassTap,
+    this.onClassLongPress,
   });
 
   AttendanceItem? _matchAttendance(TimetableClass c) {
@@ -763,6 +1230,48 @@ class _TimetableDayList extends StatelessWidget {
   Widget build(BuildContext context) {
     final overlapHandle =
         NestedScrollView.sliverOverlapAbsorberHandleFor(context);
+    final todayIndex = (now.weekday - 1).clamp(0, 6);
+    final todayName = TimetableState.dayNames[todayIndex];
+    final isTodayTab = dayIndex == todayIndex;
+    final currentMinutes = now.hour * 60 + now.minute;
+
+    TimetableClass? heroTarget;
+    bool heroIsOngoing = false;
+    if (isTodayTab) {
+      for (final c in dayClasses) {
+        if (c.isOngoingAt(now, todayName)) {
+          heroTarget = c;
+          heroIsOngoing = true;
+          break;
+        }
+        if (heroTarget == null && currentMinutes < c.startMinutes) {
+          heroTarget = c;
+        }
+      }
+    }
+
+    final Widget? heroSliver = isTodayTab
+        ? SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.gutter,
+              10,
+              AppSpacing.gutter,
+              4,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: TimetableHeroCard(
+                weeklyClasses: weeklyClasses,
+                onTapCurrentOrNext: heroTarget == null
+                    ? null
+                    : () => onClassTap(
+                          heroTarget!,
+                          _matchAttendance(heroTarget),
+                          heroIsOngoing,
+                        ),
+              ),
+            ),
+          )
+        : null;
 
     if (dayClasses.isEmpty) {
       return CustomScrollView(
@@ -771,14 +1280,15 @@ class _TimetableDayList extends StatelessWidget {
         ),
         slivers: [
           SliverOverlapInjector(handle: overlapHandle),
-          const SliverPadding(
+          ?heroSliver,
+          SliverPadding(
             padding: EdgeInsets.fromLTRB(
               AppSpacing.gutter,
-              24,
+              16,
               AppSpacing.gutter,
-              32,
+              MediaQuery.paddingOf(context).bottom + 104,
             ),
-            sliver: SliverToBoxAdapter(
+            sliver: const SliverToBoxAdapter(
               child: AppEmptyState(
                 icon: Icons.event_available_outlined,
                 title: 'No classes scheduled',
@@ -790,11 +1300,6 @@ class _TimetableDayList extends StatelessWidget {
         ],
       );
     }
-
-    final todayIndex = (now.weekday - 1).clamp(0, 6);
-    final todayName = TimetableState.dayNames[todayIndex];
-    final isTodayTab = dayIndex == todayIndex;
-    final currentMinutes = now.hour * 60 + now.minute;
 
     int? nextClassIndex;
     if (isTodayTab) {
@@ -815,12 +1320,13 @@ class _TimetableDayList extends StatelessWidget {
       ),
       slivers: [
         SliverOverlapInjector(handle: overlapHandle),
+        ?heroSliver,
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpacing.gutter,
             10,
             AppSpacing.gutter,
-            32,
+            MediaQuery.paddingOf(context).bottom + 104,
           ),
           sliver: SliverList.builder(
             itemCount: dayClasses.length,
@@ -843,13 +1349,18 @@ class _TimetableDayList extends StatelessWidget {
                   currentMinutes < nextClass!.startMinutes;
 
               Widget cardWidget = _TimetableClassCard(
+                key: cardKeys?.putIfAbsent(index, () => GlobalKey()),
                 item: c,
                 isOngoing: isOngoing,
                 isNext: isNext,
                 isPast: isPast,
+                isHighlighted: highlightedIndex == index,
                 now: now,
                 currentMinutes: currentMinutes,
                 onTap: () => onClassTap(c, attendance, isOngoing),
+                onLongPress: onClassLongPress == null
+                    ? null
+                    : () => onClassLongPress!(c, attendance),
               );
 
               if (shouldAnimate) {
@@ -904,44 +1415,32 @@ class _TimetableClassCard extends StatelessWidget {
   final bool isOngoing;
   final bool isNext;
   final bool isPast;
+  final bool isHighlighted;
   final DateTime now;
   final int currentMinutes;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const _TimetableClassCard({
+    super.key,
     required this.item,
     required this.isOngoing,
     required this.isNext,
     required this.isPast,
+    this.isHighlighted = false,
     required this.now,
     required this.currentMinutes,
     required this.onTap,
+    this.onLongPress,
   });
 
-  ({String primary, String secondary}) _roomParts() {
-    if (item.roomNo.isNotEmpty) {
-      return (
-        primary: item.roomNo,
-        secondary: item.block.replaceAll(' ALL', '').trim(),
-      );
-    }
-    final raw = item.venue.trim();
-    if (raw.isEmpty) return (primary: '', secondary: '');
-    final idx = raw.indexOf('-');
-    if (idx > 0 && idx < raw.length - 1) {
-      return (
-        primary: raw.substring(idx + 1).trim(),
-        secondary: raw.substring(0, idx).trim(),
-      );
-    }
-    return (primary: raw, secondary: '');
-  }
+  String _roomLabel() => _formatRoomLabel(item);
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
-    final room = _roomParts();
+    final roomLabel = _roomLabel();
     final courseAccent = CourseColors.forCourse(item.courseCode, colors);
     final remainingMinutes = (item.endMinutes - currentMinutes).clamp(0, 300);
 
@@ -953,7 +1452,13 @@ class _TimetableClassCard extends StatelessWidget {
 
     Widget card = AppCard(
       onTap: onTap,
-      variant: isOngoing ? AppCardVariant.primary : AppCardVariant.surface,
+      onLongPress: onLongPress,
+      variant: isOngoing
+          ? AppCardVariant.primary
+          : isHighlighted
+              ? AppCardVariant.elevated
+              : AppCardVariant.surface,
+      tintColor: isHighlighted && !isOngoing ? colors.primary : null,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1059,7 +1564,7 @@ class _TimetableClassCard extends StatelessWidget {
                 ),
               ),
 
-              if (room.primary.isNotEmpty) ...[
+              if (roomLabel.isNotEmpty) ...[
                 const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1072,39 +1577,17 @@ class _TimetableClassCard extends StatelessWidget {
                         : colors.surfaceContainerHighest,
                     shape: const StadiumBorder(),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (room.secondary.isNotEmpty) ...[
-                        Text(
-                          room.secondary,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            letterSpacing: 0.3,
-                            color: isOngoing
-                                ? colors.onPrimaryContainer
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                        Text(
-                          ' · ',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            letterSpacing: 0,
-                            color: isOngoing
-                                ? colors.onPrimaryContainer
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                      Text(
-                        room.primary,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          letterSpacing: 0.3,
-                          color: isOngoing
-                              ? colors.onPrimaryContainer
-                              : colors.onSurface,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    roomLabel,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      letterSpacing: 0.3,
+                      color: isOngoing
+                          ? colors.onPrimaryContainer
+                          : colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -1199,36 +1682,6 @@ class _TimetableGapRow extends StatelessWidget {
     }
     return row;
   }
-}
-
-class _ScallopCirclePainter extends CustomPainter {
-  final Color color;
-  final double rotation;
-
-  const _ScallopCirclePainter({
-    required this.color,
-    required this.rotation,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = PixelShapePath.build(
-      PixelShapeKind.scallop12,
-      size,
-      rotation: rotation,
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill
-        ..isAntiAlias = true,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _ScallopCirclePainter old) =>
-      old.color != color || old.rotation != rotation;
 }
 
 class _ClassDetailRow extends StatelessWidget {

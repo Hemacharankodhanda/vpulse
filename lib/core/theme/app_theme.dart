@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../semantic_colors.dart';
+import 'app_shape.dart';
 import 'radii.dart';
 import 'status_colors.dart';
 import 'theme_provider.dart';
@@ -61,7 +64,7 @@ abstract final class AppTheme {
   static ThemeData fromColorScheme(ColorScheme scheme) {
     final isDark = scheme.brightness == Brightness.dark;
     final baseTheme = isDark ? ThemeData.dark() : ThemeData.light();
-    final baseTextTheme = GoogleFonts.outfitTextTheme(baseTheme.textTheme);
+    final baseTextTheme = GoogleFonts.robotoFlexTextTheme(baseTheme.textTheme);
 
     final primaryText = scheme.onSurface;
     final secondaryText = scheme.onSurfaceVariant;
@@ -166,6 +169,7 @@ abstract final class AppTheme {
     );
 
     final statusColors = StatusColors.fromColorScheme(scheme);
+    final semanticColors = SemanticColors.fromColorScheme(scheme);
     final scaffoldBg = isDark ? scheme.surface : scheme.surfaceContainerLowest;
     final cardBg = isDark ? scheme.surfaceContainer : scheme.surfaceContainerLowest;
 
@@ -175,6 +179,11 @@ abstract final class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: scaffoldBg,
       textTheme: textTheme,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: scaffoldBg,
         surfaceTintColor: Colors.transparent,
@@ -182,14 +191,19 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         foregroundColor: scheme.onSurface,
         titleTextStyle: textTheme.titleLarge,
+        systemOverlayStyle: (isDark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark)
+            .copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+        ),
       ),
       cardTheme: CardThemeData(
         color: cardBg,
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: const RoundedRectangleBorder(
-          borderRadius: AppRadii.cardBorder,
-        ),
+        shape: AppShape.card(),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: isDark ? scheme.surfaceContainer : scheme.surfaceContainerLow,
@@ -332,6 +346,7 @@ abstract final class AppTheme {
       ),
       extensions: <ThemeExtension<dynamic>>[
         statusColors,
+        semanticColors,
       ],
     );
   }

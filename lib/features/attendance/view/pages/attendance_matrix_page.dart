@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/common/widgets/app_card.dart';
 import '../../../../core/common/widgets/app_empty_state.dart';
 import '../../../../core/common/widgets/error_panel.dart';
@@ -17,6 +17,8 @@ import '../../../../core/common/widgets/shimmer_skeleton.dart';
 import '../../../../core/common/widgets/stat_chip.dart';
 import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/errors/failure.dart';
+import '../../../../core/haptics.dart';
+import '../../../../core/semantic_colors.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/tokens.dart';
@@ -27,30 +29,50 @@ enum AttendanceCategory { theory, lab }
 
 const double _kAttendanceThreshold = 75.0;
 const double _kNearLimitBuffer = 3.0;
+const double _kSummaryWarningWindow = 5.0;
 
-({Color accent, Color container, Color onContainer}) _attendanceTone(
-  ColorScheme colors,
-  double percentage,
-) {
-  if (percentage < _kAttendanceThreshold) {
-    return (
-      accent: colors.error,
-      container: colors.errorContainer,
-      onContainer: colors.onErrorContainer,
-    );
+DateTime? _parseRegisterDate(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  for (final fmt in const ['d-MMM-yyyy', 'dd-MMM-yyyy', 'yyyy-MM-dd', 'dd/MM/yyyy', 'd/M/yyyy']) {
+    try {
+      return DateFormat(fmt, 'en_US').parseStrict(trimmed);
+    } catch (_) {}
   }
-  if (percentage < _kAttendanceThreshold + _kNearLimitBuffer) {
-    return (
-      accent: colors.tertiary,
-      container: colors.tertiaryContainer,
-      onContainer: colors.onTertiaryContainer,
-    );
+  return DateTime.tryParse(trimmed);
+}
+
+String _formatRegisterDate(String raw) {
+  final dt = _parseRegisterDate(raw);
+  if (dt == null) return raw;
+  return DateFormat('EEE, d MMM', 'en_US').format(dt);
+}
+
+String _formatRegisterTime(String raw, String slot) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return slot.isNotEmpty ? 'Slot $slot' : '-';
   }
-  return (
-    accent: colors.primary,
-    container: colors.primaryContainer,
-    onContainer: colors.onPrimaryContainer,
-  );
+  // Strip leading weekday prefix like "MON / 09:00 - 09:50"
+  final slashIdx = trimmed.indexOf('/');
+  final timePart =
+      slashIdx != -1 ? trimmed.substring(slashIdx + 1).trim() : trimmed;
+  final match = RegExp(
+    r'(\d{1,2}:\d{2})\s*(?:AM|PM)?\s*[-–to]+\s*(\d{1,2}:\d{2})\s*(?:AM|PM)?',
+    caseSensitive: false,
+  ).firstMatch(timePart);
+  if (match != null) {
+    String stripLeadingZero(String t) =>
+        t.startsWith('0') && t.length > 4 ? t.substring(1) : t;
+    return '${stripLeadingZero(match.group(1)!)}-${stripLeadingZero(match.group(2)!)}';
+  }
+  return timePart;
+}
+
+String _monthHeaderForDate(String raw) {
+  final dt = _parseRegisterDate(raw);
+  if (dt == null) return 'Other';
+  return DateFormat('MMMM yyyy', 'en_US').format(dt);
 }
 
 int _projectedMarginToBunk(int attended, int total, {double target = 75.0}) {
@@ -108,7 +130,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
 
   void _onCategoryTapped(AttendanceCategory category) {
     if (_selectedCategory == category) return;
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     setState(() {
       _selectedCategory = category;
     });
@@ -195,13 +217,13 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
     AttendanceItem? closestCourse;
     double bestDistance = double.infinity;
     for (final a in list) {
-      final distance = (a.attendancePercentage - _kAttendanceThreshold).abs();
-      if (closestCourse == null ||
-          distance < bestDistance ||
-          (distance == bestDistance &&
-              a.attendancePercentage < closestCourse.attendancePercentage)) {
-        closestCourse = a;
-        bestDistance = distance;
+      if (a.totalClasses > 0 &&
+          a.attendancePercentage <= _kAttendanceThreshold + _kSummaryWarningWindow) {
+        final distance = (a.attendancePercentage - _kAttendanceThreshold).abs();
+        if (closestCourse == null || distance < bestDistance) {
+          closestCourse = a;
+          bestDistance = distance;
+        }
       }
     }
 
@@ -225,111 +247,141 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ScreenHeader(
-          overline: 'ACADEMIC COMPLIANCE',
-          title: 'Attendance',
-          action: RoundedIconButton(
-            icon: Icons.refresh_rounded,
-            tooltip: 'Refresh attendance',
-            onTap: () =>
-                ref.read(attendanceViewModelProvider.notifier).refresh(),
-          ),
-        ),
-
-        if (list.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
-            child: _AttendanceSummaryCard(
-              overallPct: overallPct,
-              courseCount: list.length,
-              closestCourse: closestCourse,
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
-          child: SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<AttendanceCategory>(
-              segments: const [
-                ButtonSegment<AttendanceCategory>(
-                  value: AttendanceCategory.theory,
-                  label: Text('Theory'),
+        Container(
+          color: context.canvasColor,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ScreenHeader(
+                overline: 'ACADEMIC COMPLIANCE',
+                title: 'Attendance',
+                action: RoundedIconButton(
+                  icon: Icons.refresh_rounded,
+                  tooltip: 'Refresh attendance',
+                  onTap: () =>
+                      ref.read(attendanceViewModelProvider.notifier).refresh(),
                 ),
-                ButtonSegment<AttendanceCategory>(
-                  value: AttendanceCategory.lab,
-                  label: Text('Lab'),
+              ),
+              if (list.isNotEmpty) ...[
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+                  child: _AttendanceSummaryCard(
+                    overallPct: overallPct,
+                    courseCount: list.length,
+                    closestCourse: closestCourse,
+                  ),
                 ),
+                const SizedBox(height: 14),
               ],
-              selected: {_selectedCategory},
-              onSelectionChanged: (selection) {
-                if (selection.isNotEmpty) {
-                  _onCategoryTapped(selection.first);
-                }
-              },
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        Expanded(
-          child: PixelRefreshIndicator(
-            onRefresh: () =>
-                ref.read(attendanceViewModelProvider.notifier).refresh(),
-            color: colors.primary,
-            backgroundColor: context.surfaceColor,
-            child: list.isEmpty
-                ? ListView(
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
-                    ),
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.gutter,
-                      32,
-                      AppSpacing.gutter,
-                      32,
-                    ),
-                    children: const [
-                      AppEmptyState(
-                        icon: Icons.assignment_turned_in_outlined,
-                        title: 'No attendance records',
-                        description:
-                            'Attendance records for the current semester have not been registered yet.',
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<AttendanceCategory>(
+                    segments: const [
+                      ButtonSegment<AttendanceCategory>(
+                        value: AttendanceCategory.theory,
+                        label: Text('Theory'),
+                      ),
+                      ButtonSegment<AttendanceCategory>(
+                        value: AttendanceCategory.lab,
+                        label: Text('Lab'),
                       ),
                     ],
-                  )
-                : PageView(
-                    controller: _pageController,
-                    physics: const AlwaysScrollableScrollPhysics(
-                      parent: BouncingScrollPhysics(),
-                    ),
-                    onPageChanged: (index) {
-                      final newCategory = AttendanceCategory.values[index];
-                      if (_selectedCategory != newCategory) {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _selectedCategory = newCategory;
-                        });
+                    selected: {_selectedCategory},
+                    onSelectionChanged: (selection) {
+                      if (selection.isNotEmpty) {
+                        _onCategoryTapped(selection.first);
                       }
                     },
-                    children: [
-                      _buildCategoryListView(
-                        context,
-                        courses: theoryList,
-                        categoryPct: theoryPct,
-                        category: AttendanceCategory.theory,
-                      ),
-                      _buildCategoryListView(
-                        context,
-                        courses: labList,
-                        categoryPct: labPct,
-                        category: AttendanceCategory.lab,
-                      ),
-                    ],
                   ),
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+          ),
+        ),
+
+        Expanded(
+          child: Stack(
+            children: [
+              PixelRefreshIndicator(
+                onRefresh: () =>
+                    ref.read(attendanceViewModelProvider.notifier).refresh(),
+                color: colors.primary,
+                backgroundColor: context.surfaceColor,
+                child: list.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.gutter,
+                          32,
+                          AppSpacing.gutter,
+                          32,
+                        ),
+                        children: const [
+                          AppEmptyState(
+                            icon: Icons.assignment_turned_in_outlined,
+                            title: 'No attendance records',
+                            description:
+                                'Attendance records for the current semester have not been registered yet.',
+                          ),
+                        ],
+                      )
+                    : PageView(
+                        controller: _pageController,
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        onPageChanged: (index) {
+                          final newCategory = AttendanceCategory.values[index];
+                          if (_selectedCategory != newCategory) {
+                            setState(() {
+                              _selectedCategory = newCategory;
+                            });
+                          }
+                        },
+                        children: [
+                          _buildCategoryListView(
+                            context,
+                            courses: theoryList,
+                            categoryPct: theoryPct,
+                            category: AttendanceCategory.theory,
+                          ),
+                          _buildCategoryListView(
+                            context,
+                            courses: labList,
+                            categoryPct: labPct,
+                            category: AttendanceCategory.lab,
+                          ),
+                        ],
+                      ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 16,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          context.canvasColor,
+                          context.canvasColor.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -372,11 +424,11 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpacing.gutter,
-          4,
+          16,
           AppSpacing.gutter,
-          32,
+          MediaQuery.paddingOf(context).bottom + 104,
         ),
         itemCount: courses.length + 1,
         itemBuilder: (context, idx) {
@@ -476,7 +528,11 @@ class _AttendanceSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
-    final tone = _attendanceTone(colors, overallPct);
+    final tone = context.semanticColors.forAttendance(
+      overallPct,
+      threshold: _kAttendanceThreshold,
+      cautionBuffer: _kNearLimitBuffer,
+    );
 
     return AppCard.elevated(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
@@ -518,17 +574,17 @@ class _AttendanceSummaryCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (closestCourse != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    'Closest to limit: ${closestCourse!.courseName}, ${closestCourse!.attendancePercentage.round()}%',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                const SizedBox(height: 6),
+                Text(
+                  closestCourse != null
+                      ? 'Closest to limit: ${closestCourse!.courseName}, ${closestCourse!.attendancePercentage.round()}%'
+                      : 'All courses safe',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
-                ],
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),
@@ -538,7 +594,7 @@ class _AttendanceSummaryCard extends StatelessWidget {
   }
 }
 
-class _CourseAttendanceRow extends ConsumerWidget {
+class _CourseAttendanceRow extends ConsumerStatefulWidget {
   final AttendanceItem item;
 
   const _CourseAttendanceRow({
@@ -546,7 +602,16 @@ class _CourseAttendanceRow extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CourseAttendanceRow> createState() =>
+      _CourseAttendanceRowState();
+}
+
+class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
+  bool _whatIfExpanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
     final simState = ref.watch(attendanceSimulationProvider);
     final missOffset = simState.missOffsets[item.courseId] ?? 0;
     final attendOffset = simState.attendOffsets[item.courseId] ?? 0;
@@ -561,13 +626,26 @@ class _CourseAttendanceRow extends ConsumerWidget {
 
     final colors = context.colors;
     final theme = Theme.of(context);
-    final tone = _attendanceTone(colors, projectedPct);
+    final tone = context.semanticColors.forAttendance(
+      projectedPct,
+      threshold: _kAttendanceThreshold,
+      cautionBuffer: _kNearLimitBuffer,
+    );
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     final String statusLabel = _actionableAttendanceMessage(
       projectedAttended,
       projectedTotal,
       projectedPct,
     );
+
+    final int bunkBudget = item.marginToBunk(target: _kAttendanceThreshold);
+    const int maxVisiblePips = 8;
+    final int visiblePips = bunkBudget.clamp(0, maxVisiblePips);
+    final int overflowPips =
+        bunkBudget > maxVisiblePips ? bunkBudget - maxVisiblePips : 0;
+    final int sliderMax = math.max(10, bunkBudget + 4);
 
     return AppCard(
       onTap: () => _showCourseDetailSheet(context, ref, item),
@@ -650,17 +728,149 @@ class _CourseAttendanceRow extends ConsumerWidget {
             value: (projectedPct / 100.0).clamp(0.0, 1.0),
             height: 8,
             duration: const Duration(milliseconds: 400),
-            color: tone.accent,
+            color: tone.color,
             trackColor: colors.surfaceContainerHighest,
             haloColor: context.surfaceColor,
             threshold: 0.75,
             thresholdColor: colors.onSurface,
           ),
           const SizedBox(height: 10),
-          StatChip(
-            label: statusLabel,
-            backgroundColor: tone.container,
-            foregroundColor: tone.onContainer,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (visiblePips > 0) ...[
+                      for (int p = 0; p < visiblePips; p++)
+                        _BunkPip(
+                          isSkipped: missOffset >= p + 1,
+                          activeColor: tone.color,
+                          inactiveColor: colors.surfaceContainerHighest,
+                          onTap: () {
+                            Haptics.lightImpact();
+                            final notifier =
+                                ref.read(attendanceSimulationProvider.notifier);
+                            if (missOffset == p + 1) {
+                              notifier.setMissOffset(item.courseId, 0);
+                            } else {
+                              notifier.setMissOffset(item.courseId, p + 1);
+                            }
+                          },
+                        ),
+                      if (overflowPips > 0)
+                        Text(
+                          '+$overflowPips',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
+                    StatChip(
+                      label: statusLabel,
+                      backgroundColor: tone.container,
+                      foregroundColor: tone.onContainer,
+                    ),
+                  ],
+                ),
+              ),
+              if (hasSimulation)
+                TextButton(
+                  onPressed: () {
+                    Haptics.lightImpact();
+                    ref
+                        .read(attendanceSimulationProvider.notifier)
+                        .reset(item.courseId);
+                  },
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: const Text('Reset'),
+                ),
+              IconButton(
+                tooltip: 'What-if skip simulator',
+                onPressed: () {
+                  Haptics.selectionClick();
+                  setState(() => _whatIfExpanded = !_whatIfExpanded);
+                },
+                icon: Icon(
+                  _whatIfExpanded
+                      ? Icons.expand_less_rounded
+                      : Icons.tune_rounded,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          AnimatedSize(
+            duration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            child: !_whatIfExpanded
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest
+                            .withValues(alpha: 0.55),
+                        borderRadius: AppRadii.innerBorder,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'If I skip $missOffset more ${missOffset == 1 ? 'class' : 'classes'}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurface,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${projectedPct.toStringAsFixed(1)}%',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  letterSpacing: 0.2,
+                                  color: tone.color,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Slider(
+                            value: missOffset.clamp(0, sliderMax).toDouble(),
+                            min: 0,
+                            max: sliderMax.toDouble(),
+                            divisions: sliderMax,
+                            activeColor: tone.color,
+                            onChanged: (value) {
+                              final next = value.round();
+                              if (next != missOffset) {
+                                Haptics.selectionClick();
+                                ref
+                                    .read(attendanceSimulationProvider.notifier)
+                                    .setMissOffset(item.courseId, next);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -672,11 +882,55 @@ class _CourseAttendanceRow extends ConsumerWidget {
     WidgetRef ref,
     AttendanceItem course,
   ) {
+    Haptics.mediumImpact();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _CourseDetailSheet(course: course),
+    );
+  }
+}
+
+class _BunkPip extends StatelessWidget {
+  final bool isSkipped;
+  final Color activeColor;
+  final Color inactiveColor;
+  final VoidCallback onTap;
+
+  const _BunkPip({
+    required this.isSkipped,
+    required this.activeColor,
+    required this.inactiveColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 1),
+        child: AnimatedContainer(
+          duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          width: 14,
+          height: 8,
+          decoration: ShapeDecoration(
+            color: isSkipped
+                ? activeColor.withValues(alpha: 0.32)
+                : activeColor,
+            shape: StadiumBorder(
+              side: isSkipped
+                  ? BorderSide(color: activeColor, width: 1.2)
+                  : BorderSide.none,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -700,7 +954,15 @@ class _CourseDetailSheet extends ConsumerWidget {
     final projectedTotal = course.totalClasses + attendOffset + missOffset;
 
     final colors = context.colors;
-    final tone = _attendanceTone(colors, projectedPct);
+    final sem = context.semanticColors;
+    final tone = sem.forAttendance(
+      projectedPct,
+      threshold: _kAttendanceThreshold,
+      cautionBuffer: _kNearLimitBuffer,
+    );
+    final hasSimulation = missOffset > 0 || attendOffset > 0;
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final actionableMsg = _actionableAttendanceMessage(
       projectedAttended,
       projectedTotal,
@@ -774,52 +1036,146 @@ class _CourseDetailSheet extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            '${projectedPct.toStringAsFixed(1)}%',
-                            style: context.keyNumber.copyWith(
-                              color: tone.accent,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          CustomPaint(
-                            size: const Size(18, 18),
-                            painter: AttendanceCirclePainter(
-                              percentage: projectedPct,
-                              greenColor: tone.accent,
-                              redColor: colors.error,
-                              strokeWidth: 2.2,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '$projectedAttended / $projectedTotal',
-                            style: context.secondary.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: context.textPrimaryColor,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'classes attended',
-                              overflow: TextOverflow.ellipsis,
-                              style: context.meta,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'After: ${projectedPct.toStringAsFixed(1)}% · $actionableMsg',
-                        style: TextStyle(
-                          fontFamily: context.rowTitle.fontFamily,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: tone.accent,
-                        ),
+                      TweenAnimationBuilder<Color?>(
+                        tween: ColorTween(end: tone.color),
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : const Duration(milliseconds: 240),
+                        builder: (context, animatedTone, _) {
+                          final activeColor = animatedTone ?? tone.color;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: AnimatedSwitcher(
+                                      duration: disableAnimations
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 220),
+                                      child: hasSimulation
+                                          ? Row(
+                                              key: const ValueKey('delta'),
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  '${course.attendancePercentage.toStringAsFixed(1)}% → ',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleLarge
+                                                      ?.copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant,
+                                                        fontFeatures: const [
+                                                          FontFeature
+                                                              .tabularFigures(),
+                                                        ],
+                                                      ),
+                                                ),
+                                                RollingText(
+                                                  '${projectedPct.toStringAsFixed(1)}%',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .headlineSmall
+                                                      ?.copyWith(
+                                                        color: activeColor,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        fontFeatures: const [
+                                                          FontFeature
+                                                              .tabularFigures(),
+                                                        ],
+                                                      ),
+                                                ),
+                                              ],
+                                            )
+                                          : RollingText(
+                                              '${projectedPct.toStringAsFixed(1)}%',
+                                              key: const ValueKey('single'),
+                                              style: context.keyNumber.copyWith(
+                                                color: activeColor,
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(
+                                      begin: 0.0,
+                                      end: projectedPct,
+                                    ),
+                                    duration: disableAnimations
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 400),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (context, animatedPct, _) {
+                                      return CustomPaint(
+                                        size: const Size(22, 22),
+                                        painter: AttendanceCirclePainter(
+                                          percentage: animatedPct,
+                                          greenColor: activeColor,
+                                          redColor:
+                                              colors.surfaceContainerHighest,
+                                          strokeWidth: 2.8,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    '$projectedAttended / $projectedTotal',
+                                    style: context.secondary.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: context.textPrimaryColor,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      'classes attended',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.meta,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'After: ${projectedPct.toStringAsFixed(1)}% · $actionableMsg',
+                                      style: TextStyle(
+                                        fontFamily: context.rowTitle.fontFamily,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: activeColor,
+                                      ),
+                                    ),
+                                  ),
+                                  if (hasSimulation)
+                                    TextButton(
+                                      onPressed: () {
+                                        Haptics.lightImpact();
+                                        ref
+                                            .read(attendanceSimulationProvider
+                                                .notifier)
+                                            .reset(course.courseId);
+                                      },
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                        ),
+                                      ),
+                                      child: const Text('Reset'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 10),
 
@@ -982,98 +1338,11 @@ class _CourseDetailSheet extends ConsumerWidget {
                               style: context.meta,
                             ),
                           )
-                        : ListView.separated(
-                            controller: scrollController,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.gutter,
-                              vertical: 4,
-                            ),
-                            itemCount: value.length,
-                            separatorBuilder: (context, index) => Divider(
-                              height: 1,
-                              thickness: 0.5,
-                              color: context.hairlineColor,
-                            ),
-                            itemBuilder: (context, index) {
-                              final rec = value[index];
-                              final isPresent = rec.isPresent;
-                              final isAbsent = rec.isAbsent;
-                              final isOnDuty = rec.isOnDuty;
-                              final Color statusColor = isPresent
-                                  ? colors.primary
-                                  : (isOnDuty
-                                      ? colors.tertiary
-                                      : colors.error);
-                              final String statusText = rec.status.isNotEmpty
-                                  ? rec.status
-                                  : (isPresent
-                                      ? 'Present'
-                                      : (isAbsent ? 'Absent' : '-'));
-
-                              return Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 85,
-                                      child: Text(
-                                        rec.date,
-                                        style: context.secondary.copyWith(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w500,
-                                          color: context.textPrimaryColor,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Text(
-                                        rec.dayTime.isNotEmpty
-                                            ? rec.dayTime
-                                            : (rec.slot.isNotEmpty
-                                                ? 'Slot ${rec.slot}'
-                                                : '-'),
-                                        style: context.secondary.copyWith(
-                                          fontSize: 13,
-                                        ),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    SizedBox(
-                                      width: 110,
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.end,
-                                        children: [
-                                          StatusDot(
-                                            color: statusColor,
-                                            size: 6,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Flexible(
-                                            child: Text(
-                                              statusText,
-                                              textAlign: TextAlign.end,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontFamily:
-                                                    context.rowTitle.fontFamily,
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                color: statusColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
+                        : _buildMonthlyGroupedRegister(
+                            context,
+                            records: value,
+                            scrollController: scrollController,
+                            sem: sem,
                           ),
                   },
                 ),
@@ -1167,6 +1436,172 @@ class _CourseDetailSheet extends ConsumerWidget {
       ),
     );
   }
+
+  Widget _buildMonthlyGroupedRegister(
+    BuildContext context, {
+    required List<AttendanceDetailRecord> records,
+    required ScrollController scrollController,
+    required SemanticColors sem,
+  }) {
+    final Map<String, List<AttendanceDetailRecord>> grouped = {};
+    for (final rec in records) {
+      final key = _monthHeaderForDate(rec.date);
+      (grouped[key] ??= []).add(rec);
+    }
+
+    return CustomScrollView(
+      controller: scrollController,
+      slivers: [
+        for (final entry in grouped.entries) ...[
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _MonthStickyHeaderDelegate(
+              title: entry.key,
+              backgroundColor: context.surfaceElevatedColor,
+              textColor: context.textSecondaryColor,
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+            sliver: SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final rec = entry.value[index];
+                  final isPresent = rec.isPresent;
+                  final isAbsent = rec.isAbsent;
+                  final isOnDuty = rec.isOnDuty;
+                  final Color statusColor = isPresent
+                      ? sem.safe
+                      : (isOnDuty ? sem.caution : sem.danger);
+                  final String statusText = rec.status.isNotEmpty
+                      ? rec.status
+                      : (isPresent
+                          ? 'Present'
+                          : (isAbsent ? 'Absent' : '-'));
+
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 85,
+                              child: Text(
+                                _formatRegisterDate(rec.date),
+                                style: context.secondary.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: context.textPrimaryColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                _formatRegisterTime(rec.dayTime, rec.slot),
+                                style: context.secondary.copyWith(
+                                  fontSize: 13,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            SizedBox(
+                              width: 110,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  StatusDot(
+                                    color: statusColor,
+                                    size: 6,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      statusText,
+                                      textAlign: TextAlign.end,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: context.rowTitle.fontFamily,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: statusColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (index < entry.value.length - 1)
+                        Divider(
+                          height: 1,
+                          thickness: 0.5,
+                          color: context.hairlineColor,
+                        ),
+                    ],
+                  );
+                },
+                childCount: entry.value.length,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _MonthStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final String title;
+  final Color backgroundColor;
+  final Color textColor;
+
+  const _MonthStickyHeaderDelegate({
+    required this.title,
+    required this.backgroundColor,
+    required this.textColor,
+  });
+
+  @override
+  double get minExtent => 28;
+
+  @override
+  double get maxExtent => 28;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Container(
+      height: 28,
+      color: backgroundColor,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+      alignment: Alignment.centerLeft,
+      child: Text(
+        title.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: textColor,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+            ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _MonthStickyHeaderDelegate oldDelegate) {
+    return oldDelegate.title != title ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.textColor != textColor;
+  }
 }
 
 class AttendanceCirclePainter extends CustomPainter {
@@ -1191,42 +1626,27 @@ class AttendanceCirclePainter extends CustomPainter {
 
     final normalized = (percentage / 100.0).clamp(0.0, 1.0);
     const startAngle = -math.pi / 2;
-    final hasGap = normalized > 0.03 && normalized < 0.97;
-    final gapRad = hasGap ? ((strokeWidth + 4.0) / radius).clamp(0.08, 0.35) : 0.0;
-    final greenSweep = (normalized * 2 * math.pi - gapRad).clamp(0.0, 2 * math.pi);
-    final redSweep = ((1.0 - normalized) * 2 * math.pi - gapRad).clamp(0.0, 2 * math.pi);
+    final sweep = normalized * 2 * math.pi;
 
-    final redPaint = Paint()
+    final trackPaint = Paint()
       ..color = redColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
-    final greenPaint = Paint()
+    final activePaint = Paint()
       ..color = greenColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
-    if (normalized < 1.0) {
-      if (normalized <= 0.0) {
-        canvas.drawCircle(center, radius, redPaint);
-      } else if (redSweep > 0.04) {
-        canvas.drawArc(
-          rect,
-          startAngle + greenSweep + gapRad,
-          redSweep,
-          false,
-          redPaint,
-        );
-      }
-    }
+    canvas.drawCircle(center, radius, trackPaint);
 
     if (normalized > 0.0) {
       if (normalized >= 1.0) {
-        canvas.drawCircle(center, radius, greenPaint);
-      } else if (greenSweep > 0.04) {
-        canvas.drawArc(rect, startAngle, greenSweep, false, greenPaint);
+        canvas.drawCircle(center, radius, activePaint);
+      } else {
+        canvas.drawArc(rect, startAngle, sweep, false, activePaint);
       }
     }
   }

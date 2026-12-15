@@ -169,7 +169,6 @@ class _AcademicsAnalyticsPageState
                   ),
                   onPageChanged: (index) {
                     if (_selectedSubTab != index) {
-                      HapticFeedback.selectionClick();
                       setState(() => _selectedSubTab = index);
                     }
                   },

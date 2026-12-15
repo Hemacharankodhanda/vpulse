@@ -47,10 +47,16 @@ class _RollingTextState extends State<RollingText> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_hasChanged) {
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final effectiveStyle = (widget.style ?? const TextStyle()).copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    if (!_hasChanged || disableAnimations) {
       return Text(
         widget.text,
-        style: widget.style,
+        style: effectiveStyle,
         textAlign: widget.textAlign,
         maxLines: 1,
         softWrap: false,

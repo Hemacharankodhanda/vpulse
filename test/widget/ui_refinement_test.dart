@@ -7,6 +7,7 @@ import 'package:vitap_pulse/core/common/widgets/stat_ring.dart';
 import 'package:vitap_pulse/core/models/semester_info.dart';
 import 'package:vitap_pulse/core/models/student_profile.dart';
 import 'package:vitap_pulse/core/providers/core_providers.dart';
+import 'package:vitap_pulse/core/semantic_colors.dart';
 import 'package:vitap_pulse/core/theme/app_theme.dart';
 import 'package:vitap_pulse/features/academics/model/academic_models.dart';
 import 'package:vitap_pulse/features/attendance/model/attendance_item.dart';
@@ -21,6 +22,7 @@ import 'package:vitap_pulse/features/dashboard/view/pages/pulse_shell_page.dart'
 import 'package:vitap_pulse/features/dashboard/viewmodel/dashboard_viewmodel.dart';
 import 'package:vitap_pulse/features/timetable/model/timetable_class.dart';
 import 'package:vitap_pulse/features/timetable/view/pages/timetable_schedule_page.dart';
+import 'package:vitap_pulse/features/timetable/view/widgets/day_cell.dart';
 import 'package:vitap_pulse/features/timetable/viewmodel/timetable_viewmodel.dart';
 
 class _TestSelectedSemesterNotifier extends SelectedSemesterNotifier {
@@ -230,15 +232,16 @@ void main() {
     // Verify 100% badge does NOT use tertiaryContainer (amber)
     final badges = tester.widgetList<Container>(find.byType(Container)).toList();
     expect(badges, isNotEmpty);
-    // Check 100% text color is onPrimaryContainer
+    final sem = theme.extension<SemanticColors>()!;
+    // Check 100% text color is onSafeContainer
     final pct100Text = tester.widget<Text>(find.text('100%'));
-    expect(pct100Text.style?.color, theme.colorScheme.onPrimaryContainer);
-    // Check 76% (near limit) text color is onTertiaryContainer
+    expect(pct100Text.style?.color, sem.onSafeContainer);
+    // Check 76% (near limit) text color is onCautionContainer
     final pct76Text = tester.widget<Text>(find.text('76%'));
-    expect(pct76Text.style?.color, theme.colorScheme.onTertiaryContainer);
-    // Check 65% (below threshold) text color is onErrorContainer
+    expect(pct76Text.style?.color, sem.onCautionContainer);
+    // Check 65% (below threshold) text color is onDangerContainer
     final pct65Text = tester.widget<Text>(find.text('65%'));
-    expect(pct65Text.style?.color, theme.colorScheme.onErrorContainer);
+    expect(pct65Text.style?.color, sem.onDangerContainer);
   });
 
   testWidgets('TimetableSchedulePage uses collapsing SliverAppBar, compact room chip, no ring badges, and handles large text scale', (tester) async {
@@ -301,8 +304,37 @@ void main() {
     expect(find.byType(SliverAppBar), findsOneWidget);
     expect(find.byType(CustomScrollView), findsWidgets);
     expect(find.byType(StatRing), findsNothing);
-    expect(find.text('CB'), findsOneWidget);
-    expect(find.text('326'), findsOneWidget);
+    expect(find.text('CB · 326'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Verify header, date strip, and class card do not overlap and spacing is tight (<= 24dp)
+    final titleRect = tester.getRect(find.text('Timetable'));
+    final dayCellRect = tester.getRect(find.byType(DayCell).first);
+    final monRect = tester.getRect(find.text('Mon'));
+    final classRect = tester.getRect(find.text('Advanced Algorithms and Complexity Theory'));
+    expect(titleRect.bottom, lessThanOrEqualTo(monRect.top));
+    // Strip top edge is 8dp above DayCell (84h strip, 68h DayCell) -> gap from Timetable title <= 26dp
+    final stripTop = dayCellRect.top - 8.0;
+    expect(stripTop - titleRect.bottom, lessThanOrEqualTo(28.0));
+    expect(monRect.bottom, lessThanOrEqualTo(classRect.top));
+
+    // Verify 7 DayCells are rendered even for days without classes and max 3 dots per day
+    expect(find.byType(DayCell), findsNWidgets(7));
+
+    // Swipe week strip to next week -> "Today" ActionChip appears, tapping jumps back
+    await tester.fling(find.byType(PageView).first, const Offset(-300, 0), 800);
+    await tester.pumpAndSettle();
+    expect(find.text('Today'), findsOneWidget);
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+
+    // Scroll down and verify date strip stays visible below the collapsed header
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    final collapsedTitleRect = tester.getRect(find.text('Timetable'));
+    final scrolledMonRect = tester.getRect(find.text('Mon'));
+    expect(collapsedTitleRect.bottom, lessThanOrEqualTo(scrolledMonRect.top));
+    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

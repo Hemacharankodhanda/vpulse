@@ -9,6 +9,7 @@ import 'package:vitap_pulse/core/common/widgets/pixel_motion.dart';
 import 'package:vitap_pulse/core/common/widgets/pixel_shapes.dart';
 import 'package:vitap_pulse/core/common/widgets/rounded_pill.dart';
 import 'package:vitap_pulse/core/common/widgets/screen_header.dart';
+import 'package:vitap_pulse/core/haptics.dart';
 import 'package:vitap_pulse/core/models/student_profile.dart';
 import 'package:vitap_pulse/core/theme/radii.dart';
 import 'package:vitap_pulse/core/theme/spacing.dart';
@@ -408,6 +409,7 @@ class ProfilePage extends ConsumerWidget {
 
     final currentThemeMode = ref.watch(themeModeProvider);
     final currentPalette = ref.watch(seedPaletteProvider);
+    final hapticsEnabled = ref.watch(hapticsEnabledProvider);
 
     final mentor = profile.mentorDetails;
     final colors = context.colors;
@@ -730,10 +732,10 @@ class ProfilePage extends ConsumerWidget {
                 children: [
                   PixelGroupedItem(
                     index: 0,
-                    total: 2,
+                    total: 3,
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     onTap: () {
-                      HapticFeedback.lightImpact();
+                      Haptics.lightImpact();
                       _showThemeBottomSheet(context, ref, currentThemeMode);
                     },
                     child: FlatRow(
@@ -784,10 +786,10 @@ class ProfilePage extends ConsumerWidget {
                   ),
                   PixelGroupedItem(
                     index: 1,
-                    total: 2,
+                    total: 3,
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     onTap: () {
-                      HapticFeedback.lightImpact();
+                      Haptics.lightImpact();
                       _showPaletteBottomSheet(context, ref, currentPalette);
                     },
                     child: FlatRow(
@@ -815,6 +817,38 @@ class ProfilePage extends ConsumerWidget {
                         Icons.chevron_right_rounded,
                         size: 16,
                         color: context.textMetaColor,
+                      ),
+                    ),
+                  ),
+                  PixelGroupedItem(
+                    index: 2,
+                    total: 3,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    onTap: () => ref
+                        .read(hapticsEnabledProvider.notifier)
+                        .setEnabled(!hapticsEnabled),
+                    child: FlatRow(
+                      showDivider: false,
+                      leading: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: colors.secondaryContainer,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.vibration_rounded,
+                          size: 18,
+                          color: colors.onSecondaryContainer,
+                        ),
+                      ),
+                      title: 'Haptics',
+                      subtitle: 'Tactile feedback on interactions',
+                      trailing: Switch(
+                        value: hapticsEnabled,
+                        onChanged: (val) => ref
+                            .read(hapticsEnabledProvider.notifier)
+                            .setEnabled(val),
                       ),
                     ),
                   ),

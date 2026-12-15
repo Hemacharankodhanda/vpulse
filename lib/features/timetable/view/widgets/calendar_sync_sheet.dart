@@ -8,12 +8,15 @@ import '../../../../core/common/widgets/liquid_glass.dart';
 import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
+import '../../../../core/providers/core_providers.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../model/timetable_class.dart';
 import '../../viewmodel/timetable_viewmodel.dart';
+
+const String kPrefLastCalendarSyncMs = 'last_calendar_sync_ms';
 
 enum CalendarSyncMode {
   directSync,
@@ -173,6 +176,11 @@ class _CalendarSyncSheetState extends ConsumerState<CalendarSyncSheet> {
         );
 
         if (mounted) {
+          try {
+            await ref
+                .read(sharedPreferencesProvider)
+                .setInt(kPrefLastCalendarSyncMs, DateTime.now().millisecondsSinceEpoch);
+          } catch (_) {}
           setState(() {
             _isLoading = false;
             _isSuccess = true;

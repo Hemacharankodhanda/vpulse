@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
-import '../../theme/radii.dart';
+import '../../theme/app_shape.dart';
 import '../../theme/spacing.dart';
 import '../../theme/tokens.dart';
 import 'pressable_scale.dart';
 
 enum AppCardVariant { surface, elevated, primary, secondary }
 
-/// Material 3 / Pixel tonal card using surface layering (no borders or shadows)
-/// and a 28dp corner radius.
+/// Material 3 / Pixel tonal card using continuous [RoundedSuperellipseBorder]
+/// corners (28dp), surface layering, spring press scale (0.97), and InkWell ripple.
 class AppCard extends StatelessWidget {
   final Widget child;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final EdgeInsetsGeometry padding;
   final BorderRadius borderRadius;
   final AppCardVariant variant;
@@ -25,8 +26,9 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.onTap,
+    this.onLongPress,
     this.padding = AppSpacing.cardPadding,
-    this.borderRadius = AppRadii.cardBorder,
+    this.borderRadius = const BorderRadius.all(Radius.circular(28)),
     this.variant = AppCardVariant.surface,
     this.tintColor,
     this.glowColor,
@@ -40,8 +42,9 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.onTap,
+    this.onLongPress,
     this.padding = AppSpacing.cardPadding,
-    this.borderRadius = AppRadii.cardBorder,
+    this.borderRadius = const BorderRadius.all(Radius.circular(28)),
     this.tintColor,
     this.glowColor,
     this.courseAccentColor,
@@ -54,8 +57,9 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.onTap,
+    this.onLongPress,
     this.padding = AppSpacing.cardPadding,
-    this.borderRadius = AppRadii.cardBorder,
+    this.borderRadius = const BorderRadius.all(Radius.circular(28)),
     this.tintColor,
     this.glowColor,
     this.courseAccentColor,
@@ -82,22 +86,29 @@ class AppCard extends StatelessWidget {
           )
         : baseColor;
 
-    final Widget card = Container(
+    final shape = AppShape.card(borderRadius.topLeft.x);
+    final bool interactive = onTap != null || onLongPress != null;
+
+    final Widget card = SizedBox(
       width: width,
       height: height,
-      padding: padding,
-      decoration: BoxDecoration(
+      child: Material(
         color: bgColor,
-        borderRadius: borderRadius,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: interactive
+            ? InkWell(
+                onTap: onTap,
+                onLongPress: onLongPress,
+                customBorder: shape,
+                child: Padding(padding: padding, child: child),
+              )
+            : Padding(padding: padding, child: child),
       ),
-      child: child,
     );
 
-    if (onTap != null) {
-      return PressableScale(
-        onTap: onTap,
-        child: card,
-      );
+    if (interactive) {
+      return PressableScale(child: card);
     }
 
     return card;

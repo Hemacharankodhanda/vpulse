@@ -364,9 +364,14 @@ void main() {
     expect(find.text('S'), findsAtLeastNWidgets(2));
     expect(find.text('M'), findsOneWidget);
     expect(find.text('Calendar Events'), findsOneWidget);
-    expect(find.text('Day order 5 - Friday Timetable'), findsOneWidget);
+    // Instructional days are hidden by default under All Events
+    expect(find.text('Day order 5 - Friday Timetable'), findsNothing);
     expect(find.text('Continuous Assessment Test 2 Starts'), findsOneWidget);
     expect(find.text('Christmas Celebration'), findsOneWidget);
+
+    await tester.tap(find.text('Instructional Days'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Working day'), findsOneWidget);
 
     await tester.tap(find.text('Examinations'));
     await tester.pumpAndSettle();

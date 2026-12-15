@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/common/widgets/liquid_glass.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/status_badge.dart';
+import '../../../../core/haptics.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/tokens.dart';
@@ -12,6 +13,7 @@ class SpotlightSheet extends ConsumerStatefulWidget {
   const SpotlightSheet({super.key});
 
   static Future<void> show(BuildContext context) {
+    Haptics.mediumImpact();
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,

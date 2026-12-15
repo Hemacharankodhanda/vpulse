@@ -56,7 +56,11 @@ dependencies:
   pdfrx: ^2.4.5
   open_filex: ^5.0.0
   material_symbols_icons: ^4.2960.0
-
+  material_color_utilities: ^0.13.0
+  home_widget: ^0.11.0
+  flutter_local_notifications: 19.5.0
+  quick_actions: ^1.1.1
+  workmanager: ^0.10.10
 dev_dependencies:
   flutter_test:
     sdk: flutter

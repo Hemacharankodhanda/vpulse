@@ -23,7 +23,7 @@ class StatRing extends StatefulWidget {
     this.centerChild,
     this.showThresholdTick = false,
     this.threshold = 0.75,
-    this.animationDuration = const Duration(milliseconds: 280),
+    this.animationDuration = const Duration(milliseconds: 400),
   });
 
   @override
@@ -48,16 +48,34 @@ class _StatRingState extends State<StatRing> with SingleTickerProviderStateMixin
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    _controller.duration =
+        disableAnimations ? Duration.zero : widget.animationDuration;
+    if (disableAnimations && _controller.isAnimating) {
+      _controller.value = 1.0;
+    }
+  }
+
+  @override
   void didUpdateWidget(StatRing oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.progress != widget.progress) {
+      final disableAnimations = MediaQuery.disableAnimationsOf(context);
+      _controller.duration =
+          disableAnimations ? Duration.zero : widget.animationDuration;
       _animation = Tween<double>(
         begin: _animation.value,
         end: widget.progress.clamp(0.0, 1.0),
       ).animate(
         CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
       );
-      _controller.forward(from: 0.0);
+      if (disableAnimations) {
+        _controller.value = 1.0;
+      } else {
+        _controller.forward(from: 0.0);
+      }
     }
   }
 
@@ -72,7 +90,7 @@ class _StatRingState extends State<StatRing> with SingleTickerProviderStateMixin
     final colors = context.colors;
     final effectiveColor = widget.color ?? colors.primary;
     final effectiveTrackColor =
-        widget.trackColor ?? colors.secondaryContainer;
+        widget.trackColor ?? colors.surfaceContainerHighest;
     final tickColor = colors.onSurface.withValues(alpha: 0.9);
 
     return SizedBox(
@@ -133,29 +151,15 @@ class _StatRingPainter extends CustomPainter {
     const startAngle = -math.pi / 2;
     final clamped = progress.clamp(0.0, 1.0);
     final sweepAngle = 2 * math.pi * clamped;
-    final gapAngle = clamped > 0.04 && clamped < 0.96
-        ? ((strokeWidth + 3.0) / math.max(radius, 1.0)).clamp(0.08, 0.42)
-        : 0.0;
 
-    // Track (Material 3 Expressive separated arc)
+    // Full track circle in surfaceContainerHighest
     final trackPaint = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
-    final trackSweep = 2 * math.pi - sweepAngle - (gapAngle * 2);
-    if (clamped <= 0.0) {
-      canvas.drawCircle(center, radius, trackPaint);
-    } else if (trackSweep > 0.05) {
-      canvas.drawArc(
-        rect,
-        startAngle + sweepAngle + gapAngle,
-        trackSweep,
-        false,
-        trackPaint,
-      );
-    }
+    canvas.drawCircle(center, radius, trackPaint);
 
     // Active progress arc
     if (clamped > 0.0) {

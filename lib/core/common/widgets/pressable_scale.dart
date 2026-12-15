@@ -1,60 +1,91 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../motion.dart';
 
-/// Micro-interaction widget that applies a subtle scale(0.98) press feedback
-/// with light haptic feedback.
+/// Micro-interaction widget that scales down to 0.97 on pointer-down and
+/// springs back via [AppSprings.snappy] on release, without competing with
+/// nested [InkWell] ripples.
 class PressableScale extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
   final HitTestBehavior behavior;
+  final double pressedScale;
 
   const PressableScale({
     super.key,
     required this.child,
     this.onTap,
     this.behavior = HitTestBehavior.opaque,
+    this.pressedScale = 0.97,
   });
 
   @override
   State<PressableScale> createState() => _PressableScaleState();
 }
 
-class _PressableScaleState extends State<PressableScale> {
-  bool _isPressed = false;
+class _PressableScaleState extends State<PressableScale>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
 
-  void _handleTapDown(TapDownDetails _) {
-    if (widget.onTap != null) {
-      HapticFeedback.lightImpact();
-      setState(() => _isPressed = true);
-    }
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      value: 1.0,
+      lowerBound: 0.9,
+      upperBound: 1.1,
+    );
   }
 
-  void _handleTapUp(TapUpDetails _) {
-    if (_isPressed) {
-      setState(() => _isPressed = false);
-    }
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
-  void _handleTapCancel() {
-    if (_isPressed) {
-      setState(() => _isPressed = false);
+  void _animateTo(double target) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.value = target;
+      return;
     }
+    _controller.animateWith(
+      AppSprings.simulation(
+        spring: AppSprings.snappy,
+        start: _controller.value,
+        end: target,
+      ),
+    );
+  }
+
+  void _handlePointerDown(PointerDownEvent _) {
+    _animateTo(widget.pressedScale);
+  }
+
+  void _handlePointerEnd() {
+    _animateTo(1.0);
   }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: widget.behavior,
-      onTap: widget.onTap,
-      onTapDown: _handleTapDown,
-      onTapUp: _handleTapUp,
-      onTapCancel: _handleTapCancel,
-      child: AnimatedScale(
-        scale: _isPressed ? 0.965 : 1.0,
-        duration: Duration(milliseconds: _isPressed ? 110 : 210),
-        curve: _isPressed ? Curves.easeOutCubic : Curves.easeOutBack,
-        child: widget.child,
-      ),
+    Widget content = ScaleTransition(
+      scale: _controller,
+      child: widget.child,
+    );
+
+    if (widget.onTap != null) {
+      content = GestureDetector(
+        behavior: widget.behavior,
+        onTap: widget.onTap,
+        child: content,
+      );
+    }
+
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _handlePointerDown,
+      onPointerUp: (_) => _handlePointerEnd(),
+      onPointerCancel: (_) => _handlePointerEnd(),
+      child: content,
     );
   }
 }

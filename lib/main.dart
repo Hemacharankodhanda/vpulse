@@ -4,10 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/common/widgets/global_otp_sheet.dart';
+import 'core/haptics.dart';
 import 'core/router/app_router.dart';
+import 'core/services/native/ongoing_class_notification_service.dart';
+import 'core/services/native/quick_actions_service.dart';
+import 'core/services/native/timetable_widget_service.dart';
 import 'core/services/vtop/vtop_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
+import 'features/dashboard/model/dashboard_data.dart';
+import 'features/dashboard/viewmodel/dashboard_viewmodel.dart';
 import 'init_dependencies.dart';
 
 Future<void> main() async {
@@ -20,6 +26,7 @@ Future<void> main() async {
     ),
   );
   final container = await initDependencies();
+  unawaited(TimetableWidgetService.initBackgroundRefresh());
 
   runApp(
     UncontrolledProviderScope(
@@ -47,11 +54,15 @@ class _PulseAppState extends ConsumerState<PulseApp> {
     _otpSubscription = vtopService.onOtpRequired.listen((_) {
       _showGlobalOtpSheet();
     });
+    QuickActionsService.init(
+      (tabIndex) => ref.read(shellTabProvider.notifier).select(tabIndex),
+    );
   }
 
   @override
   void dispose() {
     _otpSubscription?.cancel();
+    OngoingClassNotificationService.dispose();
     super.dispose();
   }
 
@@ -121,6 +132,14 @@ class _PulseAppState extends ConsumerState<PulseApp> {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
     final seedPalette = ref.watch(seedPaletteProvider);
+    ref.watch(hapticsEnabledProvider);
+
+    ref.listen<AsyncValue<DashboardData>>(dashboardViewModelProvider, (_, next) {
+      if (next case AsyncData(:final value)) {
+        unawaited(TimetableWidgetService.syncTimetable(value.timetable));
+        OngoingClassNotificationService.updateTimetable(value.timetable);
+      }
+    });
 
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
@@ -140,6 +159,20 @@ class _PulseAppState extends ConsumerState<PulseApp> {
           ),
           themeMode: themeMode,
           routerConfig: router,
+          builder: (context, child) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final overlay = (isDark
+                    ? SystemUiOverlayStyle.light
+                    : SystemUiOverlayStyle.dark)
+                .copyWith(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: Colors.transparent,
+            );
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: overlay,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
         );
       },
     );

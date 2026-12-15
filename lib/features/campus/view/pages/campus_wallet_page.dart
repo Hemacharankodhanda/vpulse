@@ -1,15 +1,18 @@
+import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pixel_motion.dart';
+import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
 import '../../../../core/common/widgets/screen_header.dart';
-import '../../../../core/common/widgets/stat_chip.dart';
 import '../../../../core/common/widgets/status_dot.dart';
+import '../../../../core/providers/core_providers.dart';
 import '../../../../core/services/downloads/downloaded_item.dart';
 import '../../../../core/services/downloads/downloads_service.dart';
-import '../../../../core/theme/radii.dart';
+import '../../../../core/theme/app_shape.dart';
 import '../../../../core/theme/spacing.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../academics/view/pages/academics_analytics_page.dart';
@@ -18,6 +21,7 @@ import '../../../dashboard/viewmodel/dashboard_viewmodel.dart';
 import '../../../downloads/view/pages/downloads_page.dart';
 import '../../../timetable/model/timetable_class.dart';
 import '../../../timetable/view/widgets/calendar_sync_sheet.dart';
+import '../../model/campus_models.dart';
 import '../../viewmodel/campus_viewmodel.dart';
 import 'campus_service_detail_page.dart';
 
@@ -63,10 +67,64 @@ class CampusWalletPage extends ConsumerWidget {
       CampusServiceType.mentor => data.mentor != null
           ? '${data.mentor!.name} · ${data.mentor!.school}'
           : type.subtitle,
-      CampusServiceType.calendar => data.calendarDays.isEmpty
-          ? type.subtitle
-          : '${data.calendarDays.length} calendar events',
+      CampusServiceType.calendar => _nextUpcomingEventSubtitle(data.calendarDays),
     };
+  }
+
+  DateTime? _parseEventDate(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    for (final fmt in const ['dd-MMM-yyyy', 'd-MMM-yyyy', 'yyyy-MM-dd', 'dd/MM/yyyy']) {
+      try {
+        return DateFormat(fmt, 'en_US').parseStrict(trimmed);
+      } catch (_) {}
+    }
+    return DateTime.tryParse(trimmed);
+  }
+
+  String _nextUpcomingEventSubtitle(List<AcademicCalendarDay> days) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    ({DateTime date, AcademicCalendarDay day})? next;
+
+    for (final d in days) {
+      if (d.isInstructionalDay) continue;
+      final parsed = _parseEventDate(d.date);
+      if (parsed == null) continue;
+      final normalized = DateTime(parsed.year, parsed.month, parsed.day);
+      if (normalized.isBefore(today)) continue;
+      if (next == null || normalized.isBefore(next.date)) {
+        next = (date: normalized, day: d);
+      }
+    }
+
+    if (next == null) return 'No upcoming events';
+    final diffDays = next.date.difference(today).inDays;
+    final when = diffDays == 0
+        ? 'today'
+        : diffDays == 1
+            ? 'tomorrow'
+            : 'in $diffDays days';
+    final rawTitle = next.day.description.trim().isNotEmpty
+        ? next.day.description.trim()
+        : next.day.eventType.trim();
+    return '$rawTitle · $when';
+  }
+
+  String _syncStatusText(WidgetRef ref) {
+    int? syncMs;
+    try {
+      final prefs = ref.watch(sharedPreferencesProvider);
+      syncMs = prefs.getInt(kPrefLastCalendarSyncMs);
+    } catch (_) {}
+    if (syncMs == null || syncMs <= 0) return 'Not synced';
+    final diff = DateTime.now().difference(
+      DateTime.fromMillisecondsSinceEpoch(syncMs),
+    );
+    if (diff.inMinutes < 1) return 'Synced just now';
+    if (diff.inHours < 1) return 'Synced ${diff.inMinutes}m ago';
+    if (diff.inDays < 1) return 'Synced ${diff.inHours}h ago';
+    return 'Synced ${diff.inDays}d ago';
   }
 
   Color? _statusColorFor(
@@ -102,14 +160,6 @@ class CampusWalletPage extends ConsumerWidget {
       CampusServiceType.mentor => Symbols.person_pin_rounded,
       CampusServiceType.calendar => Symbols.event_note_rounded,
     };
-  }
-
-  void _openService(BuildContext context, CampusServiceType type) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CampusServiceDetailPage(serviceType: type),
-      ),
-    );
   }
 
   void _openCalendarSync(BuildContext context, WidgetRef ref) {
@@ -159,6 +209,8 @@ class CampusWalletPage extends ConsumerWidget {
         ? 'CGPA ${cgpa.toStringAsFixed(2)} · Grades & exams'
         : 'Grades, CGPA & exams';
 
+    final syncStatus = _syncStatusText(ref);
+
     return Scaffold(
       backgroundColor: context.canvasColor,
       body: SafeArea(
@@ -172,35 +224,23 @@ class CampusWalletPage extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
             ),
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppSpacing.gutter,
               4,
               AppSpacing.gutter,
-              32,
+              MediaQuery.paddingOf(context).bottom + 104,
             ),
             children: [
               ScreenHeader(
                 overline: 'CAMPUS SERVICES',
                 title: 'Campus & Services',
                 padding: const EdgeInsets.only(top: 12, bottom: 16),
-                action: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    RoundedIconButton(
-                      icon: Symbols.calendar_month_rounded,
-                      tintColor: colors.primaryContainer,
-                      tooltip: 'Calendar sync',
-                      onTap: () => _openCalendarSync(context, ref),
-                    ),
-                    const SizedBox(width: 4),
-                    RoundedIconButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: 'Refresh services',
-                      onTap: () => ref
-                          .read(campusViewModelProvider.notifier)
-                          .refresh(),
-                    ),
-                  ],
+                action: RoundedIconButton(
+                  icon: Icons.refresh_rounded,
+                  tooltip: 'Refresh services',
+                  onTap: () => ref
+                      .read(campusViewModelProvider.notifier)
+                      .refresh(),
                 ),
               ),
 
@@ -210,11 +250,11 @@ class CampusWalletPage extends ConsumerWidget {
                   index: 0,
                   child: Material(
                     color: colors.primaryContainer,
-                    borderRadius: AppRadii.heroBorder,
+                    shape: AppShape.card(),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () => _openCalendarSync(context, ref),
-                      borderRadius: AppRadii.heroBorder,
+                      customBorder: AppShape.card(),
                       child: Padding(
                         padding: const EdgeInsets.all(18),
                         child: Row(
@@ -222,9 +262,9 @@ class CampusWalletPage extends ConsumerWidget {
                             Container(
                               width: 48,
                               height: 48,
-                              decoration: BoxDecoration(
+                              decoration: ShapeDecoration(
                                 color: colors.primary,
-                                borderRadius: AppRadii.innerBorder,
+                                shape: AppShape.inner(),
                               ),
                               alignment: Alignment.center,
                               child: Icon(
@@ -238,43 +278,38 @@ class CampusWalletPage extends ConsumerWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          'Google Calendar Sync',
-                                          style: theme.textTheme.titleMedium
-                                              ?.copyWith(
-                                            color: colors.onPrimaryContainer,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      StatChip(
-                                        label: 'SYNC',
-                                        backgroundColor: colors.primary,
-                                        foregroundColor: colors.onPrimary,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
-                                      ),
-                                    ],
+                                  Text(
+                                    'Google Calendar Sync',
+                                    style: theme.textTheme.titleMedium?.copyWith(
+                                      color: colors.onPrimaryContainer,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'Sync daily timetable & classes to your calendar',
+                                    syncStatus,
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: colors.onPrimaryContainer
                                           .withValues(alpha: 0.85),
                                     ),
-                                    maxLines: 2,
+                                    maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
                               ),
+                            ),
+                            const SizedBox(width: 10),
+                            FilledButton.tonal(
+                              onPressed: () => _openCalendarSync(context, ref),
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                              ),
+                              child: const Text('Sync'),
                             ),
                           ],
                         ),
@@ -294,11 +329,7 @@ class CampusWalletPage extends ConsumerWidget {
                   title: 'Academics',
                   subtitle: academicsSubtitle,
                   icon: Symbols.school_rounded,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AcademicsAnalyticsPage(),
-                    ),
-                  ),
+                  openBuilder: (_) => const AcademicsAnalyticsPage(),
                 ),
               ),
               const SizedBox(height: 10),
@@ -308,22 +339,14 @@ class CampusWalletPage extends ConsumerWidget {
                   icon: Symbols.menu_book_rounded,
                   subtitle: 'Slides & materials',
                   statusColor: null,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const CoursePageScreen(),
-                    ),
-                  ),
+                  openBuilder: (_) => const CoursePageScreen(),
                 ),
                 right: _ServiceBentoTile(
                   title: 'Downloads',
                   icon: Symbols.download_for_offline_rounded,
                   subtitle: downloadsSubtitle,
                   statusColor: null,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const DownloadsPage(),
-                    ),
-                  ),
+                  openBuilder: (_) => const DownloadsPage(),
                 ),
               ),
               const SizedBox(height: 10),
@@ -376,7 +399,9 @@ class CampusWalletPage extends ConsumerWidget {
                   title: CampusServiceType.mentor.title,
                   subtitle: _subtitleFor(CampusServiceType.mentor, data),
                   icon: _symbolFor(CampusServiceType.mentor),
-                  onTap: () => _openService(context, CampusServiceType.mentor),
+                  openBuilder: (_) => const CampusServiceDetailPage(
+                    serviceType: CampusServiceType.mentor,
+                  ),
                 ),
               ),
             ],
@@ -411,7 +436,7 @@ class CampusWalletPage extends ConsumerWidget {
       icon: _symbolFor(type),
       subtitle: _subtitleFor(type, data),
       statusColor: _statusColorFor(context, type, data),
-      onTap: () => _openService(context, type),
+      openBuilder: (_) => CampusServiceDetailPage(serviceType: type),
     );
   }
 }
@@ -441,48 +466,161 @@ class _ServiceWideTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final IconData icon;
-  final VoidCallback onTap;
+  final WidgetBuilder openBuilder;
 
   const _ServiceWideTile({
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.onTap,
+    required this.openBuilder,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final theme = Theme.of(context);
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-    return Material(
-      color: context.surfaceColor,
-      borderRadius: AppRadii.cardBorder,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadii.cardBorder,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  borderRadius: AppRadii.innerBorder,
+    return PressableScale(
+      child: OpenContainer<void>(
+        transitionDuration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
+        closedElevation: 0,
+        openElevation: 0,
+        closedColor: context.surfaceColor,
+        openColor: context.canvasColor,
+        middleColor: context.surfaceColor,
+        closedShape: AppShape.card(),
+        openBuilder: (context, _) => openBuilder(context),
+        closedBuilder: (context, openContainer) => Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: openContainer,
+            customBorder: AppShape.card(),
+            child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: ShapeDecoration(
+                    color: colors.secondaryContainer,
+                    shape: AppShape.inner(),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    icon,
+                    size: 24,
+                    color: colors.onSecondaryContainer,
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: Icon(
-                  icon,
-                  size: 24,
-                  color: colors.onSecondaryContainer,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
+              ],
+            ),
+          ),
+        ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ServiceBentoTile extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final String subtitle;
+  final Color? statusColor;
+  final WidgetBuilder openBuilder;
+
+  const _ServiceBentoTile({
+    required this.title,
+    required this.icon,
+    required this.subtitle,
+    required this.statusColor,
+    required this.openBuilder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final theme = Theme.of(context);
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    return PressableScale(
+      child: OpenContainer<void>(
+        transitionDuration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
+        closedElevation: 0,
+        openElevation: 0,
+        closedColor: context.surfaceColor,
+        openColor: context.canvasColor,
+        middleColor: context.surfaceColor,
+        closedShape: AppShape.card(),
+        openBuilder: (context, _) => openBuilder(context),
+        closedBuilder: (context, openContainer) => Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: openContainer,
+            customBorder: AppShape.card(),
+            child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: ShapeDecoration(
+                        color: colors.secondaryContainer,
+                        shape: AppShape.inner(),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        icon,
+                        size: 24,
+                        color: colors.onSecondaryContainer,
+                      ),
+                    ),
+                    if (statusColor != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: StatusDot(color: statusColor!, size: 8),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -501,95 +639,10 @@ class _ServiceWideTile extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ServiceBentoTile extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final String subtitle;
-  final Color? statusColor;
-  final VoidCallback onTap;
-
-  const _ServiceBentoTile({
-    required this.title,
-    required this.icon,
-    required this.subtitle,
-    required this.statusColor,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final theme = Theme.of(context);
-
-    return Material(
-      color: context.surfaceColor,
-      borderRadius: AppRadii.cardBorder,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadii.cardBorder,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: colors.secondaryContainer,
-                      borderRadius: AppRadii.innerBorder,
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      icon,
-                      size: 24,
-                      color: colors.onSecondaryContainer,
-                    ),
-                  ),
-                  if (statusColor != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: StatusDot(color: statusColor!, size: 8),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.titleMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ],
-          ),
         ),
       ),
     );

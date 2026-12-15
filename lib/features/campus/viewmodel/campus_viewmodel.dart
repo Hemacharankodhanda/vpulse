@@ -200,6 +200,46 @@ class CampusViewModel extends Notifier<AsyncValue<CampusHubData>?> {
     } catch (_) {}
   }
 
+  /// Fetches live cabin number, email, and open hours for [member] from VTOP.
+  Future<({FacultyMember? member, String? error})> fetchFacultyDetails(
+    FacultyMember member,
+  ) async {
+    final authState = switch (ref.read(authViewModelProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
+    final session = authState is AuthAuthenticated ? authState.session : null;
+
+    final result = await _repository.getFacultyDetails(
+      member,
+      session: session,
+    );
+
+    return result.fold(
+      (failure) => (member: null, error: failure.message),
+      (updated) {
+        final current = state?.value;
+        if (current != null) {
+          final updatedList = [
+            for (final item in current.facultyList)
+              if (item.id == updated.id) updated else item,
+          ];
+          final nextState = current.copyWith(facultyList: updatedList);
+          state = AsyncValue.data(nextState);
+
+          if (session != null) {
+            final prefs = ref.read(sharedPreferencesProvider);
+            unawaited(prefs.setString(
+              '${kPrefCachedCampusData}_${session.registrationNumber}',
+              jsonEncode(nextState.toJson()),
+            ));
+          }
+        }
+        return (member: updated, error: null);
+      },
+    );
+  }
+
   Future<bool> applyGeneralOuting({
     required String place,
     required String purpose,
