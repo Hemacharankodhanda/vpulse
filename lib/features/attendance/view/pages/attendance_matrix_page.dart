@@ -27,6 +27,8 @@ import '../../viewmodel/attendance_viewmodel.dart';
 
 enum AttendanceCategory { theory, lab }
 
+enum _AttendanceSort { lowestFirst, highestFirst, nameAZ }
+
 const double _kAttendanceThreshold = 75.0;
 const double _kNearLimitBuffer = 3.0;
 const double _kSummaryWarningWindow = 5.0;
@@ -34,12 +36,32 @@ const double _kSummaryWarningWindow = 5.0;
 DateTime? _parseRegisterDate(String raw) {
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return null;
-  for (final fmt in const ['d-MMM-yyyy', 'dd-MMM-yyyy', 'yyyy-MM-dd', 'dd/MM/yyyy', 'd/M/yyyy']) {
+  // Normalize uppercase month tokens like "10-DEC-2026" -> "10-Dec-2026"
+  final normalized = trimmed.replaceAllMapped(
+    RegExp(r'\b([A-Za-z]{3,})\b'),
+    (m) {
+      final w = m.group(1)!;
+      return w[0].toUpperCase() + w.substring(1).toLowerCase();
+    },
+  );
+  for (final fmt in const [
+    'd-MMM-yyyy',
+    'dd-MMM-yyyy',
+    'd-MMM-yy',
+    'dd-MMM-yy',
+    'd MMM yyyy',
+    'dd MMM yyyy',
+    'dd-MM-yyyy',
+    'd-M-yyyy',
+    'yyyy-MM-dd',
+    'dd/MM/yyyy',
+    'd/M/yyyy',
+  ]) {
     try {
-      return DateFormat(fmt, 'en_US').parseStrict(trimmed);
+      return DateFormat(fmt, 'en_US').parseStrict(normalized);
     } catch (_) {}
   }
-  return DateTime.tryParse(trimmed);
+  return DateTime.tryParse(normalized);
 }
 
 String _formatRegisterDate(String raw) {
@@ -62,17 +84,16 @@ String _formatRegisterTime(String raw, String slot) {
     caseSensitive: false,
   ).firstMatch(timePart);
   if (match != null) {
-    String stripLeadingZero(String t) =>
-        t.startsWith('0') && t.length > 4 ? t.substring(1) : t;
-    return '${stripLeadingZero(match.group(1)!)}-${stripLeadingZero(match.group(2)!)}';
+    String padHour(String t) => t.length == 4 ? '0$t' : t;
+    return '${padHour(match.group(1)!)}-${padHour(match.group(2)!)}';
   }
   return timePart;
 }
 
 String _monthHeaderForDate(String raw) {
   final dt = _parseRegisterDate(raw);
-  if (dt == null) return 'Other';
-  return DateFormat('MMMM yyyy', 'en_US').format(dt);
+  if (dt != null) return DateFormat('MMMM yyyy', 'en_US').format(dt);
+  return 'Recent';
 }
 
 int _projectedMarginToBunk(int attended, int total, {double target = 75.0}) {
@@ -95,12 +116,17 @@ int _projectedClassesNeeded(int attended, int total, {double target = 75.0}) {
 }
 
 String _actionableAttendanceMessage(int attended, int total, double pct) {
+  if (total <= 0) return 'No classes yet';
   if (pct >= _kAttendanceThreshold) {
-    final bunkMargin = _projectedMarginToBunk(attended, total, target: _kAttendanceThreshold);
-    final unit = bunkMargin == 1 ? 'class' : 'classes';
-    return 'Can skip $bunkMargin more $unit';
+    final bunkMargin =
+        _projectedMarginToBunk(attended, total, target: _kAttendanceThreshold);
+    if (bunkMargin == 0) {
+      return "At the limit · can't skip";
+    }
+    return 'Can skip $bunkMargin more';
   }
-  final needed = _projectedClassesNeeded(attended, total, target: _kAttendanceThreshold);
+  final needed =
+      _projectedClassesNeeded(attended, total, target: _kAttendanceThreshold);
   return 'Attend $needed more to reach 75%';
 }
 
@@ -115,6 +141,7 @@ class AttendanceMatrixPage extends ConsumerStatefulWidget {
 class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
   late final PageController _pageController;
   AttendanceCategory _selectedCategory = AttendanceCategory.theory;
+  _AttendanceSort _sortOrder = _AttendanceSort.lowestFirst;
 
   @override
   void initState() {
@@ -196,18 +223,24 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
     final theoryList = list.where((a) => a.isTheory).toList();
     final labList = list.where((a) => a.isLab).toList();
 
-    theoryList.sort(
-      (a, b) =>
+    int compareCourses(AttendanceItem a, AttendanceItem b) {
+      return switch (_sortOrder) {
+        _AttendanceSort.lowestFirst =>
           a.marginToBunk(target: 75.0).compareTo(b.marginToBunk(target: 75.0)),
-    );
-    labList.sort(
-      (a, b) =>
-          a.marginToBunk(target: 75.0).compareTo(b.marginToBunk(target: 75.0)),
-    );
+        _AttendanceSort.highestFirst =>
+          b.attendancePercentage.compareTo(a.attendancePercentage),
+        _AttendanceSort.nameAZ =>
+          a.courseName.toLowerCase().compareTo(b.courseName.toLowerCase()),
+      };
+    }
+
+    theoryList.sort(compareCourses);
+    labList.sort(compareCourses);
 
     int totalAttended = 0;
     int totalConducted = 0;
     for (final a in list) {
+      if (a.totalClasses <= 0) continue;
       totalAttended += a.attendedClasses;
       totalConducted += a.totalClasses;
     }
@@ -299,7 +332,7 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 2),
             ],
           ),
         ),
@@ -426,15 +459,20 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
         ),
         padding: EdgeInsets.fromLTRB(
           AppSpacing.gutter,
-          16,
+          8,
           AppSpacing.gutter,
           MediaQuery.paddingOf(context).bottom + 104,
         ),
         itemCount: courses.length + 1,
         itemBuilder: (context, idx) {
           if (idx == 0) {
+            final sortLabel = switch (_sortOrder) {
+              _AttendanceSort.lowestFirst => 'Lowest first',
+              _AttendanceSort.highestFirst => 'Highest first',
+              _AttendanceSort.nameAZ => 'Name A–Z',
+            };
             return Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 10),
+              padding: const EdgeInsets.only(top: 2, bottom: 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -442,9 +480,53 @@ class _AttendanceMatrixPageState extends ConsumerState<AttendanceMatrixPage> {
                     child: RoundedEyebrow(title),
                   ),
                   const SizedBox(width: 8),
-                  StatChip(
-                    label:
-                        '${courses.length} ${courses.length == 1 ? 'course' : 'courses'} · ${categoryPct.toStringAsFixed(1)}%',
+                  PopupMenuButton<_AttendanceSort>(
+                    initialValue: _sortOrder,
+                    onSelected: (next) {
+                      Haptics.selectionClick();
+                      setState(() => _sortOrder = next);
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: _AttendanceSort.lowestFirst,
+                        child: Text('Lowest first'),
+                      ),
+                      PopupMenuItem(
+                        value: _AttendanceSort.highestFirst,
+                        child: Text('Highest first'),
+                      ),
+                      PopupMenuItem(
+                        value: _AttendanceSort.nameAZ,
+                        child: Text('Name A–Z'),
+                      ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.sort_rounded,
+                            size: 16,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            sortLabel,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -623,6 +705,7 @@ class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
     final int projectedAttended = item.attendedClasses + attendOffset;
     final int projectedTotal = item.totalClasses + attendOffset + missOffset;
     final bool hasSimulation = attendOffset > 0 || missOffset > 0;
+    final bool hasNoClasses = projectedTotal <= 0;
 
     final colors = context.colors;
     final theme = Theme.of(context);
@@ -640,7 +723,13 @@ class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
       projectedPct,
     );
 
-    final int bunkBudget = item.marginToBunk(target: _kAttendanceThreshold);
+    final int bunkBudget = hasNoClasses
+        ? 0
+        : _projectedMarginToBunk(
+            projectedAttended,
+            projectedTotal,
+            target: _kAttendanceThreshold,
+          );
     const int maxVisiblePips = 8;
     final int visiblePips = bunkBudget.clamp(0, maxVisiblePips);
     final int overflowPips =
@@ -656,23 +745,25 @@ class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              PixelShapeBadge(
-                kind: PixelShapeKind.scallop8,
-                size: 56,
-                backgroundColor: tone.container,
-                child: RollingText(
-                  '${projectedPct.round()}%',
-                  style: TextStyle(
-                    fontFamily: context.keyNumber.fontFamily,
-                    fontSize: projectedPct.round() >= 100 ? 15 : 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
-                    color: tone.onContainer,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              if (!hasNoClasses) ...[
+                PixelShapeBadge(
+                  kind: PixelShapeKind.scallop8,
+                  size: 56,
+                  backgroundColor: tone.container,
+                  child: RollingText(
+                    '${projectedPct.round()}%',
+                    style: TextStyle(
+                      fontFamily: context.keyNumber.fontFamily,
+                      fontSize: projectedPct.round() >= 100 ? 15 : 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.4,
+                      color: tone.onContainer,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 14),
+                const SizedBox(width: 14),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -697,15 +788,19 @@ class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '$projectedAttended/$projectedTotal',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurface,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                        if (!hasNoClasses) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            '$projectedAttended/$projectedTotal',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                         if (hasSimulation) ...[
                           const SizedBox(width: 6),
                           const StatChip.primary(
@@ -723,92 +818,109 @@ class _CourseAttendanceRowState extends ConsumerState<_CourseAttendanceRow> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          PixelLinearProgress(
-            value: (projectedPct / 100.0).clamp(0.0, 1.0),
-            height: 8,
-            duration: const Duration(milliseconds: 400),
-            color: tone.color,
-            trackColor: colors.surfaceContainerHighest,
-            haloColor: context.surfaceColor,
-            threshold: 0.75,
-            thresholdColor: colors.onSurface,
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (visiblePips > 0) ...[
-                      for (int p = 0; p < visiblePips; p++)
-                        _BunkPip(
-                          isSkipped: missOffset >= p + 1,
-                          activeColor: tone.color,
-                          inactiveColor: colors.surfaceContainerHighest,
-                          onTap: () {
-                            Haptics.lightImpact();
-                            final notifier =
-                                ref.read(attendanceSimulationProvider.notifier);
-                            if (missOffset == p + 1) {
-                              notifier.setMissOffset(item.courseId, 0);
-                            } else {
-                              notifier.setMissOffset(item.courseId, p + 1);
-                            }
-                          },
-                        ),
-                      if (overflowPips > 0)
+          if (hasNoClasses) ...[
+            const SizedBox(height: 10),
+            Text(
+              'No classes yet',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 12),
+            PixelLinearProgress(
+              value: (projectedPct / 100.0).clamp(0.0, 1.0),
+              height: 8,
+              duration: const Duration(milliseconds: 400),
+              color: tone.color,
+              trackColor: tone.container,
+              haloColor: context.surfaceColor,
+              threshold: 0.75,
+              thresholdColor: colors.onSurface,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (visiblePips > 0) ...[
+                        for (int p = 0; p < visiblePips; p++)
+                          _BunkPip(
+                            isSkipped: missOffset >= p + 1,
+                            activeColor: tone.color,
+                            inactiveColor: colors.surfaceContainerHighest,
+                            onTap: () {
+                              Haptics.lightImpact();
+                              final notifier = ref
+                                  .read(attendanceSimulationProvider.notifier);
+                              if (missOffset == p + 1) {
+                                notifier.setMissOffset(item.courseId, 0);
+                              } else {
+                                notifier.setMissOffset(item.courseId, p + 1);
+                              }
+                            },
+                          ),
+                        if (overflowPips > 0)
+                          Text(
+                            '+$overflowPips',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         Text(
-                          '+$overflowPips',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
+                          statusLabel,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: tone.color,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                      ] else
+                        StatChip(
+                          label: statusLabel,
+                          backgroundColor: tone.container,
+                          foregroundColor: tone.onContainer,
+                        ),
                     ],
-                    StatChip(
-                      label: statusLabel,
-                      backgroundColor: tone.container,
-                      foregroundColor: tone.onContainer,
-                    ),
-                  ],
-                ),
-              ),
-              if (hasSimulation)
-                TextButton(
-                  onPressed: () {
-                    Haptics.lightImpact();
-                    ref
-                        .read(attendanceSimulationProvider.notifier)
-                        .reset(item.courseId);
-                  },
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
-                  child: const Text('Reset'),
                 ),
-              IconButton(
-                tooltip: 'What-if skip simulator',
-                onPressed: () {
-                  Haptics.selectionClick();
-                  setState(() => _whatIfExpanded = !_whatIfExpanded);
-                },
-                icon: Icon(
-                  _whatIfExpanded
-                      ? Icons.expand_less_rounded
-                      : Icons.tune_rounded,
-                  size: 18,
-                  color: colors.onSurfaceVariant,
+                if (hasSimulation)
+                  TextButton(
+                    onPressed: () {
+                      Haptics.lightImpact();
+                      ref
+                          .read(attendanceSimulationProvider.notifier)
+                          .reset(item.courseId);
+                    },
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    child: const Text('Reset'),
+                  ),
+                IconButton(
+                  tooltip: 'What-if skip simulator',
+                  onPressed: () {
+                    Haptics.selectionClick();
+                    setState(() => _whatIfExpanded = !_whatIfExpanded);
+                  },
+                  icon: Icon(
+                    _whatIfExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.tune_rounded,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  visualDensity: VisualDensity.compact,
                 ),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
           AnimatedSize(
             duration: disableAnimations
                 ? Duration.zero
@@ -1036,148 +1148,165 @@ class _CourseDetailSheet extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TweenAnimationBuilder<Color?>(
-                        tween: ColorTween(end: tone.color),
-                        duration: disableAnimations
-                            ? Duration.zero
-                            : const Duration(milliseconds: 240),
-                        builder: (context, animatedTone, _) {
-                          final activeColor = animatedTone ?? tone.color;
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Flexible(
-                                    child: AnimatedSwitcher(
+                      if (projectedTotal <= 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            'No classes yet',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                          ),
+                        )
+                      else ...[
+                        TweenAnimationBuilder<Color?>(
+                          tween: ColorTween(end: tone.color),
+                          duration: disableAnimations
+                              ? Duration.zero
+                              : const Duration(milliseconds: 240),
+                          builder: (context, animatedTone, _) {
+                            final activeColor = animatedTone ?? tone.color;
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: AnimatedSwitcher(
+                                        duration: disableAnimations
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 220),
+                                        child: hasSimulation
+                                            ? Row(
+                                                key: const ValueKey('delta'),
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    '${course.attendancePercentage.toStringAsFixed(1)}% → ',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .titleLarge
+                                                        ?.copyWith(
+                                                          color: colors
+                                                              .onSurfaceVariant,
+                                                          fontFeatures: const [
+                                                            FontFeature
+                                                                .tabularFigures(),
+                                                          ],
+                                                        ),
+                                                  ),
+                                                  RollingText(
+                                                    '${projectedPct.toStringAsFixed(1)}%',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .headlineSmall
+                                                        ?.copyWith(
+                                                          color: activeColor,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          fontFeatures: const [
+                                                            FontFeature
+                                                                .tabularFigures(),
+                                                          ],
+                                                        ),
+                                                  ),
+                                                ],
+                                              )
+                                            : RollingText(
+                                                '${projectedPct.toStringAsFixed(1)}%',
+                                                key: const ValueKey('single'),
+                                                style: context.keyNumber
+                                                    .copyWith(
+                                                  color: activeColor,
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    TweenAnimationBuilder<double>(
+                                      tween: Tween<double>(
+                                        begin: 0.0,
+                                        end: projectedPct,
+                                      ),
                                       duration: disableAnimations
                                           ? Duration.zero
-                                          : const Duration(milliseconds: 220),
-                                      child: hasSimulation
-                                          ? Row(
-                                              key: const ValueKey('delta'),
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  '${course.attendancePercentage.toStringAsFixed(1)}% → ',
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .titleLarge
-                                                      ?.copyWith(
-                                                        color: colors
-                                                            .onSurfaceVariant,
-                                                        fontFeatures: const [
-                                                          FontFeature
-                                                              .tabularFigures(),
-                                                        ],
-                                                      ),
-                                                ),
-                                                RollingText(
-                                                  '${projectedPct.toStringAsFixed(1)}%',
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .headlineSmall
-                                                      ?.copyWith(
-                                                        color: activeColor,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        fontFeatures: const [
-                                                          FontFeature
-                                                              .tabularFigures(),
-                                                        ],
-                                                      ),
-                                                ),
-                                              ],
-                                            )
-                                          : RollingText(
-                                              '${projectedPct.toStringAsFixed(1)}%',
-                                              key: const ValueKey('single'),
-                                              style: context.keyNumber.copyWith(
-                                                color: activeColor,
-                                              ),
-                                            ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  TweenAnimationBuilder<double>(
-                                    tween: Tween<double>(
-                                      begin: 0.0,
-                                      end: projectedPct,
-                                    ),
-                                    duration: disableAnimations
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 400),
-                                    curve: Curves.easeOutCubic,
-                                    builder: (context, animatedPct, _) {
-                                      return CustomPaint(
-                                        size: const Size(22, 22),
-                                        painter: AttendanceCirclePainter(
-                                          percentage: animatedPct,
-                                          greenColor: activeColor,
-                                          redColor:
-                                              colors.surfaceContainerHighest,
-                                          strokeWidth: 2.8,
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    '$projectedAttended / $projectedTotal',
-                                    style: context.secondary.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: context.textPrimaryColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      'classes attended',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: context.meta,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'After: ${projectedPct.toStringAsFixed(1)}% · $actionableMsg',
-                                      style: TextStyle(
-                                        fontFamily: context.rowTitle.fontFamily,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: activeColor,
-                                      ),
-                                    ),
-                                  ),
-                                  if (hasSimulation)
-                                    TextButton(
-                                      onPressed: () {
-                                        Haptics.lightImpact();
-                                        ref
-                                            .read(attendanceSimulationProvider
-                                                .notifier)
-                                            .reset(course.courseId);
+                                          : const Duration(milliseconds: 400),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (context, animatedPct, _) {
+                                        return CustomPaint(
+                                          size: const Size(24, 24),
+                                          painter: AttendanceCirclePainter(
+                                            percentage: animatedPct,
+                                            greenColor: activeColor,
+                                            redColor: tone.container,
+                                            strokeWidth: 3.0,
+                                          ),
+                                        );
                                       },
-                                      style: TextButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      '$projectedAttended / $projectedTotal',
+                                      style: context.secondary.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: context.textPrimaryColor,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        'classes attended',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: context.meta,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'After: ${projectedPct.toStringAsFixed(1)}% · $actionableMsg',
+                                        style: TextStyle(
+                                          fontFamily:
+                                              context.rowTitle.fontFamily,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: activeColor,
                                         ),
                                       ),
-                                      child: const Text('Reset'),
                                     ),
-                                ],
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 10),
+                                    if (hasSimulation)
+                                      TextButton(
+                                        onPressed: () {
+                                          Haptics.lightImpact();
+                                          ref
+                                              .read(
+                                                  attendanceSimulationProvider
+                                                      .notifier)
+                                              .reset(course.courseId);
+                                        },
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                        ),
+                                        child: const Text('Reset'),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                      ],
 
                       Row(
                         children: [
@@ -1420,13 +1549,13 @@ class _CourseDetailSheet extends ConsumerWidget {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: colors.primaryContainer,
+                    color: colors.primary,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
                     Icons.add_rounded,
-                    size: 16,
-                    color: colors.onPrimaryContainer,
+                    size: 18,
+                    color: colors.onPrimary,
                   ),
                 ),
               ),

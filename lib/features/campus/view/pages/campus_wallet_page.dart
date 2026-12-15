@@ -74,41 +74,95 @@ class CampusWalletPage extends ConsumerWidget {
   DateTime? _parseEventDate(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return null;
-    for (final fmt in const ['dd-MMM-yyyy', 'd-MMM-yyyy', 'yyyy-MM-dd', 'dd/MM/yyyy']) {
+    final normalized = trimmed.replaceAllMapped(
+      RegExp(r'\b([A-Za-z]{3,})\b'),
+      (m) {
+        final w = m.group(1)!;
+        return w[0].toUpperCase() + w.substring(1).toLowerCase();
+      },
+    );
+    for (final fmt in const [
+      'dd-MMM-yyyy',
+      'd-MMM-yyyy',
+      'dd-MMM-yy',
+      'd-MMM-yy',
+      'd MMM yyyy',
+      'dd MMM yyyy',
+      'yyyy-MM-dd',
+      'dd/MM/yyyy',
+      'dd-MM-yyyy',
+    ]) {
       try {
-        return DateFormat(fmt, 'en_US').parseStrict(trimmed);
+        return DateFormat(fmt, 'en_US').parseStrict(normalized);
       } catch (_) {}
     }
-    return DateTime.tryParse(trimmed);
+    return DateTime.tryParse(normalized);
+  }
+
+  String _cleanEventTitle(String raw, {bool isHoliday = false}) {
+    var cleaned = raw
+        .replaceFirst(
+          RegExp(
+            r'^(?:Instructional Day|Holiday)\s*-\s*General\s*\(Semester\)\s*-\s*',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .replaceFirst(
+          RegExp(
+            r'^(?:Instructional Day|Holiday)\s*-\s*',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .trim();
+    if (cleaned.startsWith('(') &&
+        cleaned.endsWith(')') &&
+        cleaned.length > 2) {
+      cleaned = cleaned.substring(1, cleaned.length - 1).trim();
+    }
+    if (cleaned.isEmpty) {
+      return isHoliday ? 'Holiday' : raw.trim();
+    }
+    return cleaned;
   }
 
   String _nextUpcomingEventSubtitle(List<AcademicCalendarDay> days) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    ({DateTime date, AcademicCalendarDay day})? next;
+    ({DateTime date, AcademicCalendarDay day})? nextSpecial;
+    ({DateTime date, AcademicCalendarDay day})? nextAny;
 
     for (final d in days) {
-      if (d.isInstructionalDay) continue;
       final parsed = _parseEventDate(d.date);
       if (parsed == null) continue;
       final normalized = DateTime(parsed.year, parsed.month, parsed.day);
       if (normalized.isBefore(today)) continue;
-      if (next == null || normalized.isBefore(next.date)) {
-        next = (date: normalized, day: d);
+
+      if (nextAny == null || normalized.isBefore(nextAny.date)) {
+        nextAny = (date: normalized, day: d);
+      }
+      if (!d.isInstructionalDay) {
+        if (nextSpecial == null || normalized.isBefore(nextSpecial.date)) {
+          nextSpecial = (date: normalized, day: d);
+        }
       }
     }
 
-    if (next == null) return 'No upcoming events';
-    final diffDays = next.date.difference(today).inDays;
+    final chosen = nextSpecial ?? nextAny;
+    if (chosen == null) return 'No upcoming events';
+    final diffDays = chosen.date.difference(today).inDays;
     final when = diffDays == 0
         ? 'today'
         : diffDays == 1
             ? 'tomorrow'
             : 'in $diffDays days';
-    final rawTitle = next.day.description.trim().isNotEmpty
-        ? next.day.description.trim()
-        : next.day.eventType.trim();
-    return '$rawTitle · $when';
+    final rawTitle = chosen.day.description.trim().isNotEmpty
+        ? chosen.day.description.trim()
+        : chosen.day.eventType.trim();
+    final cleanTitle =
+        _cleanEventTitle(rawTitle, isHoliday: chosen.day.isHoliday);
+    return '$cleanTitle · $when';
   }
 
   String _syncStatusText(WidgetRef ref) {
@@ -153,7 +207,7 @@ class CampusWalletPage extends ConsumerWidget {
   IconData _symbolFor(CampusServiceType type) {
     return switch (type) {
       CampusServiceType.outings => Symbols.directions_bus_rounded,
-      CampusServiceType.biometric => Symbols.fingerprint_rounded,
+      CampusServiceType.biometric => Icons.fingerprint_rounded,
       CampusServiceType.finance => Symbols.account_balance_wallet_rounded,
       CampusServiceType.tasks => Symbols.assignment_rounded,
       CampusServiceType.faculty => Symbols.groups_rounded,
@@ -300,16 +354,20 @@ class CampusWalletPage extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(width: 10),
-                            FilledButton.tonal(
+                            FilledButton(
                               onPressed: () => _openCalendarSync(context, ref),
                               style: FilledButton.styleFrom(
+                                backgroundColor: colors.primary,
+                                foregroundColor: colors.onPrimary,
                                 visualDensity: VisualDensity.compact,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 8,
                                 ),
                               ),
-                              child: const Text('Sync'),
+                              child: Text(
+                                syncStatus == 'Not synced' ? 'Sync now' : 'Sync',
+                              ),
                             ),
                           ],
                         ),

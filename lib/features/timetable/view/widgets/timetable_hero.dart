@@ -99,6 +99,7 @@ class TimetableHeroCard extends ConsumerWidget {
 
     TimetableClass? ongoing;
     TimetableClass? nextClass;
+    TimetableClass? lastCompleted;
     int completedCount = 0;
 
     for (final c in todayClasses) {
@@ -106,6 +107,7 @@ class TimetableHeroCard extends ConsumerWidget {
         ongoing = c;
       } else if (currentMin >= c.endMinutes) {
         completedCount++;
+        lastCompleted = c;
       } else if (nextClass == null && currentMin < c.startMinutes) {
         nextClass = c;
       }
@@ -141,6 +143,12 @@ class TimetableHeroCard extends ConsumerWidget {
           context,
           nextClass!,
           nextClass.startMinutes * 60 - currentSec,
+          lastCompleted != null
+              ? ((currentSec - lastCompleted.endMinutes * 60) /
+                      ((nextClass.startMinutes - lastCompleted.endMinutes) * 60)
+                          .clamp(1, 86400))
+                  .clamp(0.0, 1.0)
+              : 0.0,
         ),
       _HeroPhase.finished => _buildFinished(
           context,
@@ -370,6 +378,7 @@ class TimetableHeroCard extends ConsumerWidget {
     BuildContext context,
     TimetableClass nextClass,
     int secondsUntil,
+    double elapsedFraction,
   ) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
@@ -384,68 +393,85 @@ class TimetableHeroCard extends ConsumerWidget {
         customBorder: AppShape.card(),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.schedule_outlined,
-                size: 18,
-                color: colors.primary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
+              Row(
+                children: [
+                  Icon(
+                    Icons.schedule_outlined,
+                    size: 18,
+                    color: colors.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          'Free for ',
-                          style: textTheme.labelMedium?.copyWith(
-                            letterSpacing: 0.2,
-                            color: colors.primary,
-                          ),
-                        ),
-                        TweenAnimationBuilder<double>(
-                          tween: Tween<double>(begin: 450.0, end: 700.0),
-                          duration:
-                              (MediaQuery.maybeDisableAnimationsOf(context) ??
-                                      false)
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 280),
-                          curve: Curves.easeOutCubic,
-                          builder: (context, weight, _) {
-                            return RollingText(
-                              _formatDurationSeconds(secondsUntil),
+                        Row(
+                          children: [
+                            Text(
+                              'Free for ',
                               style: textTheme.labelMedium?.copyWith(
                                 letterSpacing: 0.2,
                                 color: colors.primary,
-                                fontVariations: [FontVariation('wght', weight)],
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
                               ),
-                            );
-                          },
+                            ),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween<double>(begin: 450.0, end: 700.0),
+                              duration: (MediaQuery.maybeDisableAnimationsOf(
+                                          context) ??
+                                      false)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 280),
+                              curve: Curves.easeOutCubic,
+                              builder: (context, weight, _) {
+                                return RollingText(
+                                  _formatDurationSeconds(secondsUntil),
+                                  style: textTheme.labelMedium?.copyWith(
+                                    letterSpacing: 0.2,
+                                    color: colors.primary,
+                                    fontVariations: [
+                                      FontVariation('wght', weight),
+                                    ],
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${nextClass.courseName} · ${nextClass.startTime}',
+                          style: textTheme.titleSmall?.copyWith(
+                            color: colors.onSurface,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${nextClass.courseName} · ${nextClass.startTime}',
-                      style: textTheme.titleSmall?.copyWith(
-                        color: colors.onSurface,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  ),
+                  if (room.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    StatChip(label: room),
                   ],
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: AppRadii.pillBorder,
+                child: LinearProgressIndicator(
+                  value: elapsedFraction,
+                  minHeight: 4,
+                  backgroundColor: colors.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
                 ),
               ),
-              if (room.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                StatChip(label: room),
-              ],
             ],
           ),
         ),

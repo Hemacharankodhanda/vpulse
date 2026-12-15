@@ -221,7 +221,7 @@ void main() {
 
     // Actionable messages instead of "At limit"
     expect(find.text('At limit'), findsNothing);
-    expect(find.text('Can skip 0 more classes'), findsAtLeastNWidgets(1));
+    expect(find.text("At the limit · can't skip"), findsAtLeastNWidgets(1));
     await tester.scrollUntilVisible(
       find.text('Attend 8 more to reach 75%'),
       200,

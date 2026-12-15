@@ -10,8 +10,10 @@ import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
 import '../../../../core/common/widgets/screen_header.dart';
+import '../../../../core/common/widgets/stat_chip.dart';
 import '../../../../core/theme/radii.dart';
 import '../../../../core/theme/spacing.dart';
+import '../../../../core/theme/status_colors.dart';
 import '../../../../core/theme/tokens.dart';
 import '../../../auth/viewmodel/semester_viewmodel.dart';
 import '../../../downloads/view/pages/downloads_page.dart';
@@ -30,26 +32,49 @@ class CoursePageScreen extends ConsumerStatefulWidget {
 }
 
 class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
-  final Set<String> _expandedCourses = {};
+  final Set<String> _expandedCourseCodes = {};
 
-  void _toggleCourse(CoursePageCourse course) {
+  void _toggleCourseGroup(_GroupedCourse group) {
     HapticFeedback.selectionClick();
-    final key = course.uniqueKey;
-    final isOpening = !_expandedCourses.contains(key);
+    final key = group.groupKey;
+    final isOpening = !_expandedCourseCodes.contains(key);
     setState(() {
       if (isOpening) {
-        _expandedCourses.add(key);
+        _expandedCourseCodes.add(key);
       } else {
-        _expandedCourses.remove(key);
+        _expandedCourseCodes.remove(key);
       }
     });
-    if (isOpening && !course.teachersLoaded && !course.isLoadingTeachers) {
-      ref.read(coursePageViewModelProvider.notifier).loadTeachersForCourse(
-            course.courseCode,
-            courseType: course.courseType,
-            classId: course.classId,
-          );
+    if (isOpening) {
+      for (final course in group.variants) {
+        if (!course.teachersLoaded && !course.isLoadingTeachers) {
+          ref.read(coursePageViewModelProvider.notifier).loadTeachersForCourse(
+                course.courseCode,
+                courseType: course.courseType,
+                classId: course.classId,
+              );
+        }
+      }
     }
+  }
+
+  List<_GroupedCourse> _groupCourses(List<CoursePageCourse> courses) {
+    final Map<String, List<CoursePageCourse>> byCode = {};
+    for (final c in courses) {
+      final key = c.courseCode.trim().isNotEmpty
+          ? c.courseCode.trim().toUpperCase()
+          : c.uniqueKey;
+      (byCode[key] ??= []).add(c);
+    }
+    return [
+      for (final entry in byCode.entries)
+        _GroupedCourse(
+          groupKey: entry.key,
+          courseCode: entry.value.first.courseCode,
+          courseTitle: entry.value.first.courseTitle,
+          variants: entry.value,
+        ),
+    ];
   }
 
   Future<void> _downloadAllSemester() async {
@@ -267,32 +292,37 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
                       'Select an active semester or refresh your dashboard to view course materials.',
                 )
               else
-                PixelGroupedList(
-                  children: [
-                    for (int i = 0; i < state.courses.length; i++)
-                      _CourseAccordionCard(
-                        index: i,
-                        total: state.courses.length,
-                        course: state.courses[i],
-                        isExpanded: _expandedCourses
-                            .contains(state.courses[i].uniqueKey),
-                        onToggle: () => _toggleCourse(state.courses[i]),
-                        onOpenFacultyMaterials: (teacher) {
-                          unawaited(HapticFeedback.selectionClick());
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => CourseMaterialsPage(
-                                courseCode: state.courses[i].courseCode,
-                                courseTitle: state.courses[i].courseTitle,
-                                courseType: state.courses[i].courseType,
-                                classId: state.courses[i].classId,
-                                teacher: teacher,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                  ],
+                Builder(
+                  builder: (context) {
+                    final groups = _groupCourses(state.courses);
+                    return PixelGroupedList(
+                      children: [
+                        for (int i = 0; i < groups.length; i++)
+                          _CourseAccordionCard(
+                            index: i,
+                            total: groups.length,
+                            group: groups[i],
+                            isExpanded: _expandedCourseCodes
+                                .contains(groups[i].groupKey),
+                            onToggle: () => _toggleCourseGroup(groups[i]),
+                            onOpenFacultyMaterials: (course, teacher) {
+                              unawaited(HapticFeedback.selectionClick());
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => CourseMaterialsPage(
+                                    courseCode: course.courseCode,
+                                    courseTitle: course.courseTitle,
+                                    courseType: course.courseType,
+                                    classId: course.classId,
+                                    teacher: teacher,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    );
+                  },
                 ),
             ],
           ),
@@ -302,18 +332,40 @@ class _CoursePageScreenState extends ConsumerState<CoursePageScreen> {
   }
 }
 
+class _GroupedCourse {
+  final String groupKey;
+  final String courseCode;
+  final String courseTitle;
+  final List<CoursePageCourse> variants;
+
+  const _GroupedCourse({
+    required this.groupKey,
+    required this.courseCode,
+    required this.courseTitle,
+    required this.variants,
+  });
+}
+
+String _variantLabel(String courseType) {
+  final t = courseType.trim().toUpperCase();
+  if (t == 'ELA' || t == 'LO' || t.contains('LAB')) return 'Lab';
+  if (t == 'ETH' || t == 'TH' || t.contains('THEORY')) return 'Theory';
+  return courseType.trim().isEmpty ? 'Course' : courseType.trim();
+}
+
 class _CourseAccordionCard extends StatelessWidget {
   final int index;
   final int total;
-  final CoursePageCourse course;
+  final _GroupedCourse group;
   final bool isExpanded;
   final VoidCallback onToggle;
-  final ValueChanged<CourseTeacherSlot> onOpenFacultyMaterials;
+  final void Function(CoursePageCourse course, CourseTeacherSlot teacher)
+      onOpenFacultyMaterials;
 
   const _CourseAccordionCard({
     required this.index,
     required this.total,
-    required this.course,
+    required this.group,
     required this.isExpanded,
     required this.onToggle,
     required this.onOpenFacultyMaterials,
@@ -322,6 +374,9 @@ class _CourseAccordionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final courseAccent = CourseColors.forCourse(group.courseCode, colors);
+    final disableAnimations =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return Container(
       decoration: BoxDecoration(
@@ -340,10 +395,10 @@ class _CourseAccordionCard extends StatelessWidget {
                   PixelShapeBadge(
                     kind: PixelShapeKind.squircle,
                     size: 40,
-                    backgroundColor: colors.secondaryContainer,
+                    backgroundColor: courseAccent.withValues(alpha: 0.18),
                     icon: Icons.folder_open_rounded,
                     iconSize: 19,
-                    iconColor: colors.onSecondaryContainer,
+                    iconColor: courseAccent,
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -351,22 +406,30 @@ class _CourseAccordionCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          course.courseTitle,
+                          group.courseTitle,
                           style: context.rowTitle,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          [
-                            course.courseCode,
-                            course.courseType,
-                            if (course.materialsLoaded)
-                              '${course.materials.length} files',
-                          ].join(' · '),
-                          style: context.secondary,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              group.courseCode,
+                              style: context.secondary,
+                            ),
+                            for (final v in group.variants)
+                              StatChip(
+                                label: _variantLabel(v.courseType),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ),
@@ -374,7 +437,9 @@ class _CourseAccordionCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   AnimatedRotation(
                     turns: isExpanded ? 0.5 : 0.0,
-                    duration: const Duration(milliseconds: 200),
+                    duration: disableAnimations
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
                     child: Icon(
                       Icons.expand_more_rounded,
                       size: 20,
@@ -386,7 +451,9 @@ class _CourseAccordionCard extends StatelessWidget {
             ),
           ),
           AnimatedSize(
-            duration: const Duration(milliseconds: 240),
+            duration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
             child: isExpanded
                 ? Padding(
@@ -396,89 +463,14 @@ class _CourseAccordionCard extends StatelessWidget {
                       children: [
                         Divider(color: context.hairlineColor, height: 1),
                         const SizedBox(height: 12),
-                        if (course.isLoadingTeachers)
-                          const Center(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: PixelLoadingIndicator(
-                                contained: true,
-                                size: 38,
-                              ),
-                            ),
-                          )
-                        else if (course.teachers.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Text(
-                              'No faculty slots found for this course.',
-                              style: context.secondary,
-                            ),
-                          )
-                        else ...[
-                          Text(
-                            'Select Faculty',
-                            style: context.meta.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: colors.primary,
-                            ),
+                        for (int vi = 0; vi < group.variants.length; vi++) ...[
+                          if (vi > 0) const SizedBox(height: 12),
+                          _buildVariantSection(
+                            context,
+                            group.variants[vi],
+                            showHeader: group.variants.length > 1,
+                            colors: colors,
                           ),
-                          const SizedBox(height: 8),
-                          for (final t in course.teachers)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: PressableScale(
-                                onTap: () => onOpenFacultyMaterials(t),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: context.surfaceWellColor,
-                                    borderRadius: AppRadii.innerBorder,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      PixelShapeBadge(
-                                        kind: PixelShapeKind.clover4,
-                                        size: 36,
-                                        backgroundColor:
-                                            colors.primaryContainer,
-                                        icon: Icons.person_outline_rounded,
-                                        iconSize: 18,
-                                        iconColor: colors.onPrimaryContainer,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              t.facultyName,
-                                              style: context.rowTitle
-                                                  .copyWith(fontSize: 14.5),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            if (t.slot.isNotEmpty)
-                                              Text(
-                                                'Slot ${t.slot}',
-                                                style: context.meta,
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 18,
-                                        color: context.textMetaColor,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
                         ],
                       ],
                     ),
@@ -487,6 +479,113 @@ class _CourseAccordionCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildVariantSection(
+    BuildContext context,
+    CoursePageCourse course, {
+    required bool showHeader,
+    required ColorScheme colors,
+  }) {
+    final label = _variantLabel(course.courseType);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showHeader) ...[
+          Text(
+            label,
+            style: context.meta.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colors.primary,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (course.isLoadingTeachers)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 14),
+              child: PixelLoadingIndicator(
+                contained: true,
+                size: 36,
+              ),
+            ),
+          )
+        else if (course.teachers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'No faculty slots found for $label.',
+              style: context.secondary,
+            ),
+          )
+        else ...[
+          if (!showHeader) ...[
+            Text(
+              'Select Faculty',
+              style: context.meta.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colors.primary,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          for (final t in course.teachers)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: PressableScale(
+                onTap: () => onOpenFacultyMaterials(course, t),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.surfaceWellColor,
+                    borderRadius: AppRadii.innerBorder,
+                  ),
+                  child: Row(
+                    children: [
+                      PixelShapeBadge(
+                        kind: PixelShapeKind.clover4,
+                        size: 36,
+                        backgroundColor: colors.primaryContainer,
+                        icon: Icons.person_outline_rounded,
+                        iconSize: 18,
+                        iconColor: colors.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t.facultyName,
+                              style: context.rowTitle.copyWith(fontSize: 14.5),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (t.slot.isNotEmpty)
+                              Text(
+                                'Slot ${t.slot}',
+                                style: context.meta,
+                              ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: context.textMetaColor,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }

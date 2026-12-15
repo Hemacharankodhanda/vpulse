@@ -33,8 +33,7 @@ class SemanticColors extends ThemeExtension<SemanticColors> {
   });
 
   static const Color _safeHue = Color(0xFF2E7D32);
-  static const Color _cautionHue = Color(0xFFED6C02);
-  static const Color _dangerHue = Color(0xFFD32F2F);
+  static const Color _cautionHue = Color(0xFFD99B26);
 
   factory SemanticColors.fromColorScheme(ColorScheme scheme) {
     final brightness = scheme.brightness;
@@ -42,7 +41,6 @@ class SemanticColors extends ThemeExtension<SemanticColors> {
 
     final safeSeed = _safeHue.harmonizeWith(primary);
     final cautionSeed = _cautionHue.harmonizeWith(primary);
-    final dangerSeed = _dangerHue.harmonizeWith(primary);
 
     final safeScheme = ColorScheme.fromSeed(
       seedColor: safeSeed,
@@ -54,11 +52,6 @@ class SemanticColors extends ThemeExtension<SemanticColors> {
       brightness: brightness,
       dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
     );
-    final dangerScheme = ColorScheme.fromSeed(
-      seedColor: dangerSeed,
-      brightness: brightness,
-      dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-    );
 
     return SemanticColors(
       safe: safeScheme.primary,
@@ -67,9 +60,14 @@ class SemanticColors extends ThemeExtension<SemanticColors> {
       caution: cautionScheme.primary,
       cautionContainer: cautionScheme.primaryContainer,
       onCautionContainer: cautionScheme.onPrimaryContainer,
-      danger: dangerScheme.primary,
-      dangerContainer: dangerScheme.primaryContainer,
-      onDangerContainer: dangerScheme.onPrimaryContainer,
+      danger: scheme.error,
+      dangerContainer: Color.lerp(
+            scheme.errorContainer,
+            scheme.surfaceContainerHighest,
+            0.25,
+          ) ??
+          scheme.errorContainer,
+      onDangerContainer: scheme.onErrorContainer,
     );
   }
 

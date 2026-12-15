@@ -193,7 +193,7 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
   Widget build(BuildContext context) {
     final state = ref.watch(timetableProvider);
     final dashboardState = ref.watch(dashboardViewModelProvider);
-    final now = DateTime.now();
+    final now = ref.watch(liveClockProvider).value ?? DateTime.now();
     final isLoading = dashboardState.isLoading && state.weeklyClasses.isEmpty;
     final colors = context.colors;
     final theme = Theme.of(context);
@@ -809,106 +809,173 @@ class _TimetableSchedulePageState extends ConsumerState<TimetableSchedulePage> {
                 ],
               ),
             ),
-            if (attendance != null && semTone != null) ...[
+            if (attendance != null) ...[
               const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: semTone.container,
-                  borderRadius: AppRadii.cardBorder,
-                ),
-                child: Row(
-                  children: [
-                    StatRing(
-                      progress: (attendance.attendancePercentage / 100.0)
-                          .clamp(0.0, 1.0),
-                      size: 32,
-                      strokeWidth: 3.0,
-                      color: semTone.color,
-                      trackColor: colors.surfaceContainerHighest,
+              if (attendance.totalClasses <= 0)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest,
+                    borderRadius: AppRadii.cardBorder,
+                  ),
+                  child: Text(
+                    'No classes yet',
+                    style: context.meta.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Attendance · ${attendance.attendancePercentage.toStringAsFixed(1)}% (${attendance.attendedClasses}/${attendance.totalClasses})',
-                            style: context.rowTitle.copyWith(
-                              fontSize: 13.5,
-                              color: semTone.onContainer,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            attendance.attendancePercentage >= 75
-                                ? 'Can skip ${attendance.marginToBunk()} more ${attendance.marginToBunk() == 1 ? 'class' : 'classes'}'
-                                : 'Attend ${attendance.classesNeededToReach()} more to reach 75%',
-                            style: context.meta.copyWith(
-                              color: semTone.onContainer.withValues(alpha: 0.85),
-                            ),
-                          ),
-                        ],
+                  ),
+                )
+              else if (semTone != null)
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: semTone.container,
+                    borderRadius: AppRadii.cardBorder,
+                  ),
+                  child: Row(
+                    children: [
+                      StatRing(
+                        progress: (attendance.attendancePercentage / 100.0)
+                            .clamp(0.0, 1.0),
+                        size: 32,
+                        strokeWidth: 3.0,
+                        color: semTone.color,
+                        trackColor: colors.surface.withValues(alpha: 0.35),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Attendance · ${attendance.attendancePercentage.toStringAsFixed(1)}% (${attendance.attendedClasses}/${attendance.totalClasses})',
+                              style: context.rowTitle.copyWith(
+                                fontSize: 13.5,
+                                color: semTone.onContainer,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              attendance.attendancePercentage >= 75
+                                  ? (attendance.marginToBunk() == 0
+                                      ? "At the limit · can't skip"
+                                      : 'Can skip ${attendance.marginToBunk()} more')
+                                  : 'Attend ${attendance.classesNeededToReach()} more to reach 75%',
+                              style: context.meta.copyWith(
+                                color:
+                                    semTone.onContainer.withValues(alpha: 0.85),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ],
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Row(
               children: [
-                if (attendance != null)
-                  ActionChip(
-                    avatar: const Icon(Icons.event_busy_rounded, size: 16),
-                    label: const Text('Simulate skip'),
+                if (attendance != null) ...[
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        Haptics.lightImpact();
+                        final simNotifier =
+                            ref.read(attendanceSimulationProvider.notifier);
+                        final current = ref
+                                .read(attendanceSimulationProvider)
+                                .missOffsets[attendance.courseId] ??
+                            0;
+                        simNotifier.setMissOffset(
+                          attendance.courseId,
+                          current + 1,
+                        );
+                        Navigator.of(context).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Simulated skipping 1 ${c.courseCode.isNotEmpty ? c.courseCode : c.courseName} class',
+                            ),
+                          ),
+                        );
+                      },
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                        textStyle: const TextStyle(letterSpacing: 0),
+                      ),
+                      icon: const Icon(Icons.event_busy_rounded, size: 16),
+                      label: const Text(
+                        'Skip',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: FilledButton.tonalIcon(
                     onPressed: () {
                       Haptics.lightImpact();
-                      final simNotifier =
-                          ref.read(attendanceSimulationProvider.notifier);
-                      final current = ref
-                              .read(attendanceSimulationProvider)
-                              .missOffsets[attendance.courseId] ??
-                          0;
-                      simNotifier.setMissOffset(attendance.courseId, current + 1);
                       Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            'Simulated skipping 1 ${c.courseCode.isNotEmpty ? c.courseCode : c.courseName} class',
-                          ),
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CoursePageScreen(),
                         ),
                       );
                     },
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.menu_book_rounded, size: 16),
-                  label: const Text('Course page'),
-                  onPressed: () {
-                    Haptics.lightImpact();
-                    Navigator.of(context).pop();
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const CoursePageScreen(),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 10,
                       ),
-                    );
-                  },
-                ),
-                if (formattedRoom.isNotEmpty)
-                  ActionChip(
-                    avatar: const Icon(Icons.copy_rounded, size: 16),
-                    label: const Text('Copy room'),
-                    onPressed: () {
-                      Haptics.lightImpact();
-                      Clipboard.setData(ClipboardData(text: formattedRoom));
-                      Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Copied $formattedRoom')),
-                      );
-                    },
+                      textStyle: const TextStyle(letterSpacing: 0),
+                    ),
+                    icon: const Icon(Icons.menu_book_rounded, size: 16),
+                    label: const Text(
+                      'Course',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
+                ),
+                if (formattedRoom.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        Haptics.lightImpact();
+                        Clipboard.setData(ClipboardData(text: formattedRoom));
+                        Navigator.of(context).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Copied $formattedRoom')),
+                        );
+                      },
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                        textStyle: const TextStyle(letterSpacing: 0),
+                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text(
+                        'Copy',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ],
@@ -1385,7 +1452,7 @@ class _TimetableDayList extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     cardWidget,
-                    if (showGap)
+                    if (showGap && !isInGapNow)
                       _TimetableGapRow(
                         nextStartTime: nextClass!.startTime,
                         gapMinutes: gapMins,

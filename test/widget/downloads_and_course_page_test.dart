@@ -419,13 +419,14 @@ void main() {
       expect(find.text('Download All Semester Materials'), findsOneWidget);
       expect(find.text('Object Oriented Programming'), findsOneWidget);
 
-      // Expand only Theory -> lists faculties once (does not expand Lab)
+      // Expand grouped CSE2001 card -> shows Theory and Lab sections with faculties
       await tester.tap(find.text('Object Oriented Programming'));
       await tester.pumpAndSettle();
-      expect(find.text('Select Faculty'), findsOneWidget);
-      expect(find.text('Dr. Arvind Kumar'), findsOneWidget);
+      expect(find.text('Theory'), findsAtLeastNWidgets(1));
+      expect(find.text('Lab'), findsAtLeastNWidgets(1));
+      expect(find.text('Dr. Arvind Kumar'), findsAtLeastNWidgets(1));
 
-      await tester.tap(find.text('Dr. Arvind Kumar'));
+      await tester.tap(find.text('Dr. Arvind Kumar').first);
       await tester.pumpAndSettle();
       expect(find.text('FACULTY MATERIALS'), findsOneWidget);
       expect(find.text('Download All Materials'), findsOneWidget);

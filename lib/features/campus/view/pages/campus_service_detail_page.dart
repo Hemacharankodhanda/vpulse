@@ -13,12 +13,12 @@ import '../../../../core/common/widgets/pixel_loading.dart';
 import '../../../../core/common/widgets/pixel_shapes.dart';
 import '../../../../core/common/widgets/pressable_scale.dart';
 import '../../../../core/common/widgets/rounded_pill.dart';
+import '../../../../core/common/widgets/screen_header.dart';
 import '../../../../core/common/widgets/shimmer_skeleton.dart';
 import '../../../../core/common/widgets/status_badge.dart';
 import '../../../../core/common/widgets/status_dot.dart';
 import '../../../../core/errors/failure.dart';
 import '../../../../core/haptics.dart';
-import '../../../../core/semantic_colors.dart';
 import '../../../../core/services/downloads/downloaded_item.dart';
 import '../../../../core/services/downloads/downloads_service.dart';
 import '../../../../core/theme/radii.dart';
@@ -102,6 +102,7 @@ class _CampusServiceDetailPageState
       DateTime(DateTime.now().year, DateTime.now().month, 1);
   DateTime? _selectedCalendarDate;
   final Map<DateTime, GlobalKey> _calendarRowKeys = {};
+  final Set<String> _expandedCalendarGroups = {};
 
   String? _downloadingPassId;
 
@@ -229,45 +230,18 @@ class _CampusServiceDetailPageState
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header with back button, title & refresh icon
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.gutter,
-                16,
-                AppSpacing.gutter,
-                12,
+            ScreenHeader(
+              overline: 'CAMPUS SERVICE',
+              title: widget.serviceType.title,
+              leading: RoundedIconButton(
+                icon: Icons.arrow_back_rounded,
+                onTap: () => Navigator.of(context).maybePop(),
               ),
-              child: Row(
-                children: [
-                  RoundedIconButton(
-                    icon: Icons.arrow_back_rounded,
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const RoundedEyebrow('CAMPUS SERVICE'),
-                        const SizedBox(height: 6),
-                        Text(
-                          widget.serviceType.title,
-                          style: context.pageTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  RoundedIconButton(
-                    icon: Icons.refresh_rounded,
-                    onTap: () => ref.read(campusViewModelProvider.notifier).refresh(),
-                  ),
-                ],
+              action: RoundedIconButton(
+                icon: Icons.refresh_rounded,
+                onTap: () => ref.read(campusViewModelProvider.notifier).refresh(),
               ),
             ),
-
-            Divider(color: context.hairlineColor, height: 1),
 
             // Service Content
             Expanded(
@@ -1830,7 +1804,6 @@ class _CampusServiceDetailPageState
                       );
                       final hasNonInstructionalDot =
                           hasExam || hasHoliday || hasAcademicEvent;
-                      final sem = context.semanticColors;
 
                       return Expanded(
                         child: GestureDetector(
@@ -1866,7 +1839,7 @@ class _CampusServiceDetailPageState
                             }
                           },
                           child: Container(
-                            height: 36,
+                            height: 40,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: isToday
@@ -1878,74 +1851,90 @@ class _CampusServiceDetailPageState
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Text(
-                                  '$dayNumber',
-                                  style: TextStyle(
-                                    fontFamily: context.rowTitle.fontFamily,
-                                    fontSize: 12.5,
-                                    fontWeight: isToday || isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: isToday
-                                        ? colors.onPrimary
-                                        : (isSelected
-                                            ? colors.onSecondaryContainer
-                                            : context.textPrimaryColor),
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                                SizedBox(
+                                  height: 18,
+                                  child: Center(
+                                    child: Text(
+                                      '$dayNumber',
+                                      style: TextStyle(
+                                        fontFamily: context.rowTitle.fontFamily,
+                                        fontSize: 12.5,
+                                        fontWeight: isToday || isSelected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: isToday
+                                            ? colors.onPrimary
+                                            : (isSelected
+                                                ? colors.onSecondaryContainer
+                                                : context.textPrimaryColor),
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                if (hasNonInstructionalDot) ...[
-                                  const SizedBox(height: 2),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      if (hasExam)
-                                        Container(
-                                          width: 4,
-                                          height: 4,
-                                          margin: const EdgeInsets.symmetric(
-                                            horizontal: 1,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: isToday
-                                                ? colors.onPrimary
-                                                : sem.danger,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                      if (hasHoliday)
-                                        Container(
-                                          width: 4,
-                                          height: 4,
-                                          margin: const EdgeInsets.symmetric(
-                                            horizontal: 1,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: isToday
-                                                ? colors.onPrimary
-                                                : colors.tertiary,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                      if (hasAcademicEvent)
-                                        Container(
-                                          width: 4,
-                                          height: 4,
-                                          margin: const EdgeInsets.symmetric(
-                                            horizontal: 1,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: isToday
-                                                ? colors.onPrimary
-                                                : colors.secondary,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  height: 5,
+                                  child: hasNonInstructionalDot
+                                      ? Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            if (hasExam)
+                                              Container(
+                                                width: 4,
+                                                height: 4,
+                                                margin:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 1,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: isToday
+                                                      ? colors.onPrimary
+                                                      : Color.lerp(
+                                                          colors.error,
+                                                          colors.errorContainer,
+                                                          0.35,
+                                                        ),
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                            if (hasHoliday)
+                                              Container(
+                                                width: 4,
+                                                height: 4,
+                                                margin:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 1,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: isToday
+                                                      ? colors.onPrimary
+                                                      : colors.tertiary,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                            if (hasAcademicEvent)
+                                              Container(
+                                                width: 4,
+                                                height: 4,
+                                                margin:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 1,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: isToday
+                                                      ? colors.onPrimary
+                                                      : colors.secondary,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                          ],
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
                               ],
                             ),
                           ),
@@ -1996,17 +1985,7 @@ class _CampusServiceDetailPageState
 
     final entries = _calendarFilter == 'Instructional'
         ? _groupInstructionalRanges(filtered)
-        : [
-            for (final d in filtered)
-              _CalendarDisplayEntry(
-                date: _parseCalendarDate(d.date),
-                title: _cleanCalendarTitle(d.description),
-                eventType: d.eventType,
-                isHoliday: d.isHoliday,
-                isExamDay: d.isExamDay,
-                isInstructional: d.isInstructionalDay,
-              ),
-          ];
+        : _groupConsecutiveEvents(filtered);
 
     return PixelRefreshIndicator(
       onRefresh: () => ref.read(campusViewModelProvider.notifier).refresh(),
@@ -2116,22 +2095,23 @@ class _CampusServiceDetailPageState
                   Builder(
                     builder: (_) {
                       final entry = entries[i];
-                      final sem = context.semanticColors;
                       final colors = context.colors;
                       final dotColor = entry.isHoliday
                           ? colors.tertiary
                           : (entry.isExamDay
-                              ? sem.danger
+                              ? Color.lerp(
+                                  colors.error,
+                                  colors.errorContainer,
+                                  0.35,
+                                )!
                               : (entry.isInstructional
-                                  ? sem.safe
+                                  ? colors.onSurfaceVariant
                                   : colors.secondary));
                       final tone = entry.isHoliday
                           ? BadgeTone.accent
                           : (entry.isExamDay
                               ? BadgeTone.destructive
-                              : (entry.isInstructional
-                                  ? BadgeTone.healthy
-                                  : BadgeTone.neutral));
+                              : BadgeTone.neutral);
 
                       final dateKey = entry.date != null
                           ? DateTime(
@@ -2145,17 +2125,68 @@ class _CampusServiceDetailPageState
                           : null;
                       final isHighlighted = _selectedCalendarDate != null &&
                           dateKey != null &&
-                          dateKey == _selectedCalendarDate;
+                          (entry.endDate == null
+                              ? dateKey == _selectedCalendarDate
+                              : !_selectedCalendarDate!.isBefore(dateKey) &&
+                                  !_selectedCalendarDate!.isAfter(
+                                    DateTime(
+                                      entry.endDate!.year,
+                                      entry.endDate!.month,
+                                      entry.endDate!.day,
+                                    ),
+                                  ));
+
+                      final isGroup = entry.groupedDays.length > 1;
+                      final groupKey =
+                          '${entry.date?.toIso8601String() ?? i}_${entry.title}';
+                      final isExpanded =
+                          isGroup && _expandedCalendarGroups.contains(groupKey);
+                      final disableAnimations =
+                          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
                       final showTypeChip = entry.eventType.trim().isNotEmpty &&
                           !entry.title
                               .toLowerCase()
                               .contains(entry.eventType.trim().toLowerCase());
 
+                      String tileTop = '—';
+                      String? tileBottom;
+                      if (entry.date != null) {
+                        if (isGroup && entry.endDate != null) {
+                          final s = entry.date!;
+                          final e = entry.endDate!;
+                          if (s.month == e.month) {
+                            tileTop = '${s.day}-${e.day}';
+                            tileBottom = DateFormat('MMM', 'en_US').format(s);
+                          } else {
+                            tileTop =
+                                '${s.day} ${DateFormat('MMM', 'en_US').format(s)}';
+                            tileBottom =
+                                '${e.day} ${DateFormat('MMM', 'en_US').format(e)}';
+                          }
+                        } else {
+                          tileTop = '${entry.date!.day}';
+                          tileBottom =
+                              DateFormat('EEE', 'en_US').format(entry.date!);
+                        }
+                      }
+
                       return PixelGroupedItem(
                         key: rowKey,
                         index: i,
                         total: entries.length,
+                        onTap: isGroup
+                            ? () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  if (isExpanded) {
+                                    _expandedCalendarGroups.remove(groupKey);
+                                  } else {
+                                    _expandedCalendarGroups.add(groupKey);
+                                  }
+                                });
+                              }
+                            : null,
                         color: isHighlighted
                             ? colors.primaryContainer.withValues(alpha: 0.45)
                             : null,
@@ -2163,79 +2194,137 @@ class _CampusServiceDetailPageState
                           horizontal: 14,
                           vertical: 12,
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(
-                                color: isHighlighted
-                                    ? colors.primary
-                                    : colors.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    entry.date != null
-                                        ? '${entry.date!.day}'
-                                        : '—',
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: isGroup ? 52 : 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: isHighlighted
+                                        ? colors.primary
+                                        : colors.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        tileTop,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(
+                                              fontSize: isGroup ? 11.5 : 14,
+                                              fontWeight: FontWeight.w700,
+                                              height: 1.05,
+                                              color: isHighlighted
+                                                  ? colors.onPrimary
+                                                  : colors.onSurface,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                      ),
+                                      if (tileBottom != null)
+                                        Text(
+                                          tileBottom,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                fontSize: 10,
+                                                height: 1.05,
+                                                color: isHighlighted
+                                                    ? colors.onPrimary
+                                                    : colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                StatusDot(color: dotColor, size: 7),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    entry.title,
                                     style: Theme.of(context)
                                         .textTheme
-                                        .titleSmall
+                                        .bodyMedium
                                         ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          height: 1.05,
-                                          color: isHighlighted
-                                              ? colors.onPrimary
-                                              : colors.onSurface,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
+                                          color: colors.onSurface,
+                                          fontWeight: FontWeight.w500,
                                         ),
                                   ),
-                                  if (entry.date != null)
-                                    Text(
-                                      DateFormat('EEE', 'en_US')
-                                          .format(entry.date!),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            fontSize: 10,
-                                            height: 1.05,
-                                            color: isHighlighted
-                                                ? colors.onPrimary
-                                                : colors.onSurfaceVariant,
-                                          ),
-                                    ),
+                                ),
+                                if (showTypeChip) ...[
+                                  const SizedBox(width: 8),
+                                  StatusBadge(
+                                    label: entry.eventType,
+                                    tone: tone,
+                                  ),
                                 ],
-                              ),
+                                if (isGroup) ...[
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    isExpanded
+                                        ? Icons.expand_less_rounded
+                                        : Icons.expand_more_rounded,
+                                    size: 18,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ],
+                              ],
                             ),
-                            const SizedBox(width: 12),
-                            StatusDot(color: dotColor, size: 7),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                entry.title,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                      color: colors.onSurface,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                            if (isGroup)
+                              AnimatedSize(
+                                duration: disableAnimations
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                child: isExpanded
+                                    ? Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: 10,
+                                          left: 64,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            for (final d in entry.groupedDays)
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  vertical: 3,
+                                                ),
+                                                child: Text(
+                                                  DateFormat(
+                                                    'EEE, d MMM',
+                                                    'en_US',
+                                                  ).format(d),
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
                               ),
-                            ),
-                            if (showTypeChip) ...[
-                              const SizedBox(width: 8),
-                              StatusBadge(
-                                label: entry.eventType,
-                                tone: tone,
-                              ),
-                            ],
                           ],
                         ),
                       );
@@ -2248,20 +2337,109 @@ class _CampusServiceDetailPageState
     );
   }
 
-  String _cleanCalendarTitle(String raw) {
-    return raw
+  String _cleanCalendarTitle(String raw, {bool isHoliday = false}) {
+    var cleaned = raw
         .replaceFirst(
           RegExp(
-            r'^Instructional Day\s*-\s*General\s*\(Semester\)\s*-\s*',
+            r'^(?:Instructional Day|Holiday)\s*-\s*General\s*\(Semester\)\s*-\s*',
             caseSensitive: false,
           ),
           '',
         )
         .replaceFirst(
-          RegExp(r'^Instructional Day\s*-\s*', caseSensitive: false),
+          RegExp(
+            r'^(?:Instructional Day|Holiday)\s*-\s*',
+            caseSensitive: false,
+          ),
           '',
         )
         .trim();
+    if (cleaned.startsWith('(') && cleaned.endsWith(')') && cleaned.length > 2) {
+      cleaned = cleaned.substring(1, cleaned.length - 1).trim();
+    }
+    if (cleaned.isEmpty) {
+      return isHoliday ? 'Holiday' : raw.trim();
+    }
+    return cleaned;
+  }
+
+  List<_CalendarDisplayEntry> _groupConsecutiveEvents(
+    List<AcademicCalendarDay> days,
+  ) {
+    final parsed = days
+        .map((d) => (
+              day: d,
+              date: _parseCalendarDate(d.date),
+              title: _cleanCalendarTitle(
+                d.description,
+                isHoliday: d.isHoliday,
+              ),
+            ))
+        .toList();
+
+    final withDate = parsed.where((e) => e.date != null).toList()
+      ..sort((a, b) => a.date!.compareTo(b.date!));
+    final withoutDate = parsed.where((e) => e.date == null).toList();
+
+    final List<_CalendarDisplayEntry> result = [];
+    if (withDate.isNotEmpty) {
+      var groupStart = withDate.first;
+      var groupEnd = withDate.first;
+      final List<DateTime> groupDates = [withDate.first.date!];
+
+      void flush() {
+        final displayTitle = groupDates.length > 1
+            ? '${groupStart.title} · ${groupDates.length} days'
+            : groupStart.title;
+        result.add(
+          _CalendarDisplayEntry(
+            date: groupStart.date,
+            endDate: groupDates.length > 1 ? groupEnd.date : null,
+            groupedDays: List.of(groupDates),
+            title: displayTitle,
+            eventType: groupStart.day.eventType,
+            isHoliday: groupStart.day.isHoliday,
+            isExamDay: groupStart.day.isExamDay,
+            isInstructional: groupStart.day.isInstructionalDay,
+          ),
+        );
+      }
+
+      for (int i = 1; i < withDate.length; i++) {
+        final cur = withDate[i];
+        final diff = cur.date!.difference(groupEnd.date!).inDays;
+        if (diff <= 1 &&
+            cur.title.toLowerCase() == groupStart.title.toLowerCase()) {
+          groupEnd = cur;
+          if (diff == 1) {
+            groupDates.add(cur.date!);
+          }
+        } else {
+          flush();
+          groupStart = cur;
+          groupEnd = cur;
+          groupDates
+            ..clear()
+            ..add(cur.date!);
+        }
+      }
+      flush();
+    }
+
+    for (final e in withoutDate) {
+      result.add(
+        _CalendarDisplayEntry(
+          date: null,
+          title: e.title,
+          eventType: e.day.eventType,
+          isHoliday: e.day.isHoliday,
+          isExamDay: e.day.isExamDay,
+          isInstructional: e.day.isInstructionalDay,
+        ),
+      );
+    }
+
+    return result;
   }
 
   List<_CalendarDisplayEntry> _groupInstructionalRanges(
@@ -2278,17 +2456,19 @@ class _CampusServiceDetailPageState
     final List<_CalendarDisplayEntry> grouped = [];
     DateTime rangeStart = sorted.first.date!;
     DateTime rangeEnd = sorted.first.date!;
-    int count = 1;
+    final List<DateTime> dates = [rangeStart];
 
     void flush() {
       final startStr = DateFormat('d MMM', 'en_US').format(rangeStart);
       final endStr = DateFormat('d MMM', 'en_US').format(rangeEnd);
-      final label = count == 1
+      final label = dates.length == 1
           ? '$startStr · Working day'
-          : '$startStr - $endStr · Working days';
+          : '$startStr - $endStr · Working days (${dates.length} days)';
       grouped.add(
         _CalendarDisplayEntry(
           date: rangeStart,
+          endDate: dates.length > 1 ? rangeEnd : null,
+          groupedDays: List.of(dates),
           title: label,
           eventType: 'Working',
           isHoliday: false,
@@ -2303,12 +2483,14 @@ class _CampusServiceDetailPageState
       final diff = d.difference(rangeEnd).inDays;
       if (diff <= 1) {
         rangeEnd = d;
-        count++;
+        if (diff == 1) dates.add(d);
       } else {
         flush();
         rangeStart = d;
         rangeEnd = d;
-        count = 1;
+        dates
+          ..clear()
+          ..add(d);
       }
     }
     flush();
@@ -3017,6 +3199,8 @@ class _FacultyDetailSheetState extends State<_FacultyDetailSheet> {
 
 class _CalendarDisplayEntry {
   final DateTime? date;
+  final DateTime? endDate;
+  final List<DateTime> groupedDays;
   final String title;
   final String eventType;
   final bool isHoliday;
@@ -3025,6 +3209,8 @@ class _CalendarDisplayEntry {
 
   const _CalendarDisplayEntry({
     required this.date,
+    this.endDate,
+    this.groupedDays = const [],
     required this.title,
     required this.eventType,
     required this.isHoliday,

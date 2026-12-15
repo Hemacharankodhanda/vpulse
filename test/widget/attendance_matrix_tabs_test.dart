@@ -227,9 +227,9 @@ void main() {
     expect(find.text('Day / Time'), findsOneWidget);
     expect(find.text('Present / Absent'), findsOneWidget);
 
-    // Verify data rows under headings (formatted as "Sat, 5 Dec" and "8:00-9:40")
+    // Verify data rows under headings (formatted as "Sat, 5 Dec" and "09:00-09:50")
     expect(find.text('Sun, 10 Nov'), findsOneWidget);
-    expect(find.text('9:00-9:50'), findsOneWidget);
+    expect(find.text('09:00-09:50'), findsOneWidget);
     expect(find.text('Present'), findsOneWidget);
 
     expect(find.text('Mon, 11 Nov'), findsOneWidget);
