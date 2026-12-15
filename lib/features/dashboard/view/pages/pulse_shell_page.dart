@@ -160,7 +160,7 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage>
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        padding: const EdgeInsets.fromLTRB(36, 0, 36, 10),
         child: Material(
           color: barBg,
           elevation: 6,
@@ -174,10 +174,11 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage>
           clipBehavior: Clip.antiAlias,
           child: MediaQuery.removePadding(
             context: context,
+            removeTop: true,
             removeBottom: true,
             child: NavigationBarTheme(
               data: NavigationBarThemeData(
-                height: 64,
+                height: 60,
                 backgroundColor: Colors.transparent,
                 surfaceTintColor: Colors.transparent,
                 elevation: 0,
@@ -187,7 +188,7 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage>
                 iconTheme: WidgetStateProperty.resolveWith((states) {
                   final selected = states.contains(WidgetState.selected);
                   return IconThemeData(
-                    size: 22,
+                    size: 20,
                     color: selected
                         ? colors.onSecondaryContainer
                         : colors.onSurfaceVariant,
@@ -196,7 +197,7 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage>
                 labelTextStyle: WidgetStateProperty.resolveWith((states) {
                   final selected = states.contains(WidgetState.selected);
                   return textTheme.labelSmall?.copyWith(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     letterSpacing: 0.1,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     color: selected ? colors.onSurface : colors.onSurfaceVariant,
@@ -204,6 +205,7 @@ class _PulseShellPageState extends ConsumerState<PulseShellPage>
                 }),
               ),
               child: NavigationBar(
+                height: 60,
                 selectedIndex: _currentIndex,
                 onDestinationSelected: _onTabSelected,
                 destinations: const [
