@@ -4,9 +4,11 @@ import android.Manifest
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -26,14 +28,18 @@ import com.vitap.pulse.vitap_pulse.core.calendar.DeviceCalendarSync
 import com.vitap.pulse.vitap_pulse.core.model.AcademicCalendarDay
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
+import com.vitap.pulse.vitap_pulse.ui.components.AppShapes
 import com.vitap.pulse.vitap_pulse.ui.components.Clover4
 import com.vitap.pulse.vitap_pulse.ui.components.Scallop12Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.SquircleIconShape
 import com.vitap.pulse.vitap_pulse.ui.components.SunnyBurstShape
 import com.vitap.pulse.vitap_pulse.ui.components.connectedHorizontalShape
-import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
+import com.vitap.pulse.vitap_pulse.ui.components.designCardBorder
+import com.vitap.pulse.vitap_pulse.ui.components.heroWatermark
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
+import com.vitap.pulse.vitap_pulse.ui.theme.LocalDesignStyle
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -133,7 +139,7 @@ fun ServicesScreen(
     ) {
         ScreenHeader(
             overline = "CAMPUS HUB",
-            title = "Services",
+            title = "More",
             action = {
                 FilledTonalIconButton(onClick = { scope.launch { repo.refreshCampus(force = true) } }) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh services")
@@ -148,14 +154,14 @@ fun ServicesScreen(
         ) {
             item(key = "sync_banner") {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = AppShapes.card,
                     color = colors.primaryContainer,
-                    modifier = Modifier.fillMaxWidth().pressableScale(),
+                    modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .heroCookie(colors.primary.copy(alpha = 0.12f))
+                            .heroWatermark(colors.primary.copy(alpha = 0.12f))
                             .padding(18.dp),
                     ) {
                         Box(
@@ -371,10 +377,20 @@ private fun WideServiceTile(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val style = LocalDesignStyle.current
+    val resolvedIconShape = when (style) {
+        DesignStyle.NOTHING_OS -> CircleShape
+        DesignStyle.ONE_UI -> RoundedCornerShape(16.dp)
+        DesignStyle.MATERIAL3 -> SquircleIconShape
+    }
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = AppShapes.group,
         color = colors.surfaceContainer,
+        border = BorderStroke(
+            width = if (style == DesignStyle.NOTHING_OS) 1.dp else 0.75.dp,
+            color = colors.outlineVariant.copy(alpha = if (style == DesignStyle.NOTHING_OS) 1f else 0.45f),
+        ),
         modifier = Modifier.fillMaxWidth().pressableScale(),
     ) {
         Row(
@@ -385,7 +401,7 @@ private fun WideServiceTile(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(SquircleIconShape)
+                    .clip(resolvedIconShape)
                     .background(colors.secondaryContainer),
             ) {
                 Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer)
@@ -416,10 +432,20 @@ private fun BentoServiceTile(
     iconShape: Shape = SquircleIconShape,
 ) {
     val colors = MaterialTheme.colorScheme
+    val style = LocalDesignStyle.current
+    val resolvedIconShape = when (style) {
+        DesignStyle.NOTHING_OS -> CircleShape
+        DesignStyle.ONE_UI -> RoundedCornerShape(16.dp)
+        DesignStyle.MATERIAL3 -> iconShape
+    }
     Surface(
         onClick = onClick,
         shape = shape,
         color = colors.surfaceContainer,
+        border = BorderStroke(
+            width = if (style == DesignStyle.NOTHING_OS) 1.dp else 0.75.dp,
+            color = colors.outlineVariant.copy(alpha = if (style == DesignStyle.NOTHING_OS) 1f else 0.45f),
+        ),
         modifier = modifier.pressableScale(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -427,7 +453,7 @@ private fun BentoServiceTile(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(iconShape)
+                    .clip(resolvedIconShape)
                     .background(colors.secondaryContainer),
             ) {
                 Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(24.dp))

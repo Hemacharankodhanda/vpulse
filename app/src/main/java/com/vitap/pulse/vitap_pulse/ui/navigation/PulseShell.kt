@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
 enum class PulseTab(val label: String) {
     TIMETABLE("Timetable"),
     ATTENDANCE("Attendance"),
-    SERVICES("Services"),
+    SERVICES("More"),
 }
 
 @Composable
