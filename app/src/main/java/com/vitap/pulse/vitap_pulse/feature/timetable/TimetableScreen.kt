@@ -103,13 +103,21 @@ fun TimetableScreen(
                             }
                         },
                     )
-                    RoundedIconButton(
-                        icon = Icons.Rounded.Person,
-                        contentDescription = "Profile",
+                    Surface(
                         onClick = onOpenProfile,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = Clover4,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
+                        modifier = Modifier.size(40.dp).pressableScale(0.92f),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Person,
+                                contentDescription = "Profile",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             },
         )
@@ -151,7 +159,28 @@ fun TimetableScreen(
                     isDark = isDark,
                 )
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    Text(
+                        text = selectedDayName.uppercase(),
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (selectedClasses.isNotEmpty()) {
+                        StatusChip(
+                            label = "${selectedClasses.size} ${if (selectedClasses.size == 1) "class" else "classes"} · ${selectedClasses.first().startTime}–${selectedClasses.last().endTime}",
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
 
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
@@ -204,11 +233,22 @@ fun TimetableScreen(
                                     )
                                 }
                             } else {
+                                var nextClassIdx = -1
+                                if (isTodayTab) {
+                                    for (i in dayClasses.indices) {
+                                        val c = dayClasses[i]
+                                        if (!c.isOngoingAt(nowMinute, dayName) && nowMin < c.startMinutes) {
+                                            nextClassIdx = i
+                                            break
+                                        }
+                                    }
+                                }
                                 itemsIndexed(
                                     items = dayClasses,
                                     key = { idx, item -> "${dayName}_${item.courseCode}_${item.slot}_$idx" },
                                 ) { idx, item ->
                                     val isOngoing = isTodayTab && item.isOngoingAt(nowMinute, dayName)
+                                    val isUpNext = idx == nextClassIdx
                                     val nextClass = dayClasses.getOrNull(idx + 1)
                                     val gapMins = if (nextClass != null) nextClass.startMinutes - item.endMinutes else 0
                                     val showGap = gapMins >= 15
@@ -217,6 +257,7 @@ fun TimetableScreen(
                                     TimetableClassCard(
                                         item = item,
                                         isOngoing = isOngoing,
+                                        isUpNext = isUpNext,
                                         isDark = isDark,
                                         modifier = Modifier.animateItem().pressableScale(),
                                         onClick = {
@@ -535,9 +576,9 @@ private fun TimetableHeroCard(
                 onClick = { onTapTarget(ongoing) },
                 shape = RoundedCornerShape(24.dp),
                 color = colors.tertiaryContainer,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().pressableScale(),
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+                Column(modifier = Modifier.heroCookie(colors.tertiary.copy(alpha = 0.12f)).padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         StatusChip(
                             label = "ONGOING · ${formatSec(secLeft)} left",
@@ -620,11 +661,11 @@ private fun TimetableHeroCard(
                 onClick = { onTapTarget(nextClass) },
                 shape = RoundedCornerShape(24.dp),
                 color = colors.primaryContainer,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().pressableScale(),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.heroCookie(colors.primary.copy(alpha = 0.12f)).padding(18.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -702,11 +743,13 @@ private fun TimetableHeroCard(
 private fun TimetableClassCard(
     item: TimetableClass,
     isOngoing: Boolean,
+    isUpNext: Boolean,
     isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
     val accent = courseAccentColor(item.courseCode, colors, isDark)
     Surface(
         onClick = onClick,
@@ -738,11 +781,23 @@ private fun TimetableClassCard(
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.courseCode,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isOngoing) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = item.courseCode,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isOngoing) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                    )
+                    if (isUpNext) {
+                        StatusChip(
+                            label = "Up next",
+                            containerColor = sem.safeContainer,
+                            contentColor = sem.onSafeContainer,
+                        )
+                    }
+                }
                 Text(
                     text = item.courseName,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),

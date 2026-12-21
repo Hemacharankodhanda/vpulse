@@ -5,6 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.*
 import com.vitap.pulse.vitap_pulse.feature.academics.AcademicsScreen
 import com.vitap.pulse.vitap_pulse.feature.attendance.AttendanceScreen
@@ -89,7 +96,21 @@ class MainActivity : ComponentActivity() {
                         if (destination != AppDestination.Shell) {
                             BackHandler { destination = AppDestination.Shell }
                         }
-                        when (val dest = destination) {
+                        AnimatedContent(
+                            targetState = destination,
+                            transitionSpec = {
+                                val enteringSub = targetState != AppDestination.Shell
+                                if (enteringSub) {
+                                    (slideInHorizontally(tween(240)) { it / 6 } + fadeIn(tween(220)))
+                                        .togetherWith(slideOutHorizontally(tween(200)) { -it / 10 } + fadeOut(tween(180)))
+                                } else {
+                                    (slideInHorizontally(tween(240)) { -it / 6 } + fadeIn(tween(220)))
+                                        .togetherWith(slideOutHorizontally(tween(200)) { it / 6 } + fadeOut(tween(180)))
+                                }
+                            },
+                            label = "rootNavTransition",
+                        ) { dest ->
+                        when (dest) {
                             AppDestination.Shell -> PulseShell(
                                 repo = repo,
                                 selectedTab = selectedTab,
@@ -149,6 +170,7 @@ class MainActivity : ComponentActivity() {
                                 serviceType = dest.type,
                                 onBack = { destination = AppDestination.Shell },
                             )
+                        }
                         }
                     }
                 }

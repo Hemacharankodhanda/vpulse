@@ -26,6 +26,8 @@ import com.vitap.pulse.vitap_pulse.core.model.AcademicCalendarDay
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import com.vitap.pulse.vitap_pulse.ui.components.SquircleIconShape
+import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -143,17 +145,19 @@ fun ServicesScreen(
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = colors.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().pressableScale(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(18.dp),
+                        modifier = Modifier
+                            .heroCookie(colors.primary.copy(alpha = 0.12f))
+                            .padding(18.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(SquircleIconShape)
                                 .background(colors.primary),
                         ) {
                             Icon(
@@ -350,7 +354,7 @@ private fun WideServiceTile(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
         color = colors.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().pressableScale(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -360,7 +364,7 @@ private fun WideServiceTile(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(SquircleIconShape)
                     .background(colors.secondaryContainer),
             ) {
                 Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer)
@@ -393,14 +397,14 @@ private fun BentoServiceTile(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
         color = colors.surfaceContainer,
-        modifier = modifier,
+        modifier = modifier.pressableScale(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(SquircleIconShape)
                     .background(colors.secondaryContainer),
             ) {
                 Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(24.dp))

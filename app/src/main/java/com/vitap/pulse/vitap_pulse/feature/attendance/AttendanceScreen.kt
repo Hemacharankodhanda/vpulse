@@ -260,16 +260,18 @@ private fun AttendanceSummaryCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            modifier = Modifier
+                .heroCookie(tone.color.copy(alpha = 0.08f))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
+                    .size(56.dp)
+                    .clip(Scallop12Shape)
                     .background(tone.container),
             ) {
-                Text(
+                RollingNumberText(
                     text = "${overallPct.roundToInt()}%",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = tone.onContainer,
@@ -340,8 +342,8 @@ private fun CourseAttendanceCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
+                        .size(56.dp)
+                        .clip(Scallop8Shape)
                         .background(if (hasNoClasses) colors.surfaceContainerHighest else tone.container),
                 ) {
                     if (hasNoClasses) {
@@ -352,7 +354,7 @@ private fun CourseAttendanceCard(
                             modifier = Modifier.size(20.dp),
                         )
                     } else {
-                        Text(
+                        RollingNumberText(
                             text = "${projectedPct.roundToInt()}%",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = tone.onContainer,

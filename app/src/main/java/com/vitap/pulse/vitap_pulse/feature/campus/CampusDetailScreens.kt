@@ -34,6 +34,7 @@ import com.vitap.pulse.vitap_pulse.ui.components.ErrorCard
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
+import com.vitap.pulse.vitap_pulse.ui.components.groupedItemShape
 import com.vitap.pulse.vitap_pulse.ui.theme.LocalSemanticColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -801,7 +802,7 @@ private fun CalendarContent(days: List<AcademicCalendarDay>) {
 
                 Surface(
                     onClick = { if (isGroup) expandedGroups[groupKey] = !isExpanded },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = groupedItemShape(idx, entries.size),
                     color = if (isHighlighted) colors.primaryContainer.copy(alpha = 0.5f) else colors.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

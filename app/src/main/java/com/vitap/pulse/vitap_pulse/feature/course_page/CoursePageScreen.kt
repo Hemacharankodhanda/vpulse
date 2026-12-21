@@ -25,10 +25,16 @@ import com.vitap.pulse.vitap_pulse.core.model.CourseMaterialItem
 import com.vitap.pulse.vitap_pulse.core.model.CoursePageCourse
 import com.vitap.pulse.vitap_pulse.core.model.CourseTeacherSlot
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
+import com.vitap.pulse.vitap_pulse.ui.components.Clover4
 import com.vitap.pulse.vitap_pulse.ui.components.EmptyStateCard
+import com.vitap.pulse.vitap_pulse.ui.components.PixelWavyProgress
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
+import com.vitap.pulse.vitap_pulse.ui.components.Scallop12Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import com.vitap.pulse.vitap_pulse.ui.components.SquircleIconShape
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
+import com.vitap.pulse.vitap_pulse.ui.components.groupedItemShape
+import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
 import com.vitap.pulse.vitap_pulse.ui.theme.courseAccentColor
 import kotlinx.coroutines.launch
@@ -141,13 +147,18 @@ fun CoursePageScreen(
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .heroCookie(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .size(46.dp)
+                                            .clip(Scallop12Shape)
                                             .background(MaterialTheme.colorScheme.primary),
                                     ) {
                                         Icon(
@@ -172,9 +183,10 @@ fun CoursePageScreen(
                                 }
                                 if (state.isBatchDownloading) {
                                     val progress = if (state.batchTotal > 0) state.batchCompleted.toFloat() / state.batchTotal.toFloat() else 0f
-                                    LinearProgressIndicator(
-                                        progress = { progress },
-                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)),
+                                    PixelWavyProgress(
+                                        progress = progress,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f),
                                     )
                                     Text(
                                         text = "${state.batchCompleted}/${state.batchTotal} · ${state.batchCurrentTitle ?: "Downloading..."}",
@@ -236,7 +248,7 @@ fun CoursePageScreen(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(SquircleIconShape)
                                         .background(accent.copy(alpha = 0.18f)),
                                 ) {
                                     Icon(
@@ -314,11 +326,20 @@ fun CoursePageScreen(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         modifier = Modifier.padding(12.dp),
                                                     ) {
-                                                        Icon(
-                                                            Icons.Rounded.PersonOutline,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                        )
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier
+                                                                .size(36.dp)
+                                                                .clip(Clover4)
+                                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                                        ) {
+                                                            Icon(
+                                                                Icons.Rounded.PersonOutline,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                modifier = Modifier.size(18.dp),
+                                                            )
+                                                        }
                                                         Spacer(Modifier.width(10.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(

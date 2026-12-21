@@ -17,6 +17,7 @@ import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
 
 @Composable
 fun ProfileScreen(
@@ -58,7 +59,12 @@ fun ProfileScreen(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .heroCookie(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Text(
                             text = profile?.studentName?.ifBlank { "VIT-AP Student" } ?: "VIT-AP Student",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),

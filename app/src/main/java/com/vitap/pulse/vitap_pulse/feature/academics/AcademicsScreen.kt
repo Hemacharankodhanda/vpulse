@@ -25,6 +25,8 @@ import com.vitap.pulse.vitap_pulse.core.repository.UiState
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
+import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
+import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
 import kotlinx.coroutines.launch
 
 @Composable
@@ -98,11 +100,13 @@ fun AcademicsScreen(
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
                                     color = MaterialTheme.colorScheme.primaryContainer,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().pressableScale(),
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(20.dp),
+                                        modifier = Modifier
+                                            .heroCookie(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                            .padding(20.dp),
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text("CGPA", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
