@@ -2,12 +2,15 @@ package com.vitap.pulse.vitap_pulse.feature.course_page
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -17,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,8 +35,10 @@ import com.vitap.pulse.vitap_pulse.ui.components.PixelWavyProgress
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.Scallop12Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import com.vitap.pulse.vitap_pulse.ui.components.SkeletonCardList
 import com.vitap.pulse.vitap_pulse.ui.components.SquircleIconShape
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
+import com.vitap.pulse.vitap_pulse.ui.components.courseBadgeShape
 import com.vitap.pulse.vitap_pulse.ui.components.groupedItemShape
 import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
@@ -117,9 +123,7 @@ fun CoursePageScreen(
         )
 
         if (state.isLoadingCourses) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            SkeletonCardList(count = 6, cardHeight = 86.dp)
         } else if (grouped.isEmpty()) {
             Box(Modifier.padding(20.dp)) {
                 EmptyStateCard(
@@ -218,11 +222,16 @@ fun CoursePageScreen(
                         }
                     }
 
-                    items(grouped, key = { it.code }) { group ->
+                    itemsIndexed(grouped, key = { _, g -> g.code }) { idx, group ->
                         val isExpanded = expandedCodes[group.code] == true
                         val accent = courseAccentColor(group.code, MaterialTheme.colorScheme, isDark)
+                        val chevronRot by animateFloatAsState(
+                            targetValue = if (isExpanded) 180f else 0f,
+                            animationSpec = tween(220),
+                            label = "courseChevron",
+                        )
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = groupedItemShape(idx, grouped.size),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth().animateItem().pressableScale(),
                         ) {
@@ -247,8 +256,8 @@ fun CoursePageScreen(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(SquircleIconShape)
+                                        .size(44.dp)
+                                        .clip(courseBadgeShape(group.code))
                                         .background(accent.copy(alpha = 0.18f)),
                                 ) {
                                     Icon(
@@ -282,9 +291,10 @@ fun CoursePageScreen(
                                     }
                                 }
                                 Icon(
-                                    if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    Icons.Rounded.ExpandMore,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.graphicsLayer { rotationZ = chevronRot },
                                 )
                             }
 

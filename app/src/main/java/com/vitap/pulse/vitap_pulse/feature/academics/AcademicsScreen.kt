@@ -1,30 +1,34 @@
 package com.vitap.pulse.vitap_pulse.feature.academics
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import com.vitap.pulse.vitap_pulse.ui.components.SkeletonCardList
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
+import com.vitap.pulse.vitap_pulse.ui.components.groupedItemShape
 import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
 import kotlinx.coroutines.launch
@@ -81,9 +85,7 @@ fun AcademicsScreen(
         Spacer(Modifier.height(10.dp))
 
         when (val state = dashboardState) {
-            UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            UiState.Loading -> SkeletonCardList(count = 5, cardHeight = 90.dp)
             is UiState.Error -> Box(Modifier.padding(20.dp)) {
                 Text(state.message, color = MaterialTheme.colorScheme.error)
             }
@@ -159,14 +161,16 @@ fun AcademicsScreen(
                                 var expanded by remember { mutableStateOf(false) }
                                 val totalScored = cm.assessments.sumOf { it.weightageMark }
                                 val totalMax = cm.assessments.sumOf { it.weightage }
+                                val rot by animateFloatAsState(if (expanded) 180f else 0f, tween(220), label = "marksChevron")
                                 Surface(
-                                    shape = RoundedCornerShape(20.dp),
+                                    shape = RoundedCornerShape(22.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .pressableScale(0.99f)
                                         .clickable { expanded = !expanded },
                                 ) {
-                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(cm.courseTitle, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
@@ -177,21 +181,27 @@ fun AcademicsScreen(
                                             }
                                             Spacer(Modifier.width(4.dp))
                                             Icon(
-                                                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                                Icons.Rounded.ExpandMore,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.graphicsLayer { rotationZ = rot },
                                             )
                                         }
                                         AnimatedVisibility(visible = expanded) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                                                cm.assessments.forEach { a ->
-                                                    Row(modifier = Modifier.fillMaxWidth()) {
-                                                        Text(a.markTitle, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                                                        Text(
-                                                            text = "${a.scoredMark}/${a.maxMark} (${a.weightageMark}%)",
-                                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                                        )
+                                            Surface(
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) {
+                                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    cm.assessments.forEach { a ->
+                                                        Row(modifier = Modifier.fillMaxWidth()) {
+                                                            Text(a.markTitle, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                                            Text(
+                                                                text = "${a.scoredMark}/${a.maxMark} (${a.weightageMark}%)",
+                                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }

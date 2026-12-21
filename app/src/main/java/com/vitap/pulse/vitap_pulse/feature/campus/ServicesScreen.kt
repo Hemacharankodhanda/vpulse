@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -25,8 +26,12 @@ import com.vitap.pulse.vitap_pulse.core.calendar.DeviceCalendarSync
 import com.vitap.pulse.vitap_pulse.core.model.AcademicCalendarDay
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
+import com.vitap.pulse.vitap_pulse.ui.components.Clover4
+import com.vitap.pulse.vitap_pulse.ui.components.Scallop12Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.SquircleIconShape
+import com.vitap.pulse.vitap_pulse.ui.components.SunnyBurstShape
+import com.vitap.pulse.vitap_pulse.ui.components.connectedHorizontalShape
 import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
 import kotlinx.coroutines.launch
@@ -235,13 +240,15 @@ fun ServicesScreen(
 
             item(key = "study_grid") {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BentoServiceTile(
                         title = "Course Page",
                         subtitle = "Materials & slides",
                         icon = Icons.Rounded.MenuBook,
+                        shape = connectedHorizontalShape(0, 2),
+                        iconShape = Scallop12Shape,
                         onClick = onOpenCoursePage,
                         modifier = Modifier.weight(1f),
                     )
@@ -249,6 +256,8 @@ fun ServicesScreen(
                         title = "Downloads",
                         subtitle = "${downloads.size} offline files",
                         icon = Icons.Rounded.FolderCopy,
+                        shape = connectedHorizontalShape(1, 2),
+                        iconShape = Clover4,
                         onClick = onOpenDownloads,
                         modifier = Modifier.weight(1f),
                     )
@@ -266,13 +275,15 @@ fun ServicesScreen(
 
             item(key = "campus_row_1") {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BentoServiceTile(
                         title = "Outings",
                         subtitle = "${campusData?.outings?.size ?: 0} passes",
                         icon = Icons.Rounded.DirectionsBus,
+                        shape = connectedHorizontalShape(0, 2),
+                        iconShape = SquircleIconShape,
                         onClick = { onOpenService(CampusServiceType.OUTINGS) },
                         modifier = Modifier.weight(1f),
                     )
@@ -280,6 +291,8 @@ fun ServicesScreen(
                         title = "Biometric",
                         subtitle = campusData?.biometrics?.firstOrNull()?.let { "Last: ${it.inTime}" } ?: "No logs today",
                         icon = Icons.Rounded.Fingerprint,
+                        shape = connectedHorizontalShape(1, 2),
+                        iconShape = SunnyBurstShape,
                         onClick = { onOpenService(CampusServiceType.BIOMETRIC) },
                         modifier = Modifier.weight(1f),
                     )
@@ -288,13 +301,15 @@ fun ServicesScreen(
 
             item(key = "campus_row_2") {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BentoServiceTile(
                         title = "Finance",
                         subtitle = "${campusData?.pendingFees?.size ?: 0} pending",
                         icon = Icons.Rounded.AccountBalanceWallet,
+                        shape = connectedHorizontalShape(0, 2),
+                        iconShape = Clover4,
                         onClick = { onOpenService(CampusServiceType.FINANCE) },
                         modifier = Modifier.weight(1f),
                     )
@@ -302,6 +317,8 @@ fun ServicesScreen(
                         title = "Tasks",
                         subtitle = "${campusData?.assignments?.count { !it.isSubmitted } ?: 0} due",
                         icon = Icons.Rounded.Assignment,
+                        shape = connectedHorizontalShape(1, 2),
+                        iconShape = Scallop12Shape,
                         onClick = { onOpenService(CampusServiceType.TASKS) },
                         modifier = Modifier.weight(1f),
                     )
@@ -310,13 +327,15 @@ fun ServicesScreen(
 
             item(key = "campus_row_3") {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BentoServiceTile(
                         title = "Faculty",
                         subtitle = "Directory & cabins",
                         icon = Icons.Rounded.Groups,
+                        shape = connectedHorizontalShape(0, 2),
+                        iconShape = SunnyBurstShape,
                         onClick = { onOpenService(CampusServiceType.FACULTY) },
                         modifier = Modifier.weight(1f),
                     )
@@ -324,6 +343,8 @@ fun ServicesScreen(
                         title = "Mentor",
                         subtitle = campusData?.mentor?.name?.ifBlank { "Proctor details" } ?: "Proctor details",
                         icon = Icons.Rounded.PersonPin,
+                        shape = connectedHorizontalShape(1, 2),
+                        iconShape = SquircleIconShape,
                         onClick = { onOpenService(CampusServiceType.MENTOR) },
                         modifier = Modifier.weight(1f),
                     )
@@ -391,11 +412,13 @@ private fun BentoServiceTile(
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(22.dp),
+    iconShape: Shape = SquircleIconShape,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = shape,
         color = colors.surfaceContainer,
         modifier = modifier.pressableScale(),
     ) {
@@ -404,7 +427,7 @@ private fun BentoServiceTile(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(SquircleIconShape)
+                    .clip(iconShape)
                     .background(colors.secondaryContainer),
             ) {
                 Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(24.dp))

@@ -96,8 +96,27 @@ class Clover4Shape(
 val Scallop12Shape: Shape = ScallopShape(lobes = 12, depthFraction = 0.09f)
 val Scallop8Shape: Shape = ScallopShape(lobes = 8, depthFraction = 0.10f)
 val Scallop9Shape: Shape = ScallopShape(lobes = 9, depthFraction = 0.085f)
+val SunnyBurstShape: Shape = ScallopShape(lobes = 10, depthFraction = 0.14f)
 val Clover4: Shape = Clover4Shape()
-val SquircleIconShape: Shape = RoundedCornerShape(14.dp)
+val SquircleIconShape: Shape = RoundedCornerShape(16.dp)
+
+fun courseBadgeShape(code: String): Shape {
+    val shapes = listOf(Scallop8Shape, Clover4, SquircleIconShape, Scallop12Shape)
+    val idx = kotlin.math.abs(code.hashCode()) % shapes.size
+    return shapes[idx]
+}
+
+/**
+ * Connected bento corner shape inside a 2D grid or horizontal strip (One UI + M3 Expressive).
+ */
+fun connectedHorizontalShape(index: Int, total: Int): Shape {
+    if (total <= 1) return RoundedCornerShape(22.dp)
+    return when (index) {
+        0 -> RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 6.dp, bottomEnd = 6.dp)
+        total - 1 -> RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp)
+        else -> RoundedCornerShape(6.dp)
+    }
+}
 
 /**
  * Pixel OS segmented grouped list item shape (24dp outer corners, 6dp inner corners).

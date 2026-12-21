@@ -1,5 +1,6 @@
 package com.vitap.pulse.vitap_pulse.feature.profile
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,12 +12,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
+import com.vitap.pulse.vitap_pulse.ui.components.Scallop9Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
 import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
 
 @Composable
@@ -54,33 +58,53 @@ fun ProfileScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "student_card") {
+                val studentName = profile?.studentName?.ifBlank { "VIT-AP Student" } ?: "VIT-AP Student"
+                val initials = studentName.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "VP" }
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .heroCookie(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .heroCookie(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                             .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            text = profile?.studentName?.ifBlank { "VIT-AP Student" } ?: "VIT-AP Student",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Text(
-                            text = profile?.registrationNumber ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                        )
-                        if (!profile?.email.isNullOrBlank()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(Scallop9Shape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        ) {
                             Text(
-                                text = profile!!.email,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                                text = initials,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimary,
                             )
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = studentName,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            if (!profile?.registrationNumber.isNullOrBlank()) {
+                                StatusChip(
+                                    label = profile!!.registrationNumber,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
+                            if (!profile?.email.isNullOrBlank()) {
+                                Text(
+                                    text = profile!!.email,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                )
+                            }
                         }
                     }
                 }

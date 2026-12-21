@@ -3,8 +3,13 @@ package com.vitap.pulse.vitap_pulse.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -29,14 +34,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -239,8 +249,12 @@ fun AttendanceProgressBar(
     }
 }
 
-fun Modifier.pressableScale(pressedScale: Float = 0.97f): Modifier = composed {
+fun Modifier.pressableScale(
+    pressedScale: Float = 0.97f,
+    hapticTick: Boolean = true,
+): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
@@ -254,15 +268,72 @@ fun Modifier.pressableScale(pressedScale: Float = 0.97f): Modifier = composed {
             scaleX = scale
             scaleY = scale
         }
-        .pointerInput(Unit) {
+        .pointerInput(hapticTick) {
             detectTapGestures(
                 onPress = {
                     pressed = true
+                    if (hapticTick) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     tryAwaitRelease()
                     pressed = false
                 },
             )
         }
+}
+
+/**
+ * Zero-recomposition pulsing skeleton placeholder (reads infinite animation inside drawBehind).
+ */
+@Composable
+fun SkeletonBox(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 22.dp,
+) {
+    val colors = MaterialTheme.colorScheme
+    val infinite = rememberInfiniteTransition(label = "skeletonPulse")
+    val pulse by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulseAlpha",
+    )
+    Box(
+        modifier = modifier.drawBehind {
+            val fill = lerp(colors.surfaceContainerHigh, colors.surfaceContainerHighest, pulse)
+            val r = cornerRadius.toPx()
+            drawRoundRect(
+                color = fill,
+                cornerRadius = CornerRadius(r, r),
+            )
+        },
+    )
+}
+
+@Composable
+fun SkeletonCardList(
+    count: Int = 5,
+    cardHeight: Dp = 96.dp,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        repeat(count) { idx ->
+            SkeletonBox(
+                cornerRadius = 22.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (idx == 0) cardHeight + 18.dp else cardHeight),
+            )
+        }
+    }
 }
 
 @Composable

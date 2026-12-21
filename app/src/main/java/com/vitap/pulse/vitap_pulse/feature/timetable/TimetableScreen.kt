@@ -1,12 +1,22 @@
 package com.vitap.pulse.vitap_pulse.feature.timetable
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -25,10 +35,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +61,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+
+private enum class NodeState { DONE, NOW, NEXT, LATER }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +79,7 @@ fun TimetableScreen(
         else -> isSystemInDarkTheme()
     }
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val todayIndex = remember { (LocalDate.now().dayOfWeek.value - 1).coerceIn(0, 6) }
     val pagerState = rememberPagerState(initialPage = todayIndex, pageCount = { 7 })
 
@@ -108,7 +126,9 @@ fun TimetableScreen(
                         shape = Clover4,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(40.dp).pressableScale(0.92f),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .pressableScale(0.92f),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -124,9 +144,7 @@ fun TimetableScreen(
 
         when (val state = dashboardState) {
             UiState.Loading -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                SkeletonCardList(count = 5, cardHeight = 92.dp)
             }
             is UiState.Error -> {
                 Box(Modifier.padding(20.dp)) {
@@ -147,7 +165,10 @@ fun TimetableScreen(
                     selectedDayIndex = selectedDayIndex,
                     todayIndex = todayIndex,
                     weeklyClasses = weekly,
-                    onSelectDay = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+                    onSelectDay = { idx ->
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        scope.launch { pagerState.animateScrollToPage(idx) }
+                    },
                 )
 
                 Spacer(Modifier.height(8.dp))
@@ -169,10 +190,38 @@ fun TimetableScreen(
                 ) {
                     Text(
                         text = selectedDayName.uppercase(),
-                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.sp),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            letterSpacing = 1.1.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
                     )
+                    Spacer(Modifier.width(8.dp))
+                    AnimatedVisibility(
+                        visible = selectedDayIndex != todayIndex,
+                        enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.85f),
+                        exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.85f),
+                    ) {
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch { pagerState.animateScrollToPage(todayIndex) }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Icon(Icons.Rounded.Undo, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Today", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
                     if (selectedClasses.isNotEmpty()) {
                         StatusChip(
                             label = "${selectedClasses.size} ${if (selectedClasses.size == 1) "class" else "classes"} · ${selectedClasses.first().startTime}–${selectedClasses.last().endTime}",
@@ -204,33 +253,37 @@ fun TimetableScreen(
 
                         LazyColumn(
                             contentPadding = PaddingValues(
-                                start = 20.dp,
+                                start = 16.dp,
                                 end = 20.dp,
                                 top = 4.dp,
-                                bottom = 110.dp,
+                                bottom = 112.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             if (isTodayTab) {
                                 item(key = "hero") {
-                                    TimetableHeroCard(
-                                        todayClasses = dayClasses,
-                                        weeklyClasses = weekly,
-                                        onTapTarget = { target ->
-                                            selectedClassForSheet = target to matchAttendance(target, attendance)
-                                        },
-                                    )
+                                    Box(modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) {
+                                        TimetableHeroCard(
+                                            todayClasses = dayClasses,
+                                            weeklyClasses = weekly,
+                                            onTapTarget = { target ->
+                                                selectedClassForSheet = target to matchAttendance(target, attendance)
+                                            },
+                                        )
+                                    }
                                 }
                             }
 
                             if (dayClasses.isEmpty()) {
                                 item(key = "empty") {
-                                    EmptyStateCard(
-                                        icon = Icons.Rounded.EventAvailable,
-                                        title = "No classes on $dayName",
-                                        description = "Enjoy your free day or review upcoming coursework.",
-                                    )
+                                    Box(modifier = Modifier.padding(start = 4.dp)) {
+                                        EmptyStateCard(
+                                            icon = Icons.Rounded.EventAvailable,
+                                            title = "No classes on $dayName",
+                                            description = "Enjoy your free day or review upcoming coursework.",
+                                        )
+                                    }
                                 }
                             } else {
                                 var nextClassIdx = -1
@@ -248,44 +301,58 @@ fun TimetableScreen(
                                     key = { idx, item -> "${dayName}_${item.courseCode}_${item.slot}_$idx" },
                                 ) { idx, item ->
                                     val isOngoing = isTodayTab && item.isOngoingAt(nowMinute, dayName)
+                                    val isPast = (pageIdx < todayIndex) ||
+                                        (isTodayTab && nowMin >= item.endMinutes && !isOngoing)
                                     val isUpNext = idx == nextClassIdx
+                                    val nodeState = when {
+                                        isOngoing -> NodeState.NOW
+                                        isPast -> NodeState.DONE
+                                        isUpNext -> NodeState.NEXT
+                                        else -> NodeState.LATER
+                                    }
+
+                                    val liveProgress = if (isOngoing) {
+                                        val span = (item.endMinutes - item.startMinutes).coerceAtLeast(1).toFloat()
+                                        ((nowMin - item.startMinutes) / span).coerceIn(0f, 1f)
+                                    } else 0f
+
                                     val nextClass = dayClasses.getOrNull(idx + 1)
                                     val gapMins = if (nextClass != null) nextClass.startMinutes - item.endMinutes else 0
                                     val showGap = gapMins >= 15
                                     val isInGapNow = isTodayTab && showGap && nowMin in item.endMinutes until nextClass!!.startMinutes
 
-                                    TimetableClassCard(
-                                        item = item,
-                                        isOngoing = isOngoing,
-                                        isUpNext = isUpNext,
-                                        isDark = isDark,
-                                        modifier = Modifier.animateItem().pressableScale(),
-                                        onClick = {
-                                            selectedClassForSheet = item to matchAttendance(item, attendance)
-                                        },
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .animateItem(),
+                                    ) {
+                                        TimelineNodeRail(
+                                            state = nodeState,
+                                            showTopLine = idx > 0,
+                                            showBottomLine = idx < dayClasses.lastIndex,
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        TimetableClassCard(
+                                            item = item,
+                                            isOngoing = isOngoing,
+                                            isUpNext = isUpNext,
+                                            isPast = isPast,
+                                            liveProgress = liveProgress,
+                                            isDark = isDark,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .pressableScale(0.98f),
+                                            onClick = {
+                                                selectedClassForSheet = item to matchAttendance(item, attendance)
+                                            },
+                                        )
+                                    }
 
                                     if (showGap && !isInGapNow && nextClass != null) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.Schedule,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = "Free until ${nextClass.startTime} · ${formatDurationMins(gapMins)}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
+                                        DashedBreakRow(
+                                            label = "Free until ${nextClass.startTime} · ${formatDurationMins(gapMins)}",
+                                        )
                                     }
                                 }
                             }
@@ -341,7 +408,7 @@ fun TimetableScreen(
                             },
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().pressableScale(),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -384,6 +451,135 @@ fun TimetableScreen(
 }
 
 @Composable
+private fun TimelineNodeRail(
+    state: NodeState,
+    showTopLine: Boolean,
+    showBottomLine: Boolean,
+) {
+    val colors = MaterialTheme.colorScheme
+    val pulseTransition = rememberInfiniteTransition(label = "nodePulse")
+    val pulseProgress by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "pulse",
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .width(24.dp)
+            .height(78.dp),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val lineDoneColor = colors.primary
+            val lineLaterColor = colors.outlineVariant.copy(alpha = 0.45f)
+
+            if (showTopLine) {
+                drawLine(
+                    color = if (state == NodeState.DONE || state == NodeState.NOW) lineDoneColor else lineLaterColor,
+                    start = Offset(cx, 0f),
+                    end = Offset(cx, cy - 9.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            if (showBottomLine) {
+                drawLine(
+                    color = if (state == NodeState.DONE) lineDoneColor else lineLaterColor,
+                    start = Offset(cx, cy + 9.dp.toPx()),
+                    end = Offset(cx, size.height),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+
+            when (state) {
+                NodeState.DONE -> {
+                    drawCircle(color = colors.primary, radius = 6.dp.toPx(), center = Offset(cx, cy))
+                }
+                NodeState.NOW -> {
+                    val rippleRadius = (7.dp + 7.dp * pulseProgress).toPx()
+                    drawCircle(
+                        color = colors.primary.copy(alpha = (1f - pulseProgress) * 0.45f),
+                        radius = rippleRadius,
+                        center = Offset(cx, cy),
+                    )
+                    drawCircle(color = colors.primary, radius = 7.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = colors.onPrimary, radius = 2.5.dp.toPx(), center = Offset(cx, cy))
+                }
+                NodeState.NEXT -> {
+                    drawCircle(color = colors.surface, radius = 6.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(
+                        color = colors.primary,
+                        radius = 6.dp.toPx(),
+                        center = Offset(cx, cy),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.8.dp.toPx()),
+                    )
+                }
+                NodeState.LATER -> {
+                    drawCircle(color = colors.surface, radius = 5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(
+                        color = colors.outlineVariant,
+                        radius = 5.dp.toPx(),
+                        center = Offset(cx, cy),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8.dp.toPx()),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashedBreakRow(label: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .width(24.dp)
+                .height(26.dp),
+        ) {
+            drawLine(
+                color = colors.outlineVariant.copy(alpha = 0.6f),
+                start = Offset(size.width / 2f, 0f),
+                end = Offset(size.width / 2f, size.height),
+                strokeWidth = 2.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = colors.surfaceContainerHigh,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Icon(Icons.Rounded.Coffee, contentDescription = null, modifier = Modifier.size(13.dp), tint = colors.primary)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DayStrip(
     selectedDayIndex: Int,
     todayIndex: Int,
@@ -395,7 +591,7 @@ private fun DayStrip(
     val startOfWeek = today.minusDays(todayIndex.toLong())
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = colors.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
@@ -418,19 +614,24 @@ private fun DayStrip(
                 val date = startOfWeek.plusDays(i.toLong())
                 val isSelected = i == selectedDayIndex
                 val isToday = i == todayIndex
+                val pillColor by animateColorAsState(
+                    targetValue = if (isSelected) colors.primaryContainer else Color.Transparent,
+                    animationSpec = tween(200),
+                    label = "dayPillBg",
+                )
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            when {
-                                isSelected -> colors.primaryContainer
-                                isToday -> colors.surfaceContainerHigh
-                                else -> colors.surfaceContainer
-                            },
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(pillColor)
+                        .then(
+                            if (isToday && !isSelected) {
+                                Modifier.border(1.4.dp, colors.primary.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                            } else Modifier,
                         )
+                        .pressableScale(0.92f)
                         .clickable { onSelectDay(i) }
                         .padding(vertical = 8.dp),
                 ) {
@@ -521,7 +722,7 @@ private fun DayRibbonScrubber(
                     color = colors.onSurface,
                     start = Offset(nx, 1.dp.toPx()),
                     end = Offset(nx, size.height - 1.dp.toPx()),
-                    strokeWidth = 2.5.dp.toPx(),
+                    strokeWidth = 2.8.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
             }
@@ -572,36 +773,55 @@ private fun TimetableHeroCard(
     when {
         ongoing != null -> {
             val secLeft = (ongoing.endMinutes * 60 - nowSec).coerceAtLeast(0)
+            val totalSec = ((ongoing.endMinutes - ongoing.startMinutes) * 60).coerceAtLeast(1)
+            val elapsed = ((nowSec - ongoing.startMinutes * 60).toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
             Surface(
                 onClick = { onTapTarget(ongoing) },
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = colors.tertiaryContainer,
                 modifier = Modifier.fillMaxWidth().pressableScale(),
             ) {
-                Column(modifier = Modifier.heroCookie(colors.tertiary.copy(alpha = 0.12f)).padding(18.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heroCookie(colors.tertiary.copy(alpha = 0.12f))
+                        .padding(18.dp),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        StatusChip(
-                            label = "ONGOING · ${formatSec(secLeft)} left",
-                            containerColor = colors.tertiary,
-                            contentColor = colors.onTertiary,
-                        )
-                        Spacer(Modifier.weight(1f))
+                        Column(modifier = Modifier.weight(1f)) {
+                            StatusChip(
+                                label = "LIVE NOW",
+                                containerColor = colors.tertiary,
+                                contentColor = colors.onTertiary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = ongoing.courseName,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = colors.onTertiaryContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            RollingNumberText(
+                                text = "${formatSec(secLeft)} left · ${ongoing.startTime}–${ongoing.endTime}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.onTertiaryContainer.copy(alpha = 0.85f),
+                            )
+                        }
                         if (ongoing.formattedRoom.isNotEmpty()) {
-                            StatusChip(label = ongoing.formattedRoom)
+                            Spacer(Modifier.width(12.dp))
+                            RoomTile(
+                                room = ongoing.formattedRoom,
+                                containerColor = colors.tertiary,
+                                contentColor = colors.onTertiary,
+                            )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = ongoing.courseName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.onTertiaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${ongoing.startTime} – ${ongoing.endTime}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onTertiaryContainer.copy(alpha = 0.85f),
+                    Spacer(Modifier.height(12.dp))
+                    PixelWavyProgress(
+                        progress = elapsed,
+                        color = colors.tertiary,
+                        trackColor = colors.onTertiaryContainer.copy(alpha = 0.18f),
                     )
                 }
             }
@@ -612,23 +832,21 @@ private fun TimetableHeroCard(
                 .coerceAtLeast(1)
             val elapsedFrac = if (lastCompleted != null) {
                 ((nowSec - lastCompleted.endMinutes * 60).toFloat() / totalGapSec.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
+            } else 0f
             Surface(
                 onClick = { onTapTarget(nextClass) },
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = colors.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().pressableScale(),
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
+                            RollingNumberText(
                                 text = "Free for ${formatSec(secUntil)}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = colors.primary,
                             )
                             Text(
@@ -641,16 +859,18 @@ private fun TimetableHeroCard(
                         }
                         if (nextClass.formattedRoom.isNotEmpty()) {
                             Spacer(Modifier.width(8.dp))
-                            StatusChip(label = nextClass.formattedRoom)
+                            RoomTile(
+                                room = nextClass.formattedRoom,
+                                containerColor = colors.primaryContainer,
+                                contentColor = colors.onPrimaryContainer,
+                            )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { elapsedFrac },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(50)),
+                    PixelWavyProgress(
+                        progress = elapsedFrac,
+                        color = colors.primary,
+                        trackColor = colors.surfaceContainerHighest,
                     )
                 }
             }
@@ -659,16 +879,18 @@ private fun TimetableHeroCard(
             val secUntil = (nextClass.startMinutes * 60 - nowSec).coerceAtLeast(0)
             Surface(
                 onClick = { onTapTarget(nextClass) },
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = colors.primaryContainer,
                 modifier = Modifier.fillMaxWidth().pressableScale(),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.heroCookie(colors.primary.copy(alpha = 0.12f)).padding(18.dp),
+                    modifier = Modifier
+                        .heroCookie(colors.primary.copy(alpha = 0.12f))
+                        .padding(18.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        RollingNumberText(
                             text = "FIRST CLASS IN ${formatSec(secUntil)}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = colors.onPrimaryContainer.copy(alpha = 0.85f),
@@ -676,9 +898,9 @@ private fun TimetableHeroCard(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = nextClass.courseName,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.onPrimaryContainer,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -688,9 +910,9 @@ private fun TimetableHeroCard(
                         )
                     }
                     if (nextClass.formattedRoom.isNotEmpty()) {
-                        Spacer(Modifier.width(8.dp))
-                        StatusChip(
-                            label = nextClass.formattedRoom,
+                        Spacer(Modifier.width(12.dp))
+                        RoomTile(
+                            room = nextClass.formattedRoom,
                             containerColor = colors.primary,
                             contentColor = colors.onPrimary,
                         )
@@ -719,7 +941,15 @@ private fun TimetableHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(16.dp),
                 ) {
-                    Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = colors.primary)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(Scallop12Shape)
+                            .background(colors.primaryContainer),
+                    ) {
+                        Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                    }
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
@@ -740,10 +970,52 @@ private fun TimetableHeroCard(
 }
 
 @Composable
+private fun RoomTile(
+    room: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    val parts = room.split("·").map { it.trim() }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 52.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            if (parts.size >= 2) {
+                Text(
+                    text = parts[0],
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = contentColor.copy(alpha = 0.8f),
+                )
+                Text(
+                    text = parts[1],
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = contentColor,
+                )
+            } else {
+                Text(
+                    text = room,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = contentColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun TimetableClassCard(
     item: TimetableClass,
     isOngoing: Boolean,
     isUpNext: Boolean,
+    isPast: Boolean,
+    liveProgress: Float,
     isDark: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -754,65 +1026,83 @@ private fun TimetableClassCard(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
-        color = if (isOngoing) colors.primaryContainer else colors.surfaceContainer,
+        color = when {
+            isOngoing -> colors.primaryContainer
+            isPast -> colors.surfaceContainerLow
+            else -> colors.surfaceContainer
+        },
+        border = if (isUpNext && !isOngoing) {
+            BorderStroke(1.2.dp, sem.safe.copy(alpha = 0.45f))
+        } else null,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Column(modifier = Modifier.width(54.dp)) {
-                Text(
-                    text = item.startTime,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isOngoing) colors.onPrimaryContainer else colors.onSurface,
-                )
-                Text(
-                    text = item.endTime,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isOngoing) colors.onPrimaryContainer.copy(alpha = 0.75f) else colors.onSurfaceVariant,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(accent),
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = item.courseCode,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isOngoing) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+        Box(
+            modifier = Modifier.drawBehind {
+                if (isOngoing && liveProgress > 0f) {
+                    drawRect(
+                        color = colors.primary.copy(alpha = 0.14f),
+                        size = Size(size.width * liveProgress, size.height),
                     )
-                    if (isUpNext) {
-                        StatusChip(
-                            label = "Up next",
-                            containerColor = sem.safeContainer,
-                            contentColor = sem.onSafeContainer,
-                        )
-                    }
                 }
-                Text(
-                    text = item.courseName,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isOngoing) colors.onPrimaryContainer else colors.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            },
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            ) {
+                Column(modifier = Modifier.width(50.dp)) {
+                    Text(
+                        text = item.startTime,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (isOngoing) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
+                    )
+                    Text(
+                        text = item.endTime,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isOngoing) colors.onPrimaryContainer.copy(alpha = 0.75f) else colors.onSurfaceVariant,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (isPast) accent.copy(alpha = 0.45f) else accent),
                 )
-            }
-            if (item.formattedRoom.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
-                StatusChip(
-                    label = item.formattedRoom,
-                    containerColor = if (isOngoing) colors.primary else colors.surfaceContainerHighest,
-                    contentColor = if (isOngoing) colors.onPrimary else colors.onSurfaceVariant,
-                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = item.courseCode,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isOngoing) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                        )
+                        if (isUpNext) {
+                            StatusChip(
+                                label = "Up next",
+                                containerColor = sem.safeContainer,
+                                contentColor = sem.onSafeContainer,
+                            )
+                        }
+                    }
+                    Text(
+                        text = item.courseName,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isOngoing) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (item.formattedRoom.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    StatusChip(
+                        label = item.formattedRoom,
+                        containerColor = if (isOngoing) colors.primary else colors.surfaceContainerHighest,
+                        contentColor = if (isOngoing) colors.onPrimary else colors.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -841,19 +1131,21 @@ private fun ClassDetailSheetContent(
         Text(text = cls.courseCode, style = MaterialTheme.typography.labelMedium, color = colors.primary)
         Text(text = cls.courseName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold))
 
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DetailRow(Icons.Rounded.Schedule, "Time", "${cls.startTime} – ${cls.endTime}")
-                if (room.isNotEmpty()) DetailRow(Icons.Rounded.LocationOn, "Venue", room)
-                if (cls.faculty.isNotEmpty()) DetailRow(Icons.Rounded.Person, "Faculty", cls.faculty)
-                if (cls.slot.isNotEmpty()) DetailRow(Icons.Rounded.GridView, "Slot", cls.slot)
+        // One UI Connected Bento Grid
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+                BentoInfoTile("When", "${cls.startTime} – ${cls.endTime}", Modifier.weight(1f), connectedHorizontalShape(0, 2))
+                BentoInfoTile("Where", room.ifEmpty { "TBA" }, Modifier.weight(1f), connectedHorizontalShape(1, 2))
+            }
+            if (cls.faculty.isNotEmpty() || cls.slot.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (cls.faculty.isNotEmpty()) {
+                        BentoInfoTile("Faculty", cls.faculty, Modifier.weight(1f), connectedHorizontalShape(0, if (cls.slot.isNotEmpty()) 2 else 1))
+                    }
+                    if (cls.slot.isNotEmpty()) {
+                        BentoInfoTile("Slot", cls.slot, Modifier.weight(1f), connectedHorizontalShape(if (cls.faculty.isNotEmpty()) 1 else 0, if (cls.faculty.isNotEmpty()) 2 else 1))
+                    }
+                }
             }
         }
 
@@ -881,7 +1173,7 @@ private fun ClassDetailSheetContent(
                     else -> "Can skip $skipBudget more"
                 }
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = tone.container,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -893,6 +1185,8 @@ private fun ClassDetailSheetContent(
                             progress = (attendance.attendancePercentage / 100.0).toFloat(),
                             color = tone.color,
                             trackColor = colors.surface.copy(alpha = 0.35f),
+                            size = 36.dp,
+                            strokeWidth = 3.5.dp,
                         )
                         Spacer(Modifier.width(12.dp))
                         Column {
@@ -955,12 +1249,32 @@ private fun ClassDetailSheetContent(
 }
 
 @Composable
-private fun DetailRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(8.dp))
-        Text(text = "$label: ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium), color = MaterialTheme.colorScheme.onSurface)
+private fun BentoInfoTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
+) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

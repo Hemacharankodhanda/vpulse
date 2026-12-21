@@ -2,6 +2,9 @@ package com.vitap.pulse.vitap_pulse.feature.attendance
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,9 +26,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vitap.pulse.vitap_pulse.core.model.AttendanceDetailRecord
 import com.vitap.pulse.vitap_pulse.core.model.AttendanceItem
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
@@ -83,9 +89,7 @@ fun AttendanceScreen(repo: PulseRepository) {
 
         when (val state = dashboardState) {
             UiState.Loading -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                SkeletonCardList(count = 5, cardHeight = 118.dp)
             }
             is UiState.Error -> {
                 Box(Modifier.padding(20.dp)) {
@@ -331,9 +335,25 @@ private fun CourseAttendanceCard(
     val overflowPips = (bunkBudget - 8).coerceAtLeast(0)
     val sliderMax = maxOf(10, item.marginToBunk() + 4)
 
+    val badgeShape = when {
+        hasNoClasses -> CircleShape
+        projectedPct < 75.0 -> Scallop8Shape
+        bunkBudget == 0 -> SunnyBurstShape
+        else -> Scallop12Shape
+    }
+    var rotationTarget by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(projectedPct.roundToInt()) {
+        if (!hasNoClasses) rotationTarget += 30f
+    }
+    val badgeRotation by animateFloatAsState(
+        targetValue = rotationTarget,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "badgeSpin",
+    )
+
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = colors.surfaceContainer,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -342,23 +362,26 @@ private fun CourseAttendanceCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(56.dp)
-                        .clip(Scallop8Shape)
+                        .size(58.dp)
+                        .graphicsLayer { rotationZ = badgeRotation }
+                        .clip(badgeShape)
                         .background(if (hasNoClasses) colors.surfaceContainerHighest else tone.container),
                 ) {
-                    if (hasNoClasses) {
-                        Icon(
-                            Icons.Rounded.HourglassEmpty,
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    } else {
-                        RollingNumberText(
-                            text = "${projectedPct.roundToInt()}%",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = tone.onContainer,
-                        )
+                    Box(modifier = Modifier.graphicsLayer { rotationZ = -badgeRotation }) {
+                        if (hasNoClasses) {
+                            Icon(
+                                Icons.Rounded.HourglassEmpty,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            RollingNumberText(
+                                text = "${projectedPct.roundToInt()}%",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = tone.onContainer,
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.width(14.dp))
@@ -587,7 +610,7 @@ private fun AttendanceDetailSheet(
                     } else {
                         "${"%.1f".format(projectedPct)}%"
                     },
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold, fontSize = 34.sp),
                     color = animatedTone,
                 )
                 Spacer(Modifier.width(12.dp))
@@ -595,19 +618,36 @@ private fun AttendanceDetailSheet(
                     progress = (projectedPct / 100.0).toFloat(),
                     color = animatedTone,
                     trackColor = tone.container,
-                    size = 24.dp,
-                    strokeWidth = 3.dp,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "$projectedAttended / $projectedTotal classes",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                    size = 28.dp,
+                    strokeWidth = 3.2.dp,
                 )
                 Spacer(Modifier.weight(1f))
                 if (hasSim) {
                     TextButton(onClick = { repo.resetSimulation(course.uniqueKey) }) {
                         Text("Reset")
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+                val missed = (projectedTotal - projectedAttended).coerceAtLeast(0)
+                listOf(
+                    "Attended" to "$projectedAttended",
+                    "Missed" to "$missed",
+                    "Total" to "$projectedTotal",
+                ).forEachIndexed { idx, (lbl, valStr) ->
+                    Surface(
+                        shape = connectedHorizontalShape(idx, 3),
+                        color = colors.surfaceContainerHigh,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        ) {
+                            Text(valStr, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -667,36 +707,43 @@ private fun AttendanceDetailSheet(
                             )
                         }
                     }
-                    items(recs) { rec ->
+                    itemsIndexed(recs) { idx, rec ->
                         val statusColor = when {
                             rec.isPresent -> sem.safe
                             rec.isOnDuty -> sem.caution
                             else -> sem.danger
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        Surface(
+                            shape = groupedItemShape(idx, recs.size),
+                            color = colors.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 10.dp),
+                                .padding(bottom = if (idx < recs.lastIndex) 2.dp else 8.dp),
                         ) {
-                            Text(
-                                text = formatRegisterDate(rec.date),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                modifier = Modifier.width(88.dp),
-                            )
-                            Text(
-                                text = formatRegisterTime(rec.dayTime, rec.slot),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = rec.status.ifBlank { if (rec.isPresent) "Present" else "Absent" },
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = statusColor,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = formatRegisterDate(rec.date),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    modifier = Modifier.width(88.dp),
+                                )
+                                Text(
+                                    text = formatRegisterTime(rec.dayTime, rec.slot),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                StatusChip(
+                                    label = rec.status.ifBlank { if (rec.isPresent) "Present" else "Absent" },
+                                    containerColor = statusColor.copy(alpha = 0.16f),
+                                    contentColor = statusColor,
+                                )
+                            }
                         }
-                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.2f))
                     }
                 }
             }
@@ -727,7 +774,11 @@ private fun StepperBox(
                 Icon(Icons.Rounded.Remove, contentDescription = "Decrease", modifier = Modifier.size(16.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(text = count.toString(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                RollingNumberText(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = colors.onSurface,
+                )
                 Text(text = label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
             FilledIconButton(
