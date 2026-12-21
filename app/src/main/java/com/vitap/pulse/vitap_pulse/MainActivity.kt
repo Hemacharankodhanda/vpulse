@@ -12,7 +12,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import com.vitap.pulse.vitap_pulse.feature.academics.AcademicsScreen
 import com.vitap.pulse.vitap_pulse.feature.attendance.AttendanceScreen
 import com.vitap.pulse.vitap_pulse.feature.auth.LoginScreen
@@ -68,6 +72,11 @@ class MainActivity : ComponentActivity() {
             }
 
             VitapPulseTheme(themeMode = themeMode, designStyle = designStyle) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    contentColor = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                 when {
                     !isLoggedIn -> {
                         LoginScreen(
@@ -174,6 +183,7 @@ class MainActivity : ComponentActivity() {
                         }
                         }
                     }
+                }
                 }
             }
         }

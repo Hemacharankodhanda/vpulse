@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
@@ -251,6 +252,7 @@ fun Modifier.heroWatermark(color: Color): Modifier = composed {
 fun Modifier.designCardBorder(highlighted: Boolean = false): Modifier = composed {
     val style = LocalDesignStyle.current
     val colors = MaterialTheme.colorScheme
+    val isLight = colors.background.luminance() > 0.5f
     when {
         style == DesignStyle.NOTHING_OS -> border(
             width = if (highlighted) 1.4.dp else 1.dp,
@@ -260,6 +262,11 @@ fun Modifier.designCardBorder(highlighted: Boolean = false): Modifier = composed
         highlighted -> border(
             width = 1.2.dp,
             color = colors.primary.copy(alpha = 0.55f),
+            shape = AppShapes.card,
+        )
+        isLight -> border(
+            width = 0.75.dp,
+            color = colors.outlineVariant.copy(alpha = 0.5f),
             shape = AppShapes.card,
         )
         else -> this

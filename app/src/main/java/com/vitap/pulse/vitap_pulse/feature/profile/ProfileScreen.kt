@@ -17,11 +17,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
+import com.vitap.pulse.vitap_pulse.ui.components.AppShapes
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.Scallop9Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
-import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
+import com.vitap.pulse.vitap_pulse.ui.components.designCardBorder
+import com.vitap.pulse.vitap_pulse.ui.components.heroWatermark
 import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 
 @Composable
@@ -63,21 +65,21 @@ fun ProfileScreen(
                 val studentName = profile?.studentName?.ifBlank { "VIT-AP Student" } ?: "VIT-AP Student"
                 val initials = studentName.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "VP" }
                 Surface(
-                    shape = RoundedCornerShape(26.dp),
+                    shape = AppShapes.card,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().designCardBorder(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .heroCookie(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .heroWatermark(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                             .padding(20.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(68.dp)
-                                .clip(Scallop9Shape)
+                                .clip(AppShapes.expressiveBadge(9, 0.10f))
                                 .background(MaterialTheme.colorScheme.primary),
                         ) {
                             Text(
@@ -115,9 +117,9 @@ fun ProfileScreen(
             item(key = "semester") {
                 Surface(
                     onClick = onChangeSemester,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = AppShapes.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().designCardBorder(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -139,9 +141,9 @@ fun ProfileScreen(
 
             item(key = "theme") {
                 Surface(
-                    shape = com.vitap.pulse.vitap_pulse.ui.components.AppShapes.card,
+                    shape = AppShapes.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().designCardBorder(),
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Design Style", style = MaterialTheme.typography.titleSmall)

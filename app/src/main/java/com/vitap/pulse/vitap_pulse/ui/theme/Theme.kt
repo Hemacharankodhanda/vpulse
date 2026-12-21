@@ -1,5 +1,6 @@
 package com.vitap.pulse.vitap_pulse.ui.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,10 +15,13 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -364,7 +368,7 @@ fun VitapPulseTheme(
         else -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
-    val colorScheme = when (style) {
+    val rawScheme = when (style) {
         DesignStyle.MATERIAL3 -> when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !darkTheme -> dynamicLightColorScheme(context)
@@ -373,6 +377,27 @@ fun VitapPulseTheme(
         }
         DesignStyle.ONE_UI -> if (darkTheme) OneUiDarkColors else OneUiLightColors
         DesignStyle.NOTHING_OS -> if (darkTheme) NothingDarkColors else NothingLightColors
+    }
+    val colorScheme = if (!darkTheme && style == DesignStyle.MATERIAL3) {
+        rawScheme.copy(
+            background = lerp(rawScheme.background, rawScheme.surfaceVariant, 0.28f),
+            surfaceContainer = lerp(rawScheme.surfaceContainer, Color.White, 0.55f),
+            surfaceContainerLow = lerp(rawScheme.surfaceContainerLow, Color.White, 0.35f),
+        )
+    } else {
+        rawScheme
+    }
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
     }
     val semantic = SemanticColors.fromColorScheme(colorScheme, darkTheme)
     val typography = if (style == DesignStyle.NOTHING_OS) NothingTypography else PulseTypography
