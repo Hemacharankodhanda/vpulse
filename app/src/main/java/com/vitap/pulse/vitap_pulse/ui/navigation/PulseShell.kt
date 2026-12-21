@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
+import com.vitap.pulse.vitap_pulse.ui.theme.LocalDesignStyle
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -192,6 +194,7 @@ private fun SlidingPillFloatingNavBar(
     onSelectTab: (PulseTab) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val style = LocalDesignStyle.current
     val tabs = PulseTab.entries
     val targetIdx = selectedTab.ordinal.toFloat()
 
@@ -207,27 +210,57 @@ private fun SlidingPillFloatingNavBar(
     var trackWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
+    val outerModifier = when (style) {
+        DesignStyle.ONE_UI -> Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 10.dp),
+        DesignStyle.NOTHING_OS -> Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+        DesignStyle.MATERIAL3 -> Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 28.dp, vertical = 10.dp)
+    }
+
+    val barShape = when (style) {
+        DesignStyle.ONE_UI -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+        DesignStyle.NOTHING_OS -> RoundedCornerShape(18.dp)
+        DesignStyle.MATERIAL3 -> RoundedCornerShape(50)
+    }
+
+    val barColor = when (style) {
+        DesignStyle.ONE_UI -> colors.surfaceContainer
+        DesignStyle.NOTHING_OS -> colors.surfaceContainer
+        DesignStyle.MATERIAL3 -> colors.surfaceContainerHigh
+    }
+
+    val barBorder = when (style) {
+        DesignStyle.ONE_UI -> BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.5f))
+        DesignStyle.NOTHING_OS -> BorderStroke(1.dp, colors.outlineVariant)
+        DesignStyle.MATERIAL3 -> BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.38f))
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = outerModifier,
     ) {
         Surface(
-            shape = RoundedCornerShape(50),
-            color = colors.surfaceContainerHigh,
-            tonalElevation = 6.dp,
-            shadowElevation = 10.dp,
-            border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.38f)),
+            shape = barShape,
+            color = barColor,
+            tonalElevation = if (style == DesignStyle.MATERIAL3) 6.dp else 0.dp,
+            shadowElevation = if (style == DesignStyle.MATERIAL3) 10.dp else 0.dp,
+            border = barBorder,
         ) {
             Box(
                 modifier = Modifier
-                    .height(62.dp)
-                    .padding(5.dp)
+                    .fillMaxWidth()
+                    .height(if (style == DesignStyle.ONE_UI) 64.dp else 62.dp)
+                    .padding(if (style == DesignStyle.ONE_UI) 6.dp else 5.dp)
                     .onSizeChanged { trackWidthPx = it.width },
             ) {
-                if (trackWidthPx > 0) {
+                if (trackWidthPx > 0 && style != DesignStyle.NOTHING_OS) {
                     val slotWidth = trackWidthPx.toFloat() / tabs.size
                     val leftPx = (pillLeft.value * slotWidth).roundToInt()
                     val rightPx = (pillRight.value * slotWidth).roundToInt()
@@ -238,8 +271,11 @@ private fun SlidingPillFloatingNavBar(
                             .offset { IntOffset(leftPx, 0) }
                             .width(pillWidthDp)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.secondaryContainer),
+                            .clip(if (style == DesignStyle.ONE_UI) RoundedCornerShape(18.dp) else RoundedCornerShape(50))
+                            .background(
+                                if (style == DesignStyle.ONE_UI) colors.primaryContainer.copy(alpha = 0.7f)
+                                else colors.secondaryContainer,
+                            ),
                     )
                 }
 
@@ -251,8 +287,13 @@ private fun SlidingPillFloatingNavBar(
                             PulseTab.ATTENDANCE -> if (selected) Icons.Rounded.CheckCircle else Icons.Outlined.CheckCircle
                             PulseTab.SERVICES -> if (selected) Icons.Rounded.GridView else Icons.Outlined.GridView
                         }
+                        val activeTint = when (style) {
+                            DesignStyle.ONE_UI -> colors.primary
+                            DesignStyle.NOTHING_OS -> colors.onSurface
+                            DesignStyle.MATERIAL3 -> colors.onSecondaryContainer
+                        }
                         val tint by animateColorAsState(
-                            targetValue = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                            targetValue = if (selected) activeTint else colors.onSurfaceVariant,
                             animationSpec = tween(180),
                             label = "navTint",
                         )
@@ -263,7 +304,7 @@ private fun SlidingPillFloatingNavBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(50))
+                                .clip(RoundedCornerShape(18.dp))
                                 .pressableScale(0.94f)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -278,12 +319,21 @@ private fun SlidingPillFloatingNavBar(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = tab.label,
-                                fontSize = 11.sp,
+                                text = if (style == DesignStyle.NOTHING_OS) tab.label.uppercase() else tab.label,
+                                fontSize = if (style == DesignStyle.NOTHING_OS) 10.sp else 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = tint,
                                 maxLines = 1,
                             )
+                            if (style == DesignStyle.NOTHING_OS && selected) {
+                                Spacer(Modifier.height(3.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(colors.secondary),
+                                )
+                            }
                         }
                     }
                 }

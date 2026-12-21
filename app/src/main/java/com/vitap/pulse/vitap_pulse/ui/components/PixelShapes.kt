@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
 import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
@@ -208,6 +210,63 @@ fun Modifier.heroCookie(color: Color): Modifier = drawWithCache {
 }
 
 /**
+ * Style-aware hero watermark:
+ * - Material 3: Scalloped 9-lobe cookie
+ * - One UI: Soft minimal corner arc
+ * - Nothing OS: Dot-matrix LED grid
+ */
+fun Modifier.heroWatermark(color: Color): Modifier = composed {
+    when (LocalDesignStyle.current) {
+        DesignStyle.MATERIAL3 -> heroCookie(color)
+        DesignStyle.ONE_UI -> drawWithCache {
+            val radius = 110.dp.toPx()
+            val cx = size.width - 24.dp.toPx()
+            val cy = -18.dp.toPx()
+            onDrawBehind {
+                drawCircle(color = color.copy(alpha = color.alpha * 0.55f), radius = radius, center = Offset(cx, cy))
+            }
+        }
+        DesignStyle.NOTHING_OS -> drawWithCache {
+            val step = 12.dp.toPx()
+            val dotR = 1.6.dp.toPx()
+            onDrawBehind {
+                val startX = (size.width * 0.48f)
+                var y = 10.dp.toPx()
+                while (y < size.height * 0.8f) {
+                    var x = startX
+                    while (x < size.width - 10.dp.toPx()) {
+                        drawCircle(color = color, radius = dotR, center = Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Style-aware card border (Nothing OS uses crisp 1dp industrial borders).
+ */
+fun Modifier.designCardBorder(highlighted: Boolean = false): Modifier = composed {
+    val style = LocalDesignStyle.current
+    val colors = MaterialTheme.colorScheme
+    when {
+        style == DesignStyle.NOTHING_OS -> border(
+            width = if (highlighted) 1.4.dp else 1.dp,
+            color = if (highlighted) colors.secondary else colors.outlineVariant,
+            shape = AppShapes.card,
+        )
+        highlighted -> border(
+            width = 1.2.dp,
+            color = colors.primary.copy(alpha = 0.55f),
+            shape = AppShapes.card,
+        )
+        else -> this
+    }
+}
+
+/**
  * Pixel OS animated wavy progress indicator for batch downloads and loading bars.
  */
 @Composable
@@ -311,6 +370,8 @@ fun PulseHeartbeatLine(
     strokeWidth: Dp = 2.6.dp,
     indeterminate: Boolean = false,
 ) {
+    val style = LocalDesignStyle.current
+    val nothingAccent = MaterialTheme.colorScheme.secondary
     val reducedMotion = rememberReducedMotion()
     val clamped = progress.coerceIn(0f, 1f)
     val animProgress by animateFloatAsState(
@@ -358,50 +419,98 @@ fun PulseHeartbeatLine(
             .graphicsLayer { },
     ) {
         val cy = size.height / 2f
-        val strokePx = strokeWidth.toPx()
-        val spikeHalfW = 12.dp.toPx()
-        val amp = (size.height * 0.40f) * spikeScale
-        val center = (size.width * sweepFraction).coerceIn(
-            spikeHalfW + 2.dp.toPx(),
-            (size.width - spikeHalfW - 2.dp.toPx()).coerceAtLeast(spikeHalfW + 2.dp.toPx()),
-        )
-        val pre = (center - spikeHalfW).coerceAtLeast(0f)
-        val post = (center + spikeHalfW).coerceAtMost(size.width)
+        when (style) {
+            DesignStyle.NOTHING_OS -> {
+                val dots = 24
+                val dotRadius = 2.6.dp.toPx()
+                val step = if (dots > 1) (size.width - dotRadius * 2f) / (dots - 1) else 0f
+                val activeCount = (sweepFraction * dots).toInt().coerceIn(0, dots)
+                for (i in 0 until dots) {
+                    val x = dotRadius + i * step
+                    val isLit = if (indeterminate) {
+                        kotlin.math.abs(i - activeCount) <= 2
+                    } else {
+                        i <= activeCount
+                    }
+                    val isHead = i == activeCount
+                    drawCircle(
+                        color = when {
+                            isHead -> nothingAccent
+                            isLit -> color
+                            else -> trackColor
+                        },
+                        radius = if (isHead) dotRadius * 1.25f else dotRadius,
+                        center = Offset(x, cy),
+                    )
+                }
+            }
+            DesignStyle.ONE_UI -> {
+                val barH = 7.dp.toPx()
+                drawLine(
+                    color = trackColor,
+                    start = Offset(0f, cy),
+                    end = Offset(size.width, cy),
+                    strokeWidth = barH,
+                    cap = StrokeCap.Round,
+                )
+                val activeEnd = size.width * sweepFraction
+                if (activeEnd > 0f) {
+                    drawLine(
+                        color = color,
+                        start = Offset(0f, cy),
+                        end = Offset(activeEnd, cy),
+                        strokeWidth = barH,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            DesignStyle.MATERIAL3 -> {
+                val strokePx = strokeWidth.toPx()
+                val spikeHalfW = 12.dp.toPx()
+                val amp = (size.height * 0.40f) * spikeScale
+                val center = (size.width * sweepFraction).coerceIn(
+                    spikeHalfW + 2.dp.toPx(),
+                    (size.width - spikeHalfW - 2.dp.toPx()).coerceAtLeast(spikeHalfW + 2.dp.toPx()),
+                )
+                val pre = (center - spikeHalfW).coerceAtLeast(0f)
+                val post = (center + spikeHalfW).coerceAtMost(size.width)
 
-        // Inactive track ONLY after the ECG spike (never cuts through the spike)
-        val trackStart = (post + 3.dp.toPx()).coerceAtMost(size.width)
-        if (trackStart < size.width) {
-            drawLine(
-                color = trackColor,
-                start = Offset(trackStart, cy),
-                end = Offset(size.width, cy),
-                strokeWidth = strokePx * 0.85f,
-                cap = StrokeCap.Round,
-            )
+                // Inactive track ONLY after the ECG spike (never cuts through the spike)
+                val trackStart = (post + 3.dp.toPx()).coerceAtMost(size.width)
+                if (trackStart < size.width) {
+                    drawLine(
+                        color = trackColor,
+                        start = Offset(trackStart, cy),
+                        end = Offset(size.width, cy),
+                        strokeWidth = strokePx * 0.85f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                // Active baseline + crisp ECG P-Q-R-S-T spike
+                val ecg = Path().apply {
+                    moveTo(0f, cy)
+                    lineTo(pre, cy)
+                    lineTo(pre + spikeHalfW * 0.35f, cy + amp * 0.30f)
+                    lineTo(center, cy - amp)
+                    lineTo(center + spikeHalfW * 0.38f, cy + amp * 0.55f)
+                    lineTo(post, cy)
+                }
+
+                drawPath(
+                    path = ecg,
+                    color = color,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+
+                // Clean terminal dot at the leading edge of the pulse
+                drawCircle(
+                    color = color,
+                    radius = strokePx * 1.15f,
+                    center = Offset(post, cy),
+                )
+            }
         }
-
-        // Active baseline + crisp ECG P-Q-R-S-T spike
-        val ecg = Path().apply {
-            moveTo(0f, cy)
-            lineTo(pre, cy)
-            lineTo(pre + spikeHalfW * 0.35f, cy + amp * 0.30f)
-            lineTo(center, cy - amp)
-            lineTo(center + spikeHalfW * 0.38f, cy + amp * 0.55f)
-            lineTo(post, cy)
-        }
-
-        drawPath(
-            path = ecg,
-            color = color,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-
-        // Clean terminal dot at the leading edge of the pulse
-        drawCircle(
-            color = color,
-            radius = strokePx * 1.15f,
-            center = Offset(post, cy),
-        )
     }
 }
 
@@ -417,6 +526,8 @@ fun BreathingPulseRing(
     size: Dp = 56.dp,
     content: @Composable () -> Unit,
 ) {
+    val style = LocalDesignStyle.current
+    val nothingAccent = MaterialTheme.colorScheme.secondary
     val reducedMotion = rememberReducedMotion()
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         if (active && !reducedMotion) {

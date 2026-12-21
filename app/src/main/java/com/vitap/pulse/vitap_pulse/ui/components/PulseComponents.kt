@@ -17,13 +17,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
+import com.vitap.pulse.vitap_pulse.ui.theme.LocalDesignStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,11 +68,15 @@ fun ScreenHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val style = LocalDesignStyle.current
+    val vPad = if (style == DesignStyle.ONE_UI) 22.dp else 14.dp
+    val displayTitle = if (style == DesignStyle.NOTHING_OS) title.uppercase() else title
+    val displayOverline = if (style == DesignStyle.NOTHING_OS) "// ${overline.uppercase()}" else overline.uppercase()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = vPad),
     ) {
         if (leading != null) {
             Row(
@@ -79,16 +87,18 @@ fun ScreenHeader(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = overline.uppercase(),
+                        text = displayOverline,
                         style = typography.labelMedium.copy(letterSpacing = 1.2.sp),
-                        color = colors.onSurfaceVariant,
+                        color = if (style == DesignStyle.NOTHING_OS) colors.secondary else colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = title,
-                        style = typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                        text = displayTitle,
+                        style = typography.headlineLarge.copy(
+                            fontWeight = if (style == DesignStyle.ONE_UI) FontWeight.SemiBold else FontWeight.Bold,
+                        ),
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -102,24 +112,28 @@ fun ScreenHeader(
         } else {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PulseLogoMark(color = colors.primary, size = 14.dp)
-                    Spacer(Modifier.width(6.dp))
+                    if (style == DesignStyle.MATERIAL3) {
+                        PulseLogoMark(color = colors.primary, size = 14.dp)
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(
-                        text = overline.uppercase(),
+                        text = displayOverline,
                         style = typography.labelMedium.copy(letterSpacing = 1.2.sp),
-                        color = colors.onSurfaceVariant,
+                        color = if (style == DesignStyle.NOTHING_OS) colors.secondary else colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(if (style == DesignStyle.ONE_UI) 6.dp else 4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = title,
-                        style = typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                        text = displayTitle,
+                        style = typography.headlineLarge.copy(
+                            fontWeight = if (style == DesignStyle.ONE_UI) FontWeight.SemiBold else FontWeight.Bold,
+                        ),
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -144,10 +158,15 @@ fun RoundedIconButton(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
+    val style = LocalDesignStyle.current
+    val btnShape = if (style == DesignStyle.NOTHING_OS) RoundedCornerShape(12.dp) else CircleShape
+    val borderMod = if (style == DesignStyle.NOTHING_OS) {
+        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, btnShape)
+    } else Modifier
     FilledTonalIconButton(
         onClick = onClick,
-        modifier = modifier.size(40.dp),
-        shape = CircleShape,
+        modifier = modifier.size(40.dp).then(borderMod),
+        shape = btnShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = containerColor,
             contentColor = contentColor,
@@ -212,35 +231,56 @@ fun AttendanceProgressBar(
     threshold: Float = 0.75f,
     thresholdColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
+    val style = LocalDesignStyle.current
     val clamped = progress.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = clamped,
         animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
         label = "progressBarAnim",
     )
+    val barHeight = when (style) {
+        DesignStyle.ONE_UI -> 10.dp
+        DesignStyle.NOTHING_OS -> 10.dp
+        DesignStyle.MATERIAL3 -> 8.dp
+    }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(8.dp)
+            .height(barHeight)
             .clip(RoundedCornerShape(50)),
     ) {
         val h = size.height
         val w = size.width
-        drawLine(
-            color = trackColor,
-            start = Offset(0f, h / 2f),
-            end = Offset(w, h / 2f),
-            strokeWidth = h,
-            cap = StrokeCap.Round,
-        )
-        if (animatedProgress > 0f) {
+        if (style == DesignStyle.NOTHING_OS) {
+            val dots = 22
+            val dotR = 2.6.dp.toPx()
+            val step = if (dots > 1) (w - dotR * 2f) / (dots - 1) else 0f
+            val activeCount = (animatedProgress * dots).toInt().coerceIn(0, dots)
+            for (i in 0 until dots) {
+                val x = dotR + i * step
+                drawCircle(
+                    color = if (i < activeCount) color else trackColor,
+                    radius = dotR,
+                    center = Offset(x, h / 2f),
+                )
+            }
+        } else {
             drawLine(
-                color = color,
+                color = trackColor,
                 start = Offset(0f, h / 2f),
-                end = Offset(w * animatedProgress, h / 2f),
+                end = Offset(w, h / 2f),
                 strokeWidth = h,
                 cap = StrokeCap.Round,
             )
+            if (animatedProgress > 0f) {
+                drawLine(
+                    color = color,
+                    start = Offset(0f, h / 2f),
+                    end = Offset(w * animatedProgress, h / 2f),
+                    strokeWidth = h,
+                    cap = StrokeCap.Round,
+                )
+            }
         }
         val tickX = w * threshold.coerceIn(0f, 1f)
         drawLine(

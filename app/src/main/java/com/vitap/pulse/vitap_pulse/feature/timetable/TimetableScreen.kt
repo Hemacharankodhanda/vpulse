@@ -819,7 +819,7 @@ private fun TimetableHeroCard(
                 ) {
                     Column(
                         modifier = Modifier
-                            .heroCookie(colors.onPrimary.copy(alpha = 0.08f))
+                            .heroWatermark(colors.onPrimary.copy(alpha = 0.09f))
                             .padding(20.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -934,11 +934,11 @@ private fun TimetableHeroCard(
                     onClick = { onTapTarget(nextClass) },
                     shape = AppShapes.card,
                     color = colors.primaryContainer,
-                    modifier = Modifier.fillMaxWidth().pressableScale(),
+                    modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
                     Column(
                         modifier = Modifier
-                            .heroCookie(colors.primary.copy(alpha = 0.12f))
+                            .heroWatermark(colors.primary.copy(alpha = 0.12f))
                             .padding(20.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1163,7 +1163,7 @@ private fun TimetableClassCard(
             isUpNext && !isOngoing -> BorderStroke(1.2.dp, sem.safe.copy(alpha = 0.45f))
             else -> null
         },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().designCardBorder(),
     ) {
         Box(
             modifier = Modifier.drawBehind {

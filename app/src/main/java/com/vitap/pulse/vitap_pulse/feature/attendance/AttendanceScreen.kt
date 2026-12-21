@@ -258,13 +258,13 @@ private fun AttendanceSummaryCard(
     val tone = sem.forAttendance(overallPct)
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().designCardBorder(),
         shape = AppShapes.card,
         color = colors.surfaceContainerHigh,
     ) {
         Column(
             modifier = Modifier
-                .heroCookie(tone.color.copy(alpha = 0.08f))
+                .heroWatermark(tone.color.copy(alpha = 0.09f))
                 .padding(horizontal = 18.dp, vertical = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -346,8 +346,11 @@ private fun CourseAttendanceCard(
     val overflowPips = (bunkBudget - 8).coerceAtLeast(0)
     val sliderMax = maxOf(10, item.marginToBunk() + 4)
 
+    val style = com.vitap.pulse.vitap_pulse.ui.theme.LocalDesignStyle.current
     val badgeShape = when {
         hasNoClasses -> CircleShape
+        style == com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle.ONE_UI -> RoundedCornerShape(18.dp)
+        style == com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle.NOTHING_OS -> CircleShape
         projectedPct < 75.0 -> Scallop8Shape
         bunkBudget == 0 -> SunnyBurstShape
         else -> Scallop12Shape
@@ -364,9 +367,9 @@ private fun CourseAttendanceCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = AppShapes.card,
         color = colors.surfaceContainer,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().designCardBorder(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
