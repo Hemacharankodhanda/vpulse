@@ -5,13 +5,15 @@ import com.vitap.pulse.vitap_pulse.TimetableWidgetProvider
 import com.vitap.pulse.vitap_pulse.core.model.*
 import com.vitap.pulse.vitap_pulse.core.storage.DownloadsRepository
 import com.vitap.pulse.vitap_pulse.core.storage.SecurePreferences
-import com.vitap.pulse.vitap_pulse.core.vtop.VtopSessionService
+import com.vitap.pulse.vitap_pulse.core.vtop.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.LocalTime
@@ -120,8 +122,8 @@ class PulseRepository(
     }
 
     suspend fun loginAndBootstrap(username: String, password: String): List<SemesterInfo> {
-        val sems = vtop.execute(username, password) { client ->
-            client.getSemesters()
+        val sems = vtop.executeRust(username, password) {
+            RustVtopMappers.toSemesters(vtop.fetchRustPage<RustSemesterData>("semesters"))
         }
         prefs.saveCredentials(username, password)
         _isLoggedIn.value = true
@@ -150,14 +152,36 @@ class PulseRepository(
         if (_dashboard.value !is UiState.Data) _dashboard.value = UiState.Loading
 
         runCatching {
-            vtop.execute(creds.first, creds.second) { client ->
+            vtop.executeRust(creds.first, creds.second) {
                 coroutineScope {
-                    val profileDef = async { runCatching { client.getProfile() }.getOrDefault(StudentProfile(registrationNumber = creds.first)) }
-                    val attendanceDef = async { client.getAttendance(sem.id) }
-                    val timetableDef = async { client.getTimetable(sem.id) }
-                    val gradesDef = async { runCatching { client.getGradeHistory() }.getOrDefault(GradeHistory()) }
-                    val examsDef = async { runCatching { client.getExamSchedule(sem.id) }.getOrDefault(emptyList()) }
-                    val marksDef = async { runCatching { client.getMarks(sem.id) }.getOrDefault(emptyList()) }
+                    val profileDef = async {
+                        runCatching {
+                            val p = vtop.fetchRustPage<RustStudentProfile>("profile")
+                            val m = runCatching { vtop.fetchRustPage<RustMentorData>("mentor") }.getOrNull()
+                            RustVtopMappers.toProfile(p, m)
+                        }.getOrDefault(StudentProfile(registrationNumber = creds.first))
+                    }
+                    val attendanceDef = async {
+                        RustVtopMappers.toAttendance(vtop.fetchRustPage<RustAttendanceData>("attendance", sem.id))
+                    }
+                    val timetableDef = async {
+                        RustVtopMappers.toTimetable(vtop.fetchRustPage<RustTimetableData>("timetable", sem.id))
+                    }
+                    val gradesDef = async {
+                        runCatching {
+                            RustVtopMappers.toGradeHistory(vtop.fetchRustPage<RustGradeHistoryData>("grade_history"))
+                        }.getOrDefault(GradeHistory())
+                    }
+                    val examsDef = async {
+                        runCatching {
+                            RustVtopMappers.toExamSchedule(vtop.fetchRustPage<RustExamScheduleData>("exam_schedule", sem.id))
+                        }.getOrDefault(emptyList())
+                    }
+                    val marksDef = async {
+                        runCatching {
+                            RustVtopMappers.toMarks(vtop.fetchRustPage<RustMarksData>("marks", sem.id))
+                        }.getOrDefault(emptyList())
+                    }
 
                     DashboardData(
                         profile = profileDef.await(),
@@ -183,8 +207,10 @@ class PulseRepository(
     suspend fun fetchAttendanceDetail(courseId: String, courseType: String): List<AttendanceDetailRecord> {
         val creds = prefs.getCredentials() ?: return emptyList()
         val sem = _selectedSemester.value ?: return emptyList()
-        return vtop.execute(creds.first, creds.second) { client ->
-            client.getAttendanceDetail(sem.id, courseId, courseType)
+        return vtop.executeRust(creds.first, creds.second) {
+            RustVtopMappers.toAttendanceDetails(
+                vtop.fetchRustPage<RustFullAttendanceData>("attendance_detail", sem.id, courseId, courseType),
+            )
         }
     }
 
@@ -198,34 +224,47 @@ class PulseRepository(
         val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
 
         runCatching {
-            vtop.execute(creds.first, creds.second) { client ->
+            vtop.executeRust(creds.first, creds.second) {
                 coroutineScope {
-                    val outingsDef = async { runCatching { client.getOutings() }.getOrDefault(emptyList()) }
-                    val bioDef = async { runCatching { client.getBiometrics(todayStr) }.getOrDefault(emptyList()) }
-                    val pendingDef = async { runCatching { client.getPendingFees() }.getOrDefault(emptyList()) }
-                    val receiptsDef = async { runCatching { client.getFeeReceipts() }.getOrDefault(emptyList()) }
-                    val tasksDef = async { runCatching { client.getDigitalAssignments(sem.id) }.getOrDefault(emptyList()) }
-                    val calDef = async { runCatching { client.getAcademicCalendar(sem.id) }.getOrDefault(emptyList()) }
-                    val profileDef = async { runCatching { client.getProfile() }.getOrNull() }
+                    val genOutingDef = async { runCatching { vtop.fetchRustPage<RustGeneralOutingData>("general_outing") }.getOrDefault(RustGeneralOutingData()) }
+                    val wkOutingDef = async { runCatching { vtop.fetchRustPage<RustWeekendOutingData>("weekend_outing") }.getOrDefault(RustWeekendOutingData()) }
+                    val bioDef = async { runCatching { RustVtopMappers.toBiometrics(vtop.fetchRustPage<RustBiometricData>("biometrics", arg1 = todayStr)) }.getOrDefault(emptyList()) }
+                    val calDef = async { runCatching { RustVtopMappers.toCalendar(vtop.fetchRustPage<RustAcademicCalendarData>("calendar", sem.id)) }.getOrDefault(emptyList()) }
+                    val mentorDef = async { runCatching { vtop.fetchRustPage<RustMentorData>("mentor") }.getOrNull() }
 
-                    val mentorInfo = profileDef.await()?.mentorDetails?.let { m ->
-                        MentorInfo(
-                            id = m.facultyId,
-                            name = m.facultyName,
-                            designation = m.facultyDesignation,
-                            school = m.school,
-                            cabin = m.cabin,
-                            email = m.facultyEmail,
-                            phone = m.facultyMobileNumber,
-                        )
+                    // Finance & Digital Assignments fallback (not in vtop-proto yet)
+                    val extrasDef = async {
+                        runCatching {
+                            vtop.executeKotlinFallback(creds.first, creds.second) { c ->
+                                Triple(
+                                    runCatching { c.getPendingFees() }.getOrDefault(emptyList()),
+                                    runCatching { c.getFeeReceipts() }.getOrDefault(emptyList()),
+                                    runCatching { c.getDigitalAssignments(sem.id) }.getOrDefault(emptyList()),
+                                )
+                            }
+                        }.getOrDefault(Triple(emptyList(), emptyList(), emptyList()))
                     }
 
+                    val mMap = mentorDef.await()?.details?.associate { it.label.uppercase() to it.value }.orEmpty()
+                    val mentorInfo = if (mMap.isNotEmpty()) {
+                        MentorInfo(
+                            id = mMap["FACULTY ID"] ?: "",
+                            name = mMap["FACULTY NAME"] ?: "",
+                            designation = mMap["FACULTY DESIGNATION"] ?: "",
+                            school = mMap["SCHOOL"] ?: "",
+                            cabin = mMap["CABIN"] ?: "",
+                            email = mMap["FACULTY EMAIL"] ?: "",
+                            phone = mMap["FACULTY MOBILE NUMBER"] ?: "",
+                        )
+                    } else null
+
+                    val (pending, receipts, assignments) = extrasDef.await()
                     CampusHubData(
-                        outings = outingsDef.await(),
+                        outings = RustVtopMappers.toOutings(genOutingDef.await(), wkOutingDef.await()),
                         biometrics = bioDef.await(),
-                        pendingFees = pendingDef.await(),
-                        feeReceipts = receiptsDef.await(),
-                        assignments = tasksDef.await(),
+                        pendingFees = pending,
+                        feeReceipts = receipts,
+                        assignments = assignments,
                         facultyList = staticFaculty,
                         mentor = mentorInfo,
                         calendarDays = calDef.await(),
@@ -245,15 +284,15 @@ class PulseRepository(
     suspend fun fetchBiometricsForDate(date: LocalDate): List<BiometricLog> {
         val creds = prefs.getCredentials() ?: return emptyList()
         val formatted = date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-        return vtop.execute(creds.first, creds.second) { client ->
-            client.getBiometrics(formatted)
+        return vtop.executeRust(creds.first, creds.second) {
+            RustVtopMappers.toBiometrics(vtop.fetchRustPage<RustBiometricData>("biometrics", arg1 = formatted))
         }
     }
 
     suspend fun fetchFacultyDetails(base: FacultyMember): FacultyMember {
         val creds = prefs.getCredentials() ?: return base
         return runCatching {
-            vtop.execute(creds.first, creds.second) { client ->
+            vtop.executeKotlinFallback(creds.first, creds.second) { client ->
                 client.getFacultyDetails(base)
             }
         }.getOrDefault(base)
@@ -264,8 +303,8 @@ class PulseRepository(
         val sem = _selectedSemester.value ?: return
         _coursePage.update { it.copy(isLoadingCourses = true, error = null) }
         runCatching {
-            vtop.execute(creds.first, creds.second) { client ->
-                client.getCoursePageCourses(sem.id)
+            vtop.executeRust(creds.first, creds.second) {
+                RustVtopMappers.toCoursePageCourses(vtop.fetchRustPage<RustCoursePageCourses>("course_page_courses", sem.id))
             }
         }.onSuccess { courses ->
             _coursePage.update { it.copy(courses = courses, isLoadingCourses = false) }
@@ -285,8 +324,10 @@ class PulseRepository(
             )
         }
         runCatching {
-            vtop.execute(creds.first, creds.second) { client ->
-                client.getCourseTeachers(sem.id, course.classId)
+            vtop.executeRust(creds.first, creds.second) {
+                RustVtopMappers.toCourseTeachers(
+                    vtop.fetchRustPage<RustCoursePageClasses>("course_page_classes", sem.id, course.classId),
+                )
             }
         }.onSuccess { teachers ->
             _coursePage.update { state ->
@@ -319,8 +360,9 @@ class PulseRepository(
     ): List<CourseMaterialItem> {
         val creds = prefs.getCredentials() ?: return emptyList()
         val sem = _selectedSemester.value ?: return emptyList()
-        return vtop.execute(creds.first, creds.second) { client ->
-            client.getCourseMaterials(sem.id, courseCode, courseTitle, classId, erpId)
+        return vtop.executeRust(creds.first, creds.second) {
+            val detail = vtop.fetchRustPage<RustCoursePageDetail>("course_page_detail", sem.id, erpId, classId)
+            RustVtopMappers.toCourseMaterials(detail, courseCode, courseTitle)
         }
     }
 
@@ -328,7 +370,9 @@ class PulseRepository(
         val creds = prefs.getCredentials() ?: return 0
         val sem = _selectedSemester.value ?: return 0
         val courses = _coursePage.value.courses.ifEmpty {
-            vtop.execute(creds.first, creds.second) { it.getCoursePageCourses(sem.id) }
+            vtop.executeRust(creds.first, creds.second) {
+                RustVtopMappers.toCoursePageCourses(vtop.fetchRustPage<RustCoursePageCourses>("course_page_courses", sem.id))
+            }
         }
         if (courses.isEmpty()) return 0
 
@@ -344,23 +388,22 @@ class PulseRepository(
 
         var downloadedCount = 0
         courses.forEachIndexed { idx, course ->
-            _coursePage.update {
-                it.copy(batchCompleted = idx, batchCurrentTitle = course.courseTitle)
-            }
+            _coursePage.update { it.copy(batchCompleted = idx, batchCurrentTitle = course.courseTitle) }
             val teachers = runCatching {
-                vtop.execute(creds.first, creds.second) { it.getCourseTeachers(sem.id, course.classId) }
+                vtop.executeRust(creds.first, creds.second) {
+                    RustVtopMappers.toCourseTeachers(
+                        vtop.fetchRustPage<RustCoursePageClasses>("course_page_classes", sem.id, course.classId),
+                    )
+                }
             }.getOrDefault(emptyList())
             val firstTeacher = teachers.firstOrNull()
             val materials = runCatching {
-                vtop.execute(creds.first, creds.second) {
-                    it.getCourseMaterials(
-                        sem.id,
-                        course.courseCode,
-                        course.courseTitle,
-                        firstTeacher?.classId?.ifEmpty { course.classId } ?: course.classId,
-                        firstTeacher?.erpId ?: course.erpId,
-                    )
-                }
+                fetchCourseMaterials(
+                    course.courseCode,
+                    course.courseTitle,
+                    firstTeacher?.classId?.ifEmpty { course.classId } ?: course.classId,
+                    firstTeacher?.erpId ?: course.erpId,
+                )
             }.getOrDefault(emptyList())
 
             for (mat in materials) {
@@ -376,6 +419,52 @@ class PulseRepository(
         return downloadedCount
     }
 
+    suspend fun downloadMaterial(item: CourseMaterialItem): DownloadedItem? {
+        val creds = prefs.getCredentials() ?: return null
+        val bytes = vtop.executeRust(creds.first, creds.second) {
+            withContext(Dispatchers.IO) {
+                RustVtopBridge.nativeDownloadCourseFile(item.downloadUrl)
+            }
+        }
+        if (bytes.isEmpty()) return null
+        val saved = downloads.saveFile(
+            id = item.id,
+            title = item.title,
+            subtitle = item.topic.ifEmpty { item.date },
+            courseName = "${item.courseCode} · ${item.courseTitle}",
+            fileName = item.fileName,
+            bytes = bytes,
+            category = DownloadCategory.MATERIALS,
+        )
+        _downloadedItems.value = downloads.loadAll()
+        return saved
+    }
+
+    suspend fun downloadOutpass(pass: OutingPass): DownloadedItem? {
+        val url = pass.downloadUrl ?: return null
+        val creds = prefs.getCredentials() ?: return null
+        val parts = url.split(":")
+        val kind = parts.getOrElse(0) { "general" }
+        val passId = parts.getOrElse(1) { pass.id }
+        val bytes = vtop.executeRust(creds.first, creds.second) {
+            withContext(Dispatchers.IO) {
+                RustVtopBridge.nativeDownloadOutingPass(kind, passId)
+            }
+        }
+        if (bytes.isEmpty()) return null
+        val saved = downloads.saveFile(
+            id = "pass_${pass.id}",
+            title = "${pass.type} Outpass · ${pass.placeOfVisit}",
+            subtitle = "${pass.fromDate} → ${pass.toDate}",
+            courseName = "Outpasses",
+            fileName = "Outpass_${pass.id}.pdf",
+            bytes = bytes,
+            category = DownloadCategory.PASSES,
+        )
+        _downloadedItems.value = downloads.loadAll()
+        return saved
+    }
+
     suspend fun applyWeekendOuting(
         place: String,
         purpose: String,
@@ -384,11 +473,14 @@ class PulseRepository(
         contactNumber: String,
     ): String {
         val creds = prefs.getCredentials() ?: error("Not signed in")
-        val msg = vtop.execute(creds.first, creds.second) {
-            it.applyWeekendOuting(place, purpose, dateDdMmmYyyy, timeSlot, contactNumber)
+        val res = vtop.executeRust(creds.first, creds.second) {
+            val raw = withContext(Dispatchers.IO) {
+                RustVtopBridge.nativeApplyWeekendOuting(place, purpose, dateDdMmmYyyy, timeSlot, contactNumber)
+            }
+            RustVtopBridge.decodeOrThrow<RustOutingApplyResult>(raw)
         }
         refreshCampus(force = true)
-        return msg
+        return res.message
     }
 
     suspend fun applyGeneralOuting(
@@ -402,50 +494,23 @@ class PulseRepository(
         inMin: String,
     ): String {
         val creds = prefs.getCredentials() ?: error("Not signed in")
-        val msg = vtop.execute(creds.first, creds.second) {
-            it.applyGeneralOuting(place, purpose, outDateDdMmmYyyy, outHour, outMin, inDateDdMmmYyyy, inHour, inMin)
+        val res = vtop.executeRust(creds.first, creds.second) {
+            val raw = withContext(Dispatchers.IO) {
+                RustVtopBridge.nativeApplyGeneralOuting(
+                    place,
+                    purpose,
+                    outDateDdMmmYyyy,
+                    (outHour.toIntOrNull() ?: 9).toByte(),
+                    (outMin.toIntOrNull() ?: 0).toByte(),
+                    inDateDdMmmYyyy,
+                    (inHour.toIntOrNull() ?: 18).toByte(),
+                    (inMin.toIntOrNull() ?: 0).toByte(),
+                )
+            }
+            RustVtopBridge.decodeOrThrow<RustOutingApplyResult>(raw)
         }
         refreshCampus(force = true)
-        return msg
-    }
-
-    suspend fun downloadMaterial(item: CourseMaterialItem): DownloadedItem? {
-        val creds = prefs.getCredentials() ?: return null
-        val (bytes, serverName) = vtop.execute(creds.first, creds.second) { client ->
-            client.downloadBinary(item.downloadUrl)
-        }
-        if (bytes.isEmpty()) return null
-        val saved = downloads.saveFile(
-            id = item.id,
-            title = item.title,
-            subtitle = item.topic.ifEmpty { item.date },
-            courseName = "${item.courseCode} · ${item.courseTitle}",
-            fileName = serverName ?: item.fileName,
-            bytes = bytes,
-            category = DownloadCategory.MATERIALS,
-        )
-        _downloadedItems.value = downloads.loadAll()
-        return saved
-    }
-
-    suspend fun downloadOutpass(pass: OutingPass): DownloadedItem? {
-        val url = pass.downloadUrl ?: return null
-        val creds = prefs.getCredentials() ?: return null
-        val (bytes, serverName) = vtop.execute(creds.first, creds.second) { client ->
-            client.downloadBinary(url)
-        }
-        if (bytes.isEmpty()) return null
-        val saved = downloads.saveFile(
-            id = "pass_${pass.id}",
-            title = "${pass.type} Outpass · ${pass.placeOfVisit}",
-            subtitle = "${pass.fromDate} → ${pass.toDate}",
-            courseName = "Outpasses",
-            fileName = serverName ?: "Outpass_${pass.id}.pdf",
-            bytes = bytes,
-            category = DownloadCategory.PASSES,
-        )
-        _downloadedItems.value = downloads.loadAll()
-        return saved
+        return res.message
     }
 
     suspend fun refreshDownloads() {
