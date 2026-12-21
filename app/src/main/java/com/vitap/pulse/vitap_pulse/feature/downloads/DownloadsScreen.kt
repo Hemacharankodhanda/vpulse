@@ -3,6 +3,7 @@ package com.vitap.pulse.vitap_pulse.feature.downloads
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,7 +111,7 @@ fun DownloadsScreen(
                                 )
                             }
                         }
-                        items(files, key = { it.id }) { item ->
+                        itemsIndexed(files, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
                             DownloadRowCard(
                                 item = item,
                                 onOpen = { repo.downloads.openFile(item) },

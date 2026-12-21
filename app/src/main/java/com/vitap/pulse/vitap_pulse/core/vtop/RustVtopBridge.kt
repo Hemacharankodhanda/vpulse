@@ -16,6 +16,8 @@ object RustVtopBridge {
     }
 
     @JvmStatic external fun nativeLogin(username: String, password: String): String
+    @JvmStatic external fun nativeRestoreSession(username: String, password: String, sessionJson: String): String
+    @JvmStatic external fun nativeExportSession(): String
     @JvmStatic external fun nativeSubmitOtp(otpCode: String): String
     @JvmStatic external fun nativeResendOtp(): String
     @JvmStatic external fun nativeReset()

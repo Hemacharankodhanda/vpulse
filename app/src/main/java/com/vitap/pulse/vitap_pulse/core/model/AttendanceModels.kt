@@ -29,7 +29,7 @@ data class AttendanceItem(
     val isTheory: Boolean get() = !isLab
 
     val uniqueKey: String
-        get() = courseId.ifBlank { "${courseCode}_${courseTypeCode}_$courseSlot" }
+        get() = "${courseId.ifBlank { courseCode }}_${courseTypeCode}_${courseSlot}_$classNumber"
 
     fun marginToBunk(target: Double = 75.0): Int {
         if (totalClasses <= 0) return 0

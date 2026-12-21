@@ -3,8 +3,9 @@ use jni::objects::{JClass, JString};
 use jni::sys::{jbyteArray, jstring};
 use once_cell::sync::Lazy;
 use serde::Serialize;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::runtime::Runtime;
-use tokio::sync::Mutex;
+use tokio::sync::RwLock;
 use vtop_client::VtopClient;
 use vtop_proto::error::VtopError;
 use vtop_proto::inputs::{
@@ -13,11 +14,19 @@ use vtop_proto::inputs::{
 };
 use vtop_proto::outing::{GeneralOutingApplication, OutingKind, WeekendOutingApplication};
 use vtop_proto::spec::{self, Query};
+use vtop_proto::types::PersistedVtopSession;
 
 static RUNTIME: Lazy<Runtime> =
     Lazy::new(|| Runtime::new().expect("Failed to initialize Tokio runtime"));
 
-static CLIENT: Lazy<Mutex<Option<VtopClient>>> = Lazy::new(|| Mutex::new(None));
+static CLIENT: Lazy<RwLock<Option<VtopClient>>> = Lazy::new(|| RwLock::new(None));
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 #[derive(Serialize)]
 struct BridgeResponse<T: Serialize> {
@@ -89,12 +98,59 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
             .map_err(vtop_err_json)?;
 
         let login_res = client.login().await;
-        let mut guard = CLIENT.lock().await;
+        let mut guard = CLIENT.write().await;
         *guard = Some(client);
         login_res.map_err(vtop_err_json)?;
         Ok::<String, String>(ok_json(true))
     });
 
+    to_jstring(&mut env, result.unwrap_or_else(|e| e))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridge_nativeRestoreSession(
+    mut env: JNIEnv,
+    _class: JClass,
+    username: JString,
+    password: JString,
+    session_json: JString,
+) -> jstring {
+    let user_str = get_str(&mut env, &username);
+    let pass_str = get_str(&mut env, &password);
+    let sess_str = get_str(&mut env, &session_json);
+
+    let result = RUNTIME.block_on(async {
+        let user = Username::parse(&user_str).map_err(vtop_err_json)?;
+        let pass = Password::parse(&pass_str).map_err(vtop_err_json)?;
+        let persisted: PersistedVtopSession = serde_json::from_str(&sess_str)
+            .map_err(|e| err_json("INVALID_SESSION", format!("Invalid saved session: {e}")))?;
+        let client = VtopClient::builder()
+            .with_credentials(user, pass)
+            .map_err(vtop_err_json)?;
+        client
+            .restore_persisted_session(&persisted)
+            .map_err(vtop_err_json)?;
+        let mut guard = CLIENT.write().await;
+        *guard = Some(client);
+        Ok::<String, String>(ok_json(true))
+    });
+
+    to_jstring(&mut env, result.unwrap_or_else(|e| e))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridge_nativeExportSession(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let result = RUNTIME.block_on(async {
+        let guard = CLIENT.read().await;
+        let client = guard
+            .as_ref()
+            .ok_or_else(|| err_json("NO_CLIENT", "No active VTOP session."))?;
+        let persisted = client.export_persisted_session(now_epoch_ms());
+        Ok::<String, String>(ok_json(persisted))
+    });
     to_jstring(&mut env, result.unwrap_or_else(|e| e))
 }
 
@@ -106,7 +162,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
 ) -> jstring {
     let otp = get_str(&mut env, &otp_code);
     let result = RUNTIME.block_on(async {
-        let mut guard = CLIENT.lock().await;
+        let mut guard = CLIENT.write().await;
         let client = guard
             .as_mut()
             .ok_or_else(|| err_json("NO_CLIENT", "No pending VTOP login."))?;
@@ -125,7 +181,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     _class: JClass,
 ) -> jstring {
     let result = RUNTIME.block_on(async {
-        let mut guard = CLIENT.lock().await;
+        let mut guard = CLIENT.write().await;
         let client = guard
             .as_mut()
             .ok_or_else(|| err_json("NO_CLIENT", "No pending VTOP login."))?;
@@ -141,7 +197,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     _class: JClass,
 ) {
     RUNTIME.block_on(async {
-        let mut guard = CLIENT.lock().await;
+        let mut guard = CLIENT.write().await;
         if let Some(c) = guard.as_mut() {
             c.clear_session();
         }
@@ -155,7 +211,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     _class: JClass,
 ) -> jstring {
     let cookie = RUNTIME.block_on(async {
-        let guard = CLIENT.lock().await;
+        let guard = CLIENT.read().await;
         guard
             .as_ref()
             .and_then(|c| c.cookie_header())
@@ -179,7 +235,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     let a2 = get_str(&mut env, &arg2);
 
     let result = RUNTIME.block_on(async {
-        let guard = CLIENT.lock().await;
+        let guard = CLIENT.read().await;
         let client = guard
             .as_ref()
             .ok_or_else(|| err_json("SESSION_EXPIRED", "Not authenticated"))?;
@@ -336,7 +392,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     let contact_s = get_str(&mut env, &contact);
 
     let result = RUNTIME.block_on(async {
-        let guard = CLIENT.lock().await;
+        let guard = CLIENT.read().await;
         let client = guard
             .as_ref()
             .ok_or_else(|| err_json("SESSION_EXPIRED", "Not authenticated"))?;
@@ -372,7 +428,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     let in_d = get_str(&mut env, &in_date);
 
     let result = RUNTIME.block_on(async {
-        let guard = CLIENT.lock().await;
+        let guard = CLIENT.read().await;
         let client = guard
             .as_ref()
             .ok_or_else(|| err_json("SESSION_EXPIRED", "Not authenticated"))?;
@@ -398,7 +454,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
 ) -> jbyteArray {
     let path_s = get_str(&mut env, &path);
     let bytes = RUNTIME.block_on(async {
-        let guard = CLIENT.lock().await;
+        let guard = CLIENT.read().await;
         let Some(client) = guard.as_ref() else {
             return Vec::new();
         };
@@ -426,7 +482,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     let sem_s = get_str(&mut env, &semester_id);
     let cid_s = get_str(&mut env, &class_id);
     let bytes = RUNTIME.block_on(async {
-        let guard = CLIENT.lock().await;
+        let guard = CLIENT.read().await;
         let Some(client) = guard.as_ref() else {
             return Vec::new();
         };
@@ -454,7 +510,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     let kind_s = get_str(&mut env, &kind);
     let id_s = get_str(&mut env, &pass_id);
     let bytes = RUNTIME.block_on(async {
-        let guard = CLIENT.lock().await;
+        let guard = CLIENT.read().await;
         let Some(client) = guard.as_ref() else {
             return Vec::new();
         };

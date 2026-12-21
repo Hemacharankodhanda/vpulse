@@ -49,6 +49,16 @@ class SecurePreferences(context: Context) {
         return if (!u.isNullOrEmpty() && !p.isNullOrEmpty()) u to p else null
     }
 
+    fun saveVtopSession(sessionJson: String) {
+        securePrefs.edit().putString(KEY_VTOP_SESSION, sessionJson).apply()
+    }
+
+    fun getVtopSession(): String? = securePrefs.getString(KEY_VTOP_SESSION, null)
+
+    fun clearVtopSession() {
+        securePrefs.edit().remove(KEY_VTOP_SESSION).apply()
+    }
+
     fun clearAll() {
         securePrefs.edit().clear().apply()
         prefs.edit().clear().apply()
@@ -108,6 +118,7 @@ class SecurePreferences(context: Context) {
         private const val SECURE_PREFS_NAME = "vitap_pulse_secure_prefs"
         private const val KEY_USERNAME = "vtop_username"
         private const val KEY_PASSWORD = "vtop_password"
+        private const val KEY_VTOP_SESSION = "vtop_rust_session"
         private const val KEY_SELECTED_SEMESTER = "selected_semester"
         private const val KEY_SEMESTERS = "cached_semesters"
         private const val KEY_DASHBOARD_PREFIX = "dashboard_cache"

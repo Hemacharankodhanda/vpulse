@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -132,7 +133,7 @@ private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
                 contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(outings, key = { "${it.type}_${it.id}" }) { pass ->
+                itemsIndexed(outings, key = { idx, it -> "${idx}_${it.type}_${it.id}" }) { _, pass ->
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -527,7 +528,7 @@ private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMembe
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(filtered.take(80), key = { "${it.id}_${it.name}" }) { f ->
+            itemsIndexed(filtered.take(80), key = { idx, f -> "${idx}_${f.id}_${f.name}" }) { _, f ->
                 Surface(
                     onClick = { selectedFaculty = f },
                     shape = RoundedCornerShape(16.dp),

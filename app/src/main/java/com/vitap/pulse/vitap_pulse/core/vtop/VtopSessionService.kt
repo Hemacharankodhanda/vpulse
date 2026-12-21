@@ -2,6 +2,7 @@ package com.vitap.pulse.vitap_pulse.core.vtop
 
 import android.content.Context
 import com.vitap.pulse.vitap_pulse.core.model.*
+import com.vitap.pulse.vitap_pulse.core.storage.SecurePreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -13,7 +14,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-class VtopSessionService(private val appContext: Context) {
+class VtopSessionService(
+    private val appContext: Context,
+    private val prefs: SecurePreferences = SecurePreferences(appContext),
+) {
 
     private val loginMutex = Mutex()
 
@@ -37,28 +41,60 @@ class VtopSessionService(private val appContext: Context) {
         return System.currentTimeMillis() - sessionCreatedAtMs >= SESSION_REFRESH_THRESHOLD_MS
     }
 
+    private fun persistRustSession() {
+        runCatching {
+            val exported = RustVtopBridge.nativeExportSession()
+            val env = RustVtopBridge.json.decodeFromString(
+                RustBridgeEnvelope.serializer(kotlinx.serialization.json.JsonElement.serializer()),
+                exported,
+            )
+            if (env.ok && env.data != null) {
+                prefs.saveVtopSession(env.data.toString())
+            }
+        }
+    }
+
     suspend fun ensureAuthenticated(username: String, password: String) = loginMutex.withLock {
+        val normUser = username.trim().uppercase()
         if (_isAuthenticated.value &&
-            activeUsername.equals(username.trim(), ignoreCase = true) &&
+            activeUsername.equals(normUser, ignoreCase = true) &&
             !isSessionNearExpiry()
         ) {
             return@withLock
         }
 
+        // Try restoring persisted Rust session first to avoid unnecessary re-logins & OTP prompts.
+        val savedSession = prefs.getVtopSession()
+        if (!savedSession.isNullOrBlank()) {
+            val restored = runCatching {
+                val raw = withContext(Dispatchers.IO) {
+                    RustVtopBridge.nativeRestoreSession(normUser, password, savedSession)
+                }
+                RustVtopBridge.decodeOrThrow<Boolean>(raw)
+            }.getOrDefault(false)
+            if (restored) {
+                activeUsername = normUser
+                sessionCreatedAtMs = System.currentTimeMillis()
+                _isAuthenticated.value = true
+                return@withLock
+            }
+        }
+
         val raw = withContext(Dispatchers.IO) {
-            RustVtopBridge.nativeLogin(username.trim().uppercase(), password)
+            RustVtopBridge.nativeLogin(normUser, password)
         }
         try {
             RustVtopBridge.decodeOrThrow<Boolean>(raw)
-            activeUsername = username.trim().uppercase()
+            activeUsername = normUser
             sessionCreatedAtMs = System.currentTimeMillis()
             _isAuthenticated.value = true
+            persistRustSession()
         } catch (_: VtopLoginOtpRequiredException) {
             val deferred = CompletableDeferred<Unit>()
             otpDeferred = deferred
             _otpRequired.value = true
             deferred.await()
-            activeUsername = username.trim().uppercase()
+            activeUsername = normUser
         }
     }
 
@@ -70,6 +106,7 @@ class VtopSessionService(private val appContext: Context) {
         sessionCreatedAtMs = System.currentTimeMillis()
         _otpRequired.value = false
         _isAuthenticated.value = true
+        persistRustSession()
         otpDeferred?.complete(Unit)
         otpDeferred = null
     }
@@ -108,6 +145,7 @@ class VtopSessionService(private val appContext: Context) {
                 return block()
             } catch (e: VtopSessionExpiredException) {
                 lastError = e
+                prefs.clearVtopSession()
                 if (!_otpRequired.value) reset()
                 delay(400)
             } catch (e: VtopNetworkException) {
@@ -138,8 +176,10 @@ class VtopSessionService(private val appContext: Context) {
         password: String,
         block: suspend (VtopClient) -> T,
     ): T {
+        val cookieHeader = RustVtopBridge.nativeCookieHeader()
+        if (cookieHeader.isBlank()) throw VtopSessionExpiredException("No active VTOP session.")
         val fallbackClient = VtopClient(appContext, username, password)
-        fallbackClient.login()
+        fallbackClient.adoptRustSession(cookieHeader, username)
         return block(fallbackClient)
     }
 

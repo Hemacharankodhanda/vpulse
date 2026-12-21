@@ -208,7 +208,7 @@ fun AttendanceScreen(repo: PulseRepository) {
                             )
                         }
                     } else {
-                        items(filtered, key = { it.uniqueKey }) { item ->
+                        itemsIndexed(filtered, key = { idx, item -> "${idx}_${item.uniqueKey}" }) { _, item ->
                             val missOffset = simState.missOffsets[item.uniqueKey] ?: 0
                             val attendOffset = simState.attendOffsets[item.uniqueKey] ?: 0
                             CourseAttendanceCard(

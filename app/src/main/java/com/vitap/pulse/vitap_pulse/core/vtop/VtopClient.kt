@@ -201,6 +201,22 @@ class VtopClient(
         isAuthenticated = false
     }
 
+    suspend fun adoptRustSession(cookieHeader: String, username: String) {
+        reset()
+        authorizedId = username.trim().uppercase()
+        cookieHeader.split(";").forEach { part ->
+            val idx = part.indexOf('=')
+            if (idx > 0) {
+                val k = part.substring(0, idx).trim()
+                val v = part.substring(idx + 1).trim()
+                if (k.isNotEmpty()) cookieStore[k] = v
+            }
+        }
+        val html = get("/vtop/content")
+        throwIfSessionExpired(html)
+        isAuthenticated = true
+    }
+
     suspend fun login() {
         val solver = VtopCaptchaSolver.getOrInit(appContext)
         reset()
