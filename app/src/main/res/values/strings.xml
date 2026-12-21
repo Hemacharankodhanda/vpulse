@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VIT-AP Pulse</string>
+    <string name="shortcut_timetable">Timetable</string>
+    <string name="shortcut_attendance">Attendance</string>
+</resources>

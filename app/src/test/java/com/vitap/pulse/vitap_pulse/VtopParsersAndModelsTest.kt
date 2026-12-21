@@ -1,0 +1,73 @@
+package com.vitap.pulse.vitap_pulse
+
+import com.vitap.pulse.vitap_pulse.core.model.AttendanceItem
+import com.vitap.pulse.vitap_pulse.core.vtop.VtopHtmlParsers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VtopParsersAndModelsTest {
+
+    @Test
+    fun attendanceMath_computesBunkBudgetAndNeeded() {
+        val safe = AttendanceItem(
+            courseCode = "CSE2001",
+            attendedClasses = 20,
+            totalClasses = 25,
+            attendancePercentage = 80.0,
+        )
+        assertEquals(1, safe.marginToBunk(75.0))
+        assertEquals(0, safe.classesNeededToReach(75.0))
+        assertEquals(20.0 / 26.0 * 100.0, safe.projectPercentage(additionalMissed = 1), 0.01)
+
+        val danger = AttendanceItem(
+            courseCode = "CSE3003",
+            attendedClasses = 13,
+            totalClasses = 20,
+            attendancePercentage = 65.0,
+        )
+        assertEquals(0, danger.marginToBunk(75.0))
+        assertEquals(8, danger.classesNeededToReach(75.0))
+    }
+
+    @Test
+    fun parseCoursePageCoursesHtml_extractsCourses() {
+        val html = """
+            <select id="courseCode" name="courseCode">
+              <option value="">-- Choose Course --</option>
+              <option value="AP2025264000388">CSE1008 - Theory of Computation - TH</option>
+              <option value="AP2025264000421">CSE4004 - Web Technologies - ELA</option>
+            </select>
+        """.trimIndent()
+        val courses = VtopHtmlParsers.parseCoursePageCoursesHtml(html)
+        assertEquals(2, courses.size)
+        assertEquals("CSE1008", courses[0].courseCode)
+        assertEquals("Theory of Computation", courses[0].courseTitle)
+        assertEquals("TH", courses[0].courseType)
+        assertEquals("ELA", courses[1].courseType)
+    }
+
+    @Test
+    fun parseAttendanceHtml_extractsCourseIdAndCounts() {
+        val html = """
+            <table>
+              <tr>
+                <td>1</td><td>ALL</td>
+                <td>CSE2001 - Object Oriented Programming - ETH</td>
+                <td>AP2026271001 - A1+TA1</td>
+                <td>Dr. Smith</td>
+                <td>19</td><td>25</td><td>76</td><td>Eligible</td>
+                <td><a onclick="callStudentAttendanceDetailDisplay('AP202627','12345','C_ID_1','ETH')">View</a></td>
+              </tr>
+            </table>
+        """.trimIndent()
+        val items = VtopHtmlParsers.parseAttendanceHtml(html)
+        assertEquals(1, items.size)
+        assertEquals("CSE2001", items[0].courseCode)
+        assertEquals("C_ID_1", items[0].courseId)
+        assertEquals("ETH", items[0].courseTypeCode)
+        assertEquals(19, items[0].attendedClasses)
+        assertEquals(25, items[0].totalClasses)
+        assertTrue(items[0].isTheory)
+    }
+}

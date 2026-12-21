@@ -1,0 +1,717 @@
+package com.vitap.pulse.vitap_pulse.feature.attendance
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.vitap.pulse.vitap_pulse.core.model.AttendanceDetailRecord
+import com.vitap.pulse.vitap_pulse.core.model.AttendanceItem
+import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
+import com.vitap.pulse.vitap_pulse.core.repository.UiState
+import com.vitap.pulse.vitap_pulse.ui.components.*
+import com.vitap.pulse.vitap_pulse.ui.theme.LocalSemanticColors
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private enum class AttendanceTab { THEORY, LAB }
+private enum class AttendanceSort(val label: String) {
+    LOWEST_FIRST("Lowest first"),
+    HIGHEST_FIRST("Highest first"),
+    NAME_AZ("Name A–Z"),
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AttendanceScreen(repo: PulseRepository) {
+    val dashboardState by repo.dashboard.collectAsState()
+    val simState by repo.attendanceSim.collectAsState()
+    val scope = rememberCoroutineScope()
+
+    var selectedTab by remember { mutableStateOf(AttendanceTab.THEORY) }
+    var sortOrder by remember { mutableStateOf(AttendanceSort.LOWEST_FIRST) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var detailCourse by remember { mutableStateOf<AttendanceItem?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
+        ScreenHeader(
+            overline = "ACADEMIC COMPLIANCE",
+            title = "Attendance",
+            action = {
+                RoundedIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh attendance",
+                    onClick = { scope.launch { repo.refreshDashboard(force = true) } },
+                )
+            },
+        )
+
+        when (val state = dashboardState) {
+            UiState.Loading -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            is UiState.Error -> {
+                Box(Modifier.padding(20.dp)) {
+                    ErrorCard(
+                        message = state.message,
+                        onRetry = { scope.launch { repo.refreshDashboard(force = true) } },
+                    )
+                }
+            }
+            is UiState.Data -> {
+                val all = state.value.attendance
+                val held = all.filter { it.totalClasses > 0 }
+                val totalAttended = held.sumOf { it.attendedClasses }
+                val totalConducted = held.sumOf { it.totalClasses }
+                val overallPct = if (totalConducted > 0) totalAttended * 100.0 / totalConducted else 0.0
+                val closest = held
+                    .filter { it.attendancePercentage <= 80.0 }
+                    .minByOrNull { abs(it.attendancePercentage - 75.0) }
+
+                if (all.isNotEmpty()) {
+                    AttendanceSummaryCard(
+                        overallPct = overallPct,
+                        courseCount = all.size,
+                        closestCourse = closest,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                ) {
+                    SegmentedButton(
+                        selected = selectedTab == AttendanceTab.THEORY,
+                        onClick = { selectedTab = AttendanceTab.THEORY },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        label = { Text("Theory") },
+                    )
+                    SegmentedButton(
+                        selected = selectedTab == AttendanceTab.LAB,
+                        onClick = { selectedTab = AttendanceTab.LAB },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        label = { Text("Lab") },
+                    )
+                }
+
+                val filtered = all
+                    .filter { if (selectedTab == AttendanceTab.THEORY) it.isTheory else it.isLab }
+                    .let { list ->
+                        when (sortOrder) {
+                            AttendanceSort.LOWEST_FIRST -> list.sortedBy { it.marginToBunk() }
+                            AttendanceSort.HIGHEST_FIRST -> list.sortedByDescending { it.attendancePercentage }
+                            AttendanceSort.NAME_AZ -> list.sortedBy { it.courseName.lowercase() }
+                        }
+                    }
+
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(key = "header_sort") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = if (selectedTab == AttendanceTab.THEORY) "THEORY COURSES" else "LABORATORY COURSES",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box {
+                                TextButton(onClick = { showSortMenu = true }) {
+                                    Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(sortOrder.label)
+                                }
+                                DropdownMenu(
+                                    expanded = showSortMenu,
+                                    onDismissRequest = { showSortMenu = false },
+                                ) {
+                                    AttendanceSort.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(option.label) },
+                                            onClick = {
+                                                sortOrder = option
+                                                showSortMenu = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (filtered.isEmpty()) {
+                        item(key = "empty") {
+                            EmptyStateCard(
+                                icon = Icons.Rounded.MenuBook,
+                                title = "No ${if (selectedTab == AttendanceTab.THEORY) "Theory" else "Lab"} Courses",
+                                description = "No registered courses in this category for the selected semester.",
+                            )
+                        }
+                    } else {
+                        items(filtered, key = { it.uniqueKey }) { item ->
+                            val missOffset = simState.missOffsets[item.uniqueKey] ?: 0
+                            val attendOffset = simState.attendOffsets[item.uniqueKey] ?: 0
+                            CourseAttendanceCard(
+                                item = item,
+                                missOffset = missOffset,
+                                attendOffset = attendOffset,
+                                onClick = { detailCourse = item },
+                                onTapPip = { targetMiss ->
+                                    val next = if (missOffset == targetMiss) 0 else targetMiss
+                                    repo.setMissOffset(item.uniqueKey, next)
+                                },
+                                onReset = { repo.resetSimulation(item.uniqueKey) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    detailCourse?.let { course ->
+        ModalBottomSheet(onDismissRequest = { detailCourse = null }) {
+            AttendanceDetailSheet(
+                repo = repo,
+                course = course,
+                missOffset = simState.missOffsets[course.uniqueKey] ?: 0,
+                attendOffset = simState.attendOffsets[course.uniqueKey] ?: 0,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttendanceSummaryCard(
+    overallPct: Double,
+    courseCount: Int,
+    closestCourse: AttendanceItem?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
+    val tone = sem.forAttendance(overallPct)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.surfaceContainerHigh,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .background(tone.container),
+            ) {
+                Text(
+                    text = "${overallPct.roundToInt()}%",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = tone.onContainer,
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Overall Attendance",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatusChip(label = "$courseCount ${if (courseCount == 1) "course" else "courses"}")
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (closestCourse != null) {
+                        "Closest to limit: ${closestCourse.courseName}, ${closestCourse.attendancePercentage.roundToInt()}%"
+                    } else {
+                        "All courses safe"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CourseAttendanceCard(
+    item: AttendanceItem,
+    missOffset: Int,
+    attendOffset: Int,
+    onClick: () -> Unit,
+    onTapPip: (Int) -> Unit,
+    onReset: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
+    val projectedAttended = item.attendedClasses + attendOffset
+    val projectedTotal = item.totalClasses + attendOffset + missOffset
+    val projectedPct = item.projectPercentage(attendOffset, missOffset)
+    val hasSim = missOffset > 0 || attendOffset > 0
+    val hasNoClasses = projectedTotal <= 0
+    val tone = sem.forAttendance(projectedPct)
+
+    val simulatedItem = item.copy(attendedClasses = projectedAttended, totalClasses = projectedTotal)
+    val bunkBudget = if (hasNoClasses) 0 else simulatedItem.marginToBunk()
+    val visiblePips = bunkBudget.coerceIn(0, 8)
+    val overflowPips = (bunkBudget - 8).coerceAtLeast(0)
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(if (hasNoClasses) colors.surfaceContainerHighest else tone.container),
+                ) {
+                    if (hasNoClasses) {
+                        Icon(
+                            Icons.Rounded.HourglassEmpty,
+                            contentDescription = null,
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "${projectedPct.roundToInt()}%",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = tone.onContainer,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.courseName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = listOfNotNull(
+                                item.courseCode,
+                                item.courseSlot.takeIf { it.isNotBlank() },
+                            ).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (!hasNoClasses) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "$projectedAttended/$projectedTotal",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.onSurface,
+                            )
+                        }
+                        if (hasSim) {
+                            Spacer(Modifier.width(6.dp))
+                            StatusChip(
+                                label = "Sim",
+                                containerColor = colors.primaryContainer,
+                                contentColor = colors.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (hasNoClasses) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.surfaceContainerHighest,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.onSurfaceVariant)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "No classes yet",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(12.dp))
+                AttendanceProgressBar(
+                    progress = (projectedPct / 100.0).toFloat(),
+                    color = tone.color,
+                    trackColor = tone.container,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        if (visiblePips > 0) {
+                            for (p in 1..visiblePips) {
+                                val skipped = missOffset >= p
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 14.dp, height = 8.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(if (skipped) tone.color.copy(alpha = 0.35f) else tone.color)
+                                        .clickable { onTapPip(p) },
+                                )
+                            }
+                            if (overflowPips > 0) {
+                                Text(
+                                    text = "+$overflowPips",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Can skip $bunkBudget more",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = tone.color,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else if (projectedPct >= 75.0) {
+                            StatusChip(
+                                label = "At the limit · can't skip",
+                                containerColor = sem.cautionContainer,
+                                contentColor = sem.onCautionContainer,
+                            )
+                        } else {
+                            StatusChip(
+                                label = "Attend ${simulatedItem.classesNeededToReach()} more to reach 75%",
+                                containerColor = sem.dangerContainer,
+                                contentColor = sem.onDangerContainer,
+                            )
+                        }
+                    }
+                    if (hasSim) {
+                        TextButton(onClick = onReset) {
+                            Text("Reset")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AttendanceDetailSheet(
+    repo: PulseRepository,
+    course: AttendanceItem,
+    missOffset: Int,
+    attendOffset: Int,
+) {
+    val colors = MaterialTheme.colorScheme
+    val sem = LocalSemanticColors.current
+    val projectedAttended = course.attendedClasses + attendOffset
+    val projectedTotal = course.totalClasses + attendOffset + missOffset
+    val projectedPct = course.projectPercentage(attendOffset, missOffset)
+    val hasSim = missOffset > 0 || attendOffset > 0
+    val tone = sem.forAttendance(projectedPct)
+    val animatedTone by animateColorAsState(targetValue = tone.color, label = "toneAnim")
+
+    var records by remember { mutableStateOf<List<AttendanceDetailRecord>>(emptyList()) }
+    var loadingRecords by remember { mutableStateOf(true) }
+
+    LaunchedEffect(course.courseId, course.courseCode) {
+        loadingRecords = true
+        val cid = course.courseId.ifBlank { course.courseCode }
+        val ctype = course.courseTypeCode.ifBlank { if (course.isLab) "LO" else "ETH" }
+        records = runCatching { repo.fetchAttendanceDetail(cid, ctype) }.getOrDefault(emptyList())
+        loadingRecords = false
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.85f)
+            .padding(horizontal = 20.dp),
+    ) {
+        Text(text = course.courseName, style = MaterialTheme.typography.titleLarge)
+        Text(
+            text = "${course.courseCode} · Slot ${course.courseSlot} · ${course.faculty}",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+
+        if (projectedTotal <= 0) {
+            Text(
+                text = "No classes yet",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (hasSim) {
+                        "${"%.1f".format(course.attendancePercentage)}% → ${"%.1f".format(projectedPct)}%"
+                    } else {
+                        "${"%.1f".format(projectedPct)}%"
+                    },
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = animatedTone,
+                )
+                Spacer(Modifier.width(12.dp))
+                StatRing(
+                    progress = (projectedPct / 100.0).toFloat(),
+                    color = animatedTone,
+                    trackColor = tone.container,
+                    size = 24.dp,
+                    strokeWidth = 3.dp,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "$projectedAttended / $projectedTotal classes",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                if (hasSim) {
+                    TextButton(onClick = { repo.resetSimulation(course.uniqueKey) }) {
+                        Text("Reset")
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            StepperBox(
+                label = "Miss class",
+                count = missOffset,
+                onDec = { if (missOffset > 0) repo.setMissOffset(course.uniqueKey, missOffset - 1) },
+                onInc = { repo.setMissOffset(course.uniqueKey, missOffset + 1) },
+                modifier = Modifier.weight(1f),
+            )
+            StepperBox(
+                label = "Attend class",
+                count = attendOffset,
+                onDec = { if (attendOffset > 0) repo.setAttendOffset(course.uniqueKey, attendOffset - 1) },
+                onInc = { repo.setAttendOffset(course.uniqueKey, attendOffset + 1) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+
+        if (loadingRecords) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (records.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No register records found", color = colors.onSurfaceVariant)
+            }
+        } else {
+            val grouped = remember(records) {
+                records.groupBy { monthHeaderFor(it.date) }
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 28.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                grouped.forEach { (month, recs) ->
+                    stickyHeader(key = "hdr_$month") {
+                        Surface(
+                            color = colors.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = month.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+                    items(recs) { rec ->
+                        val statusColor = when {
+                            rec.isPresent -> sem.safe
+                            rec.isOnDuty -> sem.caution
+                            else -> sem.danger
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = formatRegisterDate(rec.date),
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                modifier = Modifier.width(88.dp),
+                            )
+                            Text(
+                                text = formatRegisterTime(rec.dayTime, rec.slot),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = rec.status.ifBlank { if (rec.isPresent) "Present" else "Absent" },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = statusColor,
+                            )
+                        }
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.2f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepperBox(
+    label: String,
+    count: Int,
+    onDec: () -> Unit,
+    onInc: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainerHigh,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            FilledTonalIconButton(onClick = onDec, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Rounded.Remove, contentDescription = "Decrease", modifier = Modifier.size(16.dp))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(text = count.toString(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                Text(text = label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+            FilledIconButton(
+                onClick = onInc,
+                modifier = Modifier.size(34.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                ),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Increase", modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+private fun parseRegisterDate(raw: String): LocalDate? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val normalized = Regex("\\b([A-Za-z]{3,})\\b").replace(trimmed) { m ->
+        m.value.lowercase().replaceFirstChar { it.uppercase() }
+    }
+    val formats = listOf(
+        "d-MMM-yyyy",
+        "dd-MMM-yyyy",
+        "d-MMM-yy",
+        "dd-MMM-yy",
+        "d MMM yyyy",
+        "dd MMM yyyy",
+        "dd-MM-yyyy",
+        "d-M-yyyy",
+        "yyyy-MM-dd",
+        "dd/MM/yyyy",
+        "d/M/yyyy",
+    )
+    for (fmt in formats) {
+        runCatching {
+            return LocalDate.parse(normalized, DateTimeFormatter.ofPattern(fmt, Locale.US))
+        }
+    }
+    return null
+}
+
+private fun monthHeaderFor(raw: String): String {
+    val dt = parseRegisterDate(raw) ?: return "Recent"
+    return dt.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+}
+
+private fun formatRegisterDate(raw: String): String {
+    val dt = parseRegisterDate(raw) ?: return raw
+    return dt.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.US))
+}
+
+private fun formatRegisterTime(raw: String, slot: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return if (slot.isNotEmpty()) "Slot $slot" else "-"
+    val timePart = trimmed.substringAfter("/", trimmed).trim()
+    val match = Regex("(\\d{1,2}:\\d{2})\\s*(?:AM|PM)?\\s*[-–to]+\\s*(\\d{1,2}:\\d{2})", RegexOption.IGNORE_CASE)
+        .find(timePart)
+    return if (match != null) {
+        val t1 = match.groupValues[1].let { if (it.length == 4) "0$it" else it }
+        val t2 = match.groupValues[2].let { if (it.length == 4) "0$it" else it }
+        "$t1-$t2"
+    } else {
+        timePart
+    }
+}

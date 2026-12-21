@@ -1,0 +1,412 @@
+package com.vitap.pulse.vitap_pulse.feature.campus
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.vitap.pulse.vitap_pulse.core.model.AcademicCalendarDay
+import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
+import com.vitap.pulse.vitap_pulse.core.repository.UiState
+import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+enum class CampusServiceType(val title: String) {
+    OUTINGS("Outings"),
+    BIOMETRIC("Biometric"),
+    FINANCE("Finance"),
+    TASKS("Tasks"),
+    FACULTY("Faculty"),
+    MENTOR("Mentor"),
+    CALENDAR("Calendar"),
+}
+
+@Composable
+fun ServicesScreen(
+    repo: PulseRepository,
+    onOpenAcademics: () -> Unit,
+    onOpenCoursePage: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenService: (CampusServiceType) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val campusState by repo.campus.collectAsState()
+    val downloads by repo.downloadedItems.collectAsState()
+    val lastSyncMs by repo.lastCalendarSyncMs.collectAsState()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        repo.refreshCampus()
+        repo.refreshDownloads()
+    }
+
+    val syncStatusText = remember(lastSyncMs) {
+        if (lastSyncMs <= 0L) {
+            "Not synced"
+        } else {
+            val mins = (System.currentTimeMillis() - lastSyncMs) / 60_000L
+            when {
+                mins < 1 -> "Synced just now"
+                mins < 60 -> "Synced ${mins}m ago"
+                mins < 1440 -> "Synced ${mins / 60}h ago"
+                else -> "Synced ${mins / 1440}d ago"
+            }
+        }
+    }
+
+    val campusData = (campusState as? UiState.Data)?.value
+    val calendarSubtitle = remember(campusData?.calendarDays) {
+        nextUpcomingEventSubtitle(campusData?.calendarDays ?: emptyList())
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
+        ScreenHeader(
+            overline = "CAMPUS HUB",
+            title = "Services",
+            action = {
+                FilledTonalIconButton(onClick = { scope.launch { repo.refreshCampus(force = true) } }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh services")
+                }
+            },
+        )
+
+        LazyColumn(
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 110.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "sync_banner") {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.primaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(18.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.primary),
+                        ) {
+                            Icon(
+                                Icons.Rounded.CalendarMonth,
+                                contentDescription = null,
+                                tint = colors.onPrimary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Google Calendar Sync",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = syncStatusText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Button(
+                            onClick = {
+                                repo.markCalendarSynced()
+                                Toast.makeText(context, "Timetable calendar synced", Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(if (syncStatusText == "Not synced") "Sync now" else "Sync")
+                        }
+                    }
+                }
+            }
+
+            item(key = "study_label") {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "STUDY & FILES",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+
+            item(key = "academics_wide") {
+                WideServiceTile(
+                    title = "Academics",
+                    subtitle = "Grades, CGPA, marks & exam schedule",
+                    icon = Icons.Rounded.School,
+                    onClick = onOpenAcademics,
+                )
+            }
+
+            item(key = "study_grid") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    BentoServiceTile(
+                        title = "Course Page",
+                        subtitle = "Materials & slides",
+                        icon = Icons.Rounded.MenuBook,
+                        onClick = onOpenCoursePage,
+                        modifier = Modifier.weight(1f),
+                    )
+                    BentoServiceTile(
+                        title = "Downloads",
+                        subtitle = "${downloads.size} offline files",
+                        icon = Icons.Rounded.FolderCopy,
+                        onClick = onOpenDownloads,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item(key = "campus_label") {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "CAMPUS LIFE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+
+            item(key = "campus_row_1") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    BentoServiceTile(
+                        title = "Outings",
+                        subtitle = "${campusData?.outings?.size ?: 0} passes",
+                        icon = Icons.Rounded.DirectionsBus,
+                        onClick = { onOpenService(CampusServiceType.OUTINGS) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    BentoServiceTile(
+                        title = "Biometric",
+                        subtitle = campusData?.biometrics?.firstOrNull()?.let { "Last: ${it.inTime}" } ?: "No logs today",
+                        icon = Icons.Rounded.Fingerprint,
+                        onClick = { onOpenService(CampusServiceType.BIOMETRIC) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item(key = "campus_row_2") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    BentoServiceTile(
+                        title = "Finance",
+                        subtitle = "${campusData?.pendingFees?.size ?: 0} pending",
+                        icon = Icons.Rounded.AccountBalanceWallet,
+                        onClick = { onOpenService(CampusServiceType.FINANCE) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    BentoServiceTile(
+                        title = "Tasks",
+                        subtitle = "${campusData?.assignments?.count { !it.isSubmitted } ?: 0} due",
+                        icon = Icons.Rounded.Assignment,
+                        onClick = { onOpenService(CampusServiceType.TASKS) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item(key = "campus_row_3") {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    BentoServiceTile(
+                        title = "Faculty",
+                        subtitle = "Directory & cabins",
+                        icon = Icons.Rounded.Groups,
+                        onClick = { onOpenService(CampusServiceType.FACULTY) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    BentoServiceTile(
+                        title = "Mentor",
+                        subtitle = campusData?.mentor?.name?.ifBlank { "Proctor details" } ?: "Proctor details",
+                        icon = Icons.Rounded.PersonPin,
+                        onClick = { onOpenService(CampusServiceType.MENTOR) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            item(key = "calendar_wide") {
+                WideServiceTile(
+                    title = "Calendar",
+                    subtitle = calendarSubtitle,
+                    icon = Icons.Rounded.EventNote,
+                    onClick = { onOpenService(CampusServiceType.CALENDAR) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WideServiceTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(16.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.secondaryContainer),
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoServiceTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainer,
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.secondaryContainer),
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(text = title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun parseCalendarDateSafe(raw: String): LocalDate? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val normalized = Regex("\\b([A-Za-z]{3,})\\b").replace(trimmed) { m ->
+        m.value.lowercase().replaceFirstChar { it.uppercase() }
+    }
+    for (fmt in listOf("dd-MMM-yyyy", "d-MMM-yyyy", "dd-MMM-yy", "d-MMM-yy", "yyyy-MM-dd", "dd/MM/yyyy")) {
+        runCatching {
+            return LocalDate.parse(normalized, DateTimeFormatter.ofPattern(fmt, Locale.US))
+        }
+    }
+    return null
+}
+
+internal fun cleanCalendarTitle(raw: String, isHoliday: Boolean = false): String {
+    var cleaned = raw
+        .replace(Regex("^(?:Instructional Day|Holiday)\\s*-\\s*General\\s*\\(Semester\\)\\s*-\\s*", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("^(?:Instructional Day|Holiday)\\s*-\\s*", RegexOption.IGNORE_CASE), "")
+        .trim()
+    if (cleaned.startsWith("(") && cleaned.endsWith(")") && cleaned.length > 2) {
+        cleaned = cleaned.substring(1, cleaned.length - 1).trim()
+    }
+    return cleaned.ifEmpty { if (isHoliday) "Holiday" else raw.trim() }
+}
+
+private fun nextUpcomingEventSubtitle(days: List<AcademicCalendarDay>): String {
+    val today = LocalDate.now()
+    var nextSpecial: Pair<LocalDate, AcademicCalendarDay>? = null
+    var nextAny: Pair<LocalDate, AcademicCalendarDay>? = null
+
+    for (d in days) {
+        val dt = parseCalendarDateSafe(d.date) ?: continue
+        if (dt.isBefore(today)) continue
+        if (nextAny == null || dt.isBefore(nextAny.first)) nextAny = dt to d
+        if (!d.isInstructionalDay && (nextSpecial == null || dt.isBefore(nextSpecial.first))) {
+            nextSpecial = dt to d
+        }
+    }
+
+    val chosen = nextSpecial ?: nextAny ?: return "No upcoming events"
+    val diff = ChronoUnit.DAYS.between(today, chosen.first).toInt()
+    val whenLabel = when (diff) {
+        0 -> "today"
+        1 -> "tomorrow"
+        else -> "in $diff days"
+    }
+    val rawTitle = chosen.second.description.ifBlank { chosen.second.eventType }
+    val title = cleanCalendarTitle(rawTitle, isHoliday = chosen.second.isHoliday)
+    return "$title · $whenLabel"
+}

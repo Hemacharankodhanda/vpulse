@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="timetable"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_timetable"
+        android:shortcutLongLabel="@string/shortcut_timetable">
+        <intent
+            android:action="com.vitap.pulse.ACTION_TIMETABLE"
+            android:targetPackage="com.vitap.pulse.vitap_pulse"
+            android:targetClass="com.vitap.pulse.vitap_pulse.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="attendance"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_attendance"
+        android:shortcutLongLabel="@string/shortcut_attendance">
+        <intent
+            android:action="com.vitap.pulse.ACTION_ATTENDANCE"
+            android:targetPackage="com.vitap.pulse.vitap_pulse"
+            android:targetClass="com.vitap.pulse.vitap_pulse.MainActivity" />
+    </shortcut>
+</shortcuts>
