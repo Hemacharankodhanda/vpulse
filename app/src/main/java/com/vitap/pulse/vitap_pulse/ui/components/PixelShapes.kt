@@ -324,36 +324,35 @@ fun PulseHeartbeatLine(
     ) {
         val cy = size.height / 2f
         val strokePx = strokeWidth.toPx()
-        val spikeHalfW = 14.dp.toPx()
-        val amp = (size.height * 0.42f) * spikeScale
-        val center = (size.width * sweepFraction).coerceIn(spikeHalfW, (size.width - spikeHalfW).coerceAtLeast(spikeHalfW))
-
-        // Inactive track
-        drawLine(
-            color = trackColor,
-            start = Offset(0f, cy),
-            end = Offset(size.width, cy),
-            strokeWidth = strokePx * 0.85f,
-            cap = StrokeCap.Round,
+        val spikeHalfW = 12.dp.toPx()
+        val amp = (size.height * 0.40f) * spikeScale
+        val center = (size.width * sweepFraction).coerceIn(
+            spikeHalfW + 2.dp.toPx(),
+            (size.width - spikeHalfW - 2.dp.toPx()).coerceAtLeast(spikeHalfW + 2.dp.toPx()),
         )
+        val pre = (center - spikeHalfW).coerceAtLeast(0f)
+        val post = (center + spikeHalfW).coerceAtMost(size.width)
 
-        // Active baseline + ECG P-Q-R-S-T spike at `center`
+        // Inactive track ONLY after the ECG spike (never cuts through the spike)
+        val trackStart = (post + 3.dp.toPx()).coerceAtMost(size.width)
+        if (trackStart < size.width) {
+            drawLine(
+                color = trackColor,
+                start = Offset(trackStart, cy),
+                end = Offset(size.width, cy),
+                strokeWidth = strokePx * 0.85f,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        // Active baseline + crisp ECG P-Q-R-S-T spike
         val ecg = Path().apply {
             moveTo(0f, cy)
-            val pre = (center - spikeHalfW).coerceAtLeast(0f)
             lineTo(pre, cy)
-            // Small Q dip
-            lineTo(pre + spikeHalfW * 0.35f, cy + amp * 0.28f)
-            // Tall R peak
+            lineTo(pre + spikeHalfW * 0.35f, cy + amp * 0.30f)
             lineTo(center, cy - amp)
-            // Deep S dip
-            lineTo(center + spikeHalfW * 0.32f, cy + amp * 0.55f)
-            // Return to baseline
-            val post = (center + spikeHalfW).coerceAtMost(size.width)
+            lineTo(center + spikeHalfW * 0.38f, cy + amp * 0.55f)
             lineTo(post, cy)
-            if (!indeterminate && post < size.width * animProgress) {
-                lineTo(size.width * animProgress, cy)
-            }
         }
 
         drawPath(
@@ -362,11 +361,11 @@ fun PulseHeartbeatLine(
             style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
 
-        // Glowing pulse dot at the active tip
+        // Clean terminal dot at the leading edge of the pulse
         drawCircle(
             color = color,
-            radius = strokePx * 1.4f,
-            center = Offset(center, cy - amp * 0.04f),
+            radius = strokePx * 1.15f,
+            center = Offset(post, cy),
         )
     }
 }

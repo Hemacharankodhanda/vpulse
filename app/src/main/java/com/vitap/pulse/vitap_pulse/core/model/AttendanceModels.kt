@@ -23,7 +23,8 @@ data class AttendanceItem(
         get() {
             val t = courseType.trim().uppercase()
             val c = courseTypeCode.trim().uppercase()
-            return c == "ELA" || c == "LO" || t.contains("LAB")
+            return c == "ELA" || c == "LO" || t == "ELA" || t == "LO" ||
+                t.contains("EMBEDDED LAB") || t.contains("LAB ONLY") || t == "LAB"
         }
 
     val isTheory: Boolean get() = !isLab

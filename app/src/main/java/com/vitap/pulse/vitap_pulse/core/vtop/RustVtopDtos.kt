@@ -272,10 +272,12 @@ object RustVtopMappers {
             val total = r.totalClasses.trim().toIntOrNull() ?: 0
             val pct = r.attendancePercentage.replace("%", "").trim().toDoubleOrNull()
                 ?: if (total > 0) attended * 100.0 / total else 0.0
+            val ct = r.courseType.trim().uppercase()
             val shortType = when {
-                r.courseType.contains("Embedded Lab", true) -> "ELA"
-                r.courseType.contains("Lab Only", true) -> "LO"
-                r.courseType.contains("Embedded Theory", true) -> "ETH"
+                ct == "ELA" || ct.contains("EMBEDDED LAB") -> "ELA"
+                ct == "LO" || ct.contains("LAB ONLY") || ct == "LAB" -> "LO"
+                ct == "ETH" || ct.contains("EMBEDDED THEORY") -> "ETH"
+                ct == "SS" || ct.contains("SOFT SKILL") -> "SS"
                 else -> "TH"
             }
             AttendanceItem(
