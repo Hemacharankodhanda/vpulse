@@ -1,6 +1,7 @@
 package com.vitap.pulse.vitap_pulse.feature.timetable
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -9,10 +10,13 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -41,6 +45,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -248,8 +253,14 @@ fun TimetableScreen(
                     ) { pageIdx ->
                         val dayName = TimetableClass.dayNames[pageIdx]
                         val dayClasses = (weekly[dayName] ?: emptyList()).sortedBy { it.startMinutes }
+                        val mergedClasses = remember(dayClasses) { mergeConsecutiveClasses(dayClasses) }
                         val isTodayTab = pageIdx == todayIndex
                         val nowMin = nowMinute.hour * 60 + nowMinute.minute
+                        val heroTarget = remember(dayClasses, nowMin, isTodayTab) {
+                            if (!isTodayTab) null
+                            else dayClasses.firstOrNull { it.isOngoingAt(nowMinute, dayName) }
+                                ?: dayClasses.firstOrNull { nowMin < it.startMinutes }
+                        }
 
                         LazyColumn(
                             contentPadding = PaddingValues(
@@ -275,7 +286,7 @@ fun TimetableScreen(
                                 }
                             }
 
-                            if (dayClasses.isEmpty()) {
+                            if (mergedClasses.isEmpty()) {
                                 item(key = "empty") {
                                     Box(modifier = Modifier.padding(start = 4.dp)) {
                                         EmptyStateCard(
@@ -288,22 +299,26 @@ fun TimetableScreen(
                             } else {
                                 var nextClassIdx = -1
                                 if (isTodayTab) {
-                                    for (i in dayClasses.indices) {
-                                        val c = dayClasses[i]
-                                        if (!c.isOngoingAt(nowMinute, dayName) && nowMin < c.startMinutes) {
+                                    for (i in mergedClasses.indices) {
+                                        val c = mergedClasses[i]
+                                        if (!(nowMin in c.primary.startMinutes until c.endMinutes) && nowMin < c.primary.startMinutes) {
                                             nextClassIdx = i
                                             break
                                         }
                                     }
                                 }
                                 itemsIndexed(
-                                    items = dayClasses,
-                                    key = { idx, item -> "${dayName}_${item.courseCode}_${item.slot}_$idx" },
-                                ) { idx, item ->
-                                    val isOngoing = isTodayTab && item.isOngoingAt(nowMinute, dayName)
+                                    items = mergedClasses,
+                                    key = { idx, slot -> "${dayName}_${slot.primary.courseCode}_${slot.primary.slot}_$idx" },
+                                ) { idx, merged ->
+                                    val item = merged.primary
+                                    val isOngoing = isTodayTab && nowMin in item.startMinutes until merged.endMinutes
                                     val isPast = (pageIdx < todayIndex) ||
-                                        (isTodayTab && nowMin >= item.endMinutes && !isOngoing)
+                                        (isTodayTab && nowMin >= merged.endMinutes && !isOngoing)
                                     val isUpNext = idx == nextClassIdx
+                                    val isInHero = heroTarget != null &&
+                                        heroTarget.courseCode == item.courseCode &&
+                                        heroTarget.startMinutes in item.startMinutes until merged.endMinutes
                                     val nodeState = when {
                                         isOngoing -> NodeState.NOW
                                         isPast -> NodeState.DONE
@@ -312,14 +327,14 @@ fun TimetableScreen(
                                     }
 
                                     val liveProgress = if (isOngoing) {
-                                        val span = (item.endMinutes - item.startMinutes).coerceAtLeast(1).toFloat()
+                                        val span = (merged.endMinutes - item.startMinutes).coerceAtLeast(1).toFloat()
                                         ((nowMin - item.startMinutes) / span).coerceIn(0f, 1f)
                                     } else 0f
 
-                                    val nextClass = dayClasses.getOrNull(idx + 1)
-                                    val gapMins = if (nextClass != null) nextClass.startMinutes - item.endMinutes else 0
+                                    val nextMerged = mergedClasses.getOrNull(idx + 1)
+                                    val gapMins = if (nextMerged != null) nextMerged.primary.startMinutes - merged.endMinutes else 0
                                     val showGap = gapMins >= 15
-                                    val isInGapNow = isTodayTab && showGap && nowMin in item.endMinutes until nextClass!!.startMinutes
+                                    val isInGapNow = isTodayTab && showGap && nowMin in merged.endMinutes until nextMerged!!.primary.startMinutes
 
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -330,11 +345,14 @@ fun TimetableScreen(
                                         TimelineNodeRail(
                                             state = nodeState,
                                             showTopLine = idx > 0,
-                                            showBottomLine = idx < dayClasses.lastIndex,
+                                            showBottomLine = idx < mergedClasses.lastIndex,
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         TimetableClassCard(
                                             item = item,
+                                            endTimeOverride = merged.endTime,
+                                            periodCount = merged.periodCount,
+                                            isInHero = isInHero,
                                             isOngoing = isOngoing,
                                             isUpNext = isUpNext,
                                             isPast = isPast,
@@ -349,9 +367,9 @@ fun TimetableScreen(
                                         )
                                     }
 
-                                    if (showGap && !isInGapNow && nextClass != null) {
+                                    if (showGap && !isInGapNow && nextMerged != null) {
                                         DashedBreakRow(
-                                            label = "Free until ${nextClass.startTime} · ${formatDurationMins(gapMins)}",
+                                            label = "Free until ${nextMerged.primary.startTime} · ${formatDurationMins(gapMins)}",
                                         )
                                     }
                                 }
@@ -770,198 +788,251 @@ private fun TimetableHeroCard(
         }
     }
 
-    when {
-        ongoing != null -> {
-            val secLeft = (ongoing.endMinutes * 60 - nowSec).coerceAtLeast(0)
-            val totalSec = ((ongoing.endMinutes - ongoing.startMinutes) * 60).coerceAtLeast(1)
-            val elapsed = ((nowSec - ongoing.startMinutes * 60).toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
-            Surface(
-                onClick = { onTapTarget(ongoing) },
-                shape = RoundedCornerShape(26.dp),
-                color = colors.tertiaryContainer,
-                modifier = Modifier.fillMaxWidth().pressableScale(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .heroCookie(colors.tertiary.copy(alpha = 0.12f))
-                        .padding(18.dp),
+    val heroStateKey = when {
+        ongoing != null -> "live_${ongoing.courseCode}_${ongoing.startMinutes}"
+        nextClass != null && completedCount > 0 -> "break_${nextClass.courseCode}_${nextClass.startMinutes}"
+        nextClass != null -> "before_${nextClass.courseCode}_${nextClass.startMinutes}"
+        else -> "done_${completedCount}"
+    }
+
+    AnimatedContent(
+        targetState = heroStateKey,
+        transitionSpec = {
+            (fadeIn(tween(240)) + expandVertically(tween(260)))
+                .togetherWith(fadeOut(tween(180)) + shrinkVertically(tween(220)))
+        },
+        label = "heroStateTransform",
+    ) { _ ->
+        when {
+            ongoing != null -> {
+                val secLeft = (ongoing.endMinutes * 60 - nowSec).coerceAtLeast(0)
+                val secElapsed = (nowSec - ongoing.startMinutes * 60).coerceAtLeast(0)
+                val totalSec = ((ongoing.endMinutes - ongoing.startMinutes) * 60).coerceAtLeast(1)
+                val elapsed = (secElapsed.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
+                val accent = courseAccentColor(ongoing.courseCode, colors, isDark = true)
+                Surface(
+                    onClick = { onTapTarget(ongoing) },
+                    shape = AppShapes.card,
+                    color = colors.primary,
+                    contentColor = colors.onPrimary,
+                    modifier = Modifier.fillMaxWidth().pressableScale(),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            StatusChip(
-                                label = "LIVE NOW",
-                                containerColor = colors.tertiary,
-                                contentColor = colors.onTertiary,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = ongoing.courseName,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colors.onTertiaryContainer,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            RollingNumberText(
-                                text = "${formatSec(secLeft)} left · ${ongoing.startTime}–${ongoing.endTime}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.onTertiaryContainer.copy(alpha = 0.85f),
-                            )
+                    Column(
+                        modifier = Modifier
+                            .heroCookie(colors.onPrimary.copy(alpha = 0.08f))
+                            .padding(20.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                StatusChip(
+                                    label = "LIVE NOW",
+                                    containerColor = colors.onPrimary.copy(alpha = 0.18f),
+                                    contentColor = colors.onPrimary,
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = ongoing.courseName,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.onPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = buildString {
+                                        append("${ongoing.startTime}–${ongoing.endTime}")
+                                        if (ongoing.faculty.isNotBlank()) append(" · ${ongoing.faculty}")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onPrimary.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (ongoing.formattedRoom.isNotEmpty()) {
+                                Spacer(Modifier.width(12.dp))
+                                RoomTile(
+                                    room = ongoing.formattedRoom,
+                                    containerColor = lerp(colors.primaryContainer, accent, 0.25f),
+                                    contentColor = colors.onPrimaryContainer,
+                                    breathing = true,
+                                    ringColor = colors.onPrimary,
+                                )
+                            }
                         }
-                        if (ongoing.formattedRoom.isNotEmpty()) {
-                            Spacer(Modifier.width(12.dp))
-                            RoomTile(
-                                room = ongoing.formattedRoom,
-                                containerColor = colors.tertiary,
-                                contentColor = colors.onTertiary,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    PixelWavyProgress(
-                        progress = elapsed,
-                        color = colors.tertiary,
-                        trackColor = colors.onTertiaryContainer.copy(alpha = 0.18f),
-                    )
-                }
-            }
-        }
-        nextClass != null && completedCount > 0 -> {
-            val secUntil = (nextClass.startMinutes * 60 - nowSec).coerceAtLeast(0)
-            val totalGapSec = ((nextClass.startMinutes - (lastCompleted?.endMinutes ?: nextClass.startMinutes)) * 60)
-                .coerceAtLeast(1)
-            val elapsedFrac = if (lastCompleted != null) {
-                ((nowSec - lastCompleted.endMinutes * 60).toFloat() / totalGapSec.toFloat()).coerceIn(0f, 1f)
-            } else 0f
-            Surface(
-                onClick = { onTapTarget(nextClass) },
-                shape = RoundedCornerShape(26.dp),
-                color = colors.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth().pressableScale(),
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            RollingNumberText(
-                                text = "Free for ${formatSec(secUntil)}",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = colors.primary,
-                            )
-                            Text(
-                                text = "${nextClass.courseName} · ${nextClass.startTime}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (nextClass.formattedRoom.isNotEmpty()) {
-                            Spacer(Modifier.width(8.dp))
-                            RoomTile(
-                                room = nextClass.formattedRoom,
-                                containerColor = colors.primaryContainer,
-                                contentColor = colors.onPrimaryContainer,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    PixelWavyProgress(
-                        progress = elapsedFrac,
-                        color = colors.primary,
-                        trackColor = colors.surfaceContainerHighest,
-                    )
-                }
-            }
-        }
-        nextClass != null -> {
-            val secUntil = (nextClass.startMinutes * 60 - nowSec).coerceAtLeast(0)
-            Surface(
-                onClick = { onTapTarget(nextClass) },
-                shape = RoundedCornerShape(26.dp),
-                color = colors.primaryContainer,
-                modifier = Modifier.fillMaxWidth().pressableScale(),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .heroCookie(colors.primary.copy(alpha = 0.12f))
-                        .padding(18.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        RollingNumberText(
-                            text = "FIRST CLASS IN ${formatSec(secUntil)}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = colors.onPrimaryContainer.copy(alpha = 0.85f),
+                        Spacer(Modifier.height(14.dp))
+                        PulseHeartbeatLine(
+                            progress = elapsed,
+                            color = colors.onPrimary,
+                            trackColor = colors.onPrimary.copy(alpha = 0.24f),
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = nextClass.courseName,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.onPrimaryContainer,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "${nextClass.startTime} – ${nextClass.endTime}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onPrimaryContainer.copy(alpha = 0.8f),
-                        )
-                    }
-                    if (nextClass.formattedRoom.isNotEmpty()) {
-                        Spacer(Modifier.width(12.dp))
-                        RoomTile(
-                            room = nextClass.formattedRoom,
-                            containerColor = colors.primary,
-                            contentColor = colors.onPrimary,
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            RollingNumberText(
+                                text = "${formatSec(secElapsed)} elapsed",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onPrimary.copy(alpha = 0.8f),
+                            )
+                            RollingNumberText(
+                                text = "${formatSec(secLeft)} left",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.onPrimary,
+                            )
+                        }
                     }
                 }
             }
-        }
-        else -> {
-            val todayIdx = (LocalDate.now().dayOfWeek.value - 1).coerceIn(0, 6)
-            var nextDayLabel = "No upcoming classes"
-            for (offset in 1..7) {
-                val idx = (todayIdx + offset) % 7
-                val dName = TimetableClass.dayNames[idx]
-                val first = (weeklyClasses[dName] ?: emptyList()).minByOrNull { it.startMinutes }
-                if (first != null) {
-                    nextDayLabel = "Next: ${dName.take(3)} ${first.startTime}"
-                    break
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(16.dp),
+            nextClass != null && completedCount > 0 -> {
+                val secUntil = (nextClass.startMinutes * 60 - nowSec).coerceAtLeast(0)
+                val totalGapSec = ((nextClass.startMinutes - (lastCompleted?.endMinutes ?: nextClass.startMinutes)) * 60)
+                    .coerceAtLeast(1)
+                val remainingFrac = (secUntil.toFloat() / totalGapSec.toFloat()).coerceIn(0f, 1f)
+                Surface(
+                    onClick = { onTapTarget(nextClass) },
+                    shape = AppShapes.card,
+                    color = colors.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().pressableScale(),
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(Scallop12Shape)
-                            .background(colors.primaryContainer),
-                    ) {
-                        Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                RollingNumberText(
+                                    text = "Free for ${formatSec(secUntil)}",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.primary,
+                                )
+                                Text(
+                                    text = buildString {
+                                        append("Next: ${nextClass.courseName} · ${nextClass.startTime}")
+                                        if (nextClass.formattedRoom.isNotEmpty()) append(" · ${nextClass.formattedRoom}")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        PulseHeartbeatLine(
+                            progress = remainingFrac,
+                            color = colors.primary,
+                            trackColor = colors.surfaceContainerHighest,
+                        )
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = if (todayClasses.isEmpty()) "No classes today" else "$completedCount of ${todayClasses.size} completed",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.onSurface,
+                }
+            }
+            nextClass != null -> {
+                val secUntil = (nextClass.startMinutes * 60 - nowSec).coerceAtLeast(0)
+                val accent = courseAccentColor(nextClass.courseCode, colors, isDark = true)
+                Surface(
+                    onClick = { onTapTarget(nextClass) },
+                    shape = AppShapes.card,
+                    color = colors.primaryContainer,
+                    modifier = Modifier.fillMaxWidth().pressableScale(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .heroCookie(colors.primary.copy(alpha = 0.12f))
+                            .padding(20.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "UP NEXT",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.onPrimaryContainer.copy(alpha = 0.8f),
+                                )
+                                RollingNumberText(
+                                    text = formatSec(secUntil),
+                                    style = MaterialTheme.typography.displayMedium,
+                                    color = colors.onPrimaryContainer,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = nextClass.courseName,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.onPrimaryContainer,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = buildString {
+                                        append("${nextClass.startTime}–${nextClass.endTime}")
+                                        if (nextClass.faculty.isNotBlank()) append(" · ${nextClass.faculty}")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onPrimaryContainer.copy(alpha = 0.82f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (nextClass.formattedRoom.isNotEmpty()) {
+                                Spacer(Modifier.width(12.dp))
+                                RoomTile(
+                                    room = nextClass.formattedRoom,
+                                    containerColor = lerp(colors.primary, accent, 0.2f),
+                                    contentColor = colors.onPrimary,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        PulseHeartbeatLine(
+                            progress = 0.12f,
+                            color = colors.primary,
+                            trackColor = colors.onPrimaryContainer.copy(alpha = 0.18f),
                         )
-                        Text(
-                            text = nextDayLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                        )
+                    }
+                }
+            }
+            else -> {
+                val todayIdx = (LocalDate.now().dayOfWeek.value - 1).coerceIn(0, 6)
+                var nextDayLabel = "No upcoming classes"
+                for (offset in 1..7) {
+                    val idx = (todayIdx + offset) % 7
+                    val dName = TimetableClass.dayNames[idx]
+                    val first = (weeklyClasses[dName] ?: emptyList()).minByOrNull { it.startMinutes }
+                    if (first != null) {
+                        nextDayLabel = "Next: ${dName.take(3)} ${first.startTime}"
+                        break
+                    }
+                }
+                Surface(
+                    shape = AppShapes.card,
+                    color = colors.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(16.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(AppShapes.expressiveBadge(12, 0.10f))
+                                .background(colors.primaryContainer),
+                        ) {
+                            Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = if (todayClasses.isEmpty()) "No classes today" else "$completedCount of ${todayClasses.size} completed",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = nextDayLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -969,41 +1040,93 @@ private fun TimetableHeroCard(
     }
 }
 
+private data class MergedTimetableSlot(
+    val primary: TimetableClass,
+    val periodCount: Int,
+    val endTime: String,
+    val endMinutes: Int,
+)
+
+private fun mergeConsecutiveClasses(classes: List<TimetableClass>): List<MergedTimetableSlot> {
+    if (classes.isEmpty()) return emptyList()
+    val sorted = classes.sortedBy { it.startMinutes }
+    val out = mutableListOf<MergedTimetableSlot>()
+    var cur = MergedTimetableSlot(
+        primary = sorted.first(),
+        periodCount = 1,
+        endTime = sorted.first().endTime,
+        endMinutes = sorted.first().endMinutes,
+    )
+    for (i in 1 until sorted.size) {
+        val next = sorted[i]
+        val gap = next.startMinutes - cur.endMinutes
+        val sameCourse = next.courseCode.equals(cur.primary.courseCode, ignoreCase = true) &&
+            next.kind.equals(cur.primary.kind, ignoreCase = true)
+        if (sameCourse && gap in 0..15) {
+            cur = cur.copy(
+                periodCount = cur.periodCount + 1,
+                endTime = next.endTime,
+                endMinutes = next.endMinutes,
+            )
+        } else {
+            out.add(cur)
+            cur = MergedTimetableSlot(
+                primary = next,
+                periodCount = 1,
+                endTime = next.endTime,
+                endMinutes = next.endMinutes,
+            )
+        }
+    }
+    out.add(cur)
+    return out
+}
+
 @Composable
 private fun RoomTile(
     room: String,
     containerColor: Color,
     contentColor: Color,
+    breathing: Boolean = false,
+    ringColor: Color = containerColor,
 ) {
     val parts = room.split("·").map { it.trim() }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        contentColor = contentColor,
-        modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 52.dp),
+    val badgeShape = AppShapes.expressiveBadge(10, 0.10f)
+    BreathingPulseRing(
+        active = breathing,
+        color = ringColor,
+        shape = badgeShape,
+        size = 70.dp,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        Surface(
+            shape = badgeShape,
+            color = containerColor,
+            contentColor = contentColor,
+            modifier = Modifier.size(64.dp),
         ) {
-            if (parts.size >= 2) {
-                Text(
-                    text = parts[0],
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = contentColor.copy(alpha = 0.8f),
-                )
-                Text(
-                    text = parts[1],
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = contentColor,
-                )
-            } else {
-                Text(
-                    text = room,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = contentColor,
-                )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(6.dp),
+            ) {
+                if (parts.size >= 2) {
+                    Text(
+                        text = parts[0],
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = contentColor.copy(alpha = 0.85f),
+                    )
+                    Text(
+                        text = parts[1],
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = contentColor,
+                    )
+                } else {
+                    Text(
+                        text = room,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = contentColor,
+                    )
+                }
             }
         }
     }
@@ -1012,6 +1135,9 @@ private fun RoomTile(
 @Composable
 private fun TimetableClassCard(
     item: TimetableClass,
+    endTimeOverride: String = item.endTime,
+    periodCount: Int = 1,
+    isInHero: Boolean = false,
     isOngoing: Boolean,
     isUpNext: Boolean,
     isPast: Boolean,
@@ -1025,15 +1151,18 @@ private fun TimetableClassCard(
     val accent = courseAccentColor(item.courseCode, colors, isDark)
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = AppShapes.card,
         color = when {
+            isInHero -> Color.Transparent
             isOngoing -> colors.primaryContainer
             isPast -> colors.surfaceContainerLow
             else -> colors.surfaceContainer
         },
-        border = if (isUpNext && !isOngoing) {
-            BorderStroke(1.2.dp, sem.safe.copy(alpha = 0.45f))
-        } else null,
+        border = when {
+            isInHero -> BorderStroke(1.3.dp, colors.primary.copy(alpha = 0.55f))
+            isUpNext && !isOngoing -> BorderStroke(1.2.dp, sem.safe.copy(alpha = 0.45f))
+            else -> null
+        },
         modifier = modifier.fillMaxWidth(),
     ) {
         Box(
@@ -1054,12 +1183,12 @@ private fun TimetableClassCard(
                     Text(
                         text = item.startTime,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (isOngoing) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
+                        color = if (isOngoing && !isInHero) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
                     )
                     Text(
-                        text = item.endTime,
+                        text = endTimeOverride,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isOngoing) colors.onPrimaryContainer.copy(alpha = 0.75f) else colors.onSurfaceVariant,
+                        color = if (isOngoing && !isInHero) colors.onPrimaryContainer.copy(alpha = 0.75f) else colors.onSurfaceVariant,
                     )
                 }
                 Box(
@@ -1077,9 +1206,22 @@ private fun TimetableClassCard(
                         Text(
                             text = item.courseCode,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isOngoing) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                            color = if (isOngoing && !isInHero) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
                         )
-                        if (isUpNext) {
+                        if (periodCount > 1) {
+                            StatusChip(
+                                label = "×$periodCount",
+                                containerColor = colors.secondaryContainer,
+                                contentColor = colors.onSecondaryContainer,
+                            )
+                        }
+                        if (isInHero) {
+                            StatusChip(
+                                label = "In hero",
+                                containerColor = colors.primaryContainer,
+                                contentColor = colors.onPrimaryContainer,
+                            )
+                        } else if (isUpNext) {
                             StatusChip(
                                 label = "Up next",
                                 containerColor = sem.safeContainer,
@@ -1090,12 +1232,12 @@ private fun TimetableClassCard(
                     Text(
                         text = item.courseName,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isOngoing) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
+                        color = if (isOngoing && !isInHero) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (item.formattedRoom.isNotEmpty()) {
+                if (item.formattedRoom.isNotEmpty() && !isInHero) {
                     Spacer(Modifier.width(8.dp))
                     StatusChip(
                         label = item.formattedRoom,

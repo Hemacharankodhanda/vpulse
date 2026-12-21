@@ -259,51 +259,62 @@ private fun AttendanceSummaryCard(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = AppShapes.card,
         color = colors.surfaceContainerHigh,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
             modifier = Modifier
                 .heroCookie(tone.color.copy(alpha = 0.08f))
                 .padding(horizontal = 18.dp, vertical = 16.dp),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(Scallop12Shape)
-                    .background(tone.container),
-            ) {
-                RollingNumberText(
-                    text = "${overallPct.roundToInt()}%",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = tone.onContainer,
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Overall Attendance",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(58.dp)
+                        .clip(AppShapes.expressiveBadge(12, 0.10f))
+                        .background(tone.container),
+                ) {
+                    RollingNumberText(
+                        text = "${overallPct.roundToInt()}%",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = tone.onContainer,
                     )
-                    StatusChip(label = "$courseCount ${if (courseCount == 1) "course" else "courses"}")
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (closestCourse != null) {
-                        "Closest to limit: ${closestCourse.courseName}, ${closestCourse.attendancePercentage.roundToInt()}%"
-                    } else {
-                        "All courses safe"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Overall Attendance",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatusChip(label = "$courseCount ${if (courseCount == 1) "course" else "courses"}")
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (closestCourse != null) {
+                            "Closest to limit: ${closestCourse.courseName}, ${closestCourse.attendancePercentage.roundToInt()}%"
+                        } else {
+                            "All courses safe"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            Spacer(Modifier.height(10.dp))
+            PulseHeartbeatLine(
+                progress = (overallPct / 100.0).toFloat().coerceIn(0f, 1f),
+                color = tone.color,
+                trackColor = colors.surfaceContainerHighest,
+                height = 16.dp,
+            )
         }
     }
 }

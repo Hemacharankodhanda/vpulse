@@ -85,10 +85,10 @@ fun ScreenHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = title,
-                        style = typography.headlineLarge.copy(fontWeight = FontWeight.Medium),
+                        style = typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -101,13 +101,17 @@ fun ScreenHeader(
             }
         } else {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = overline.uppercase(),
-                    style = typography.labelMedium.copy(letterSpacing = 1.2.sp),
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PulseLogoMark(color = colors.primary, size = 14.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = overline.uppercase(),
+                        style = typography.labelMedium.copy(letterSpacing = 1.2.sp),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -115,7 +119,7 @@ fun ScreenHeader(
                 ) {
                     Text(
                         text = title,
-                        style = typography.headlineLarge.copy(fontWeight = FontWeight.Medium),
+                        style = typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -253,10 +257,11 @@ fun Modifier.pressableScale(
     pressedScale: Float = 0.97f,
     hapticTick: Boolean = true,
 ): Modifier = composed {
+    val reducedMotion = rememberReducedMotion()
     var pressed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
+        targetValue = if (pressed && !reducedMotion) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,

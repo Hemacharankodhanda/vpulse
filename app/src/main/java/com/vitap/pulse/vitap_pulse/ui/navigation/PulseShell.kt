@@ -1,6 +1,7 @@
 package com.vitap.pulse.vitap_pulse.ui.navigation
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -9,7 +10,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,6 +32,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -60,15 +67,34 @@ fun PulseShell(
     var otpCode by remember { mutableStateOf("") }
     var otpError by remember { mutableStateOf<String?>(null) }
     var otpLoading by remember { mutableStateOf(false) }
+    var navBarVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(selectedTab) { navBarVisible = true }
+
+    val navScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -12f) navBarVisible = false
+                else if (available.y > 12f) navBarVisible = true
+                return Offset.Zero
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        modifier = Modifier.nestedScroll(navScrollConnection),
         bottomBar = {
-            SlidingPillFloatingNavBar(
-                selectedTab = selectedTab,
-                onSelectTab = onSelectTab,
-            )
+            AnimatedVisibility(
+                visible = navBarVisible,
+                enter = slideInVertically(tween(220)) { it } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(150)),
+            ) {
+                SlidingPillFloatingNavBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = onSelectTab,
+                )
+            }
         },
     ) { innerPadding ->
         Box(

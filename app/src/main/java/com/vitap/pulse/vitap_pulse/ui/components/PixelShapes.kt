@@ -1,5 +1,7 @@
 package com.vitap.pulse.vitap_pulse.ui.components
 
+import android.provider.Settings
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -8,11 +10,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -22,9 +31,12 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -33,6 +45,22 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+
+/**
+ * Shared shape system for VitapPulse:
+ * - Material 3 Expressive cards & polygon badges (room number + attendance %).
+ * - Samsung One UI utility groups, sheets, and dialogs.
+ */
+object AppShapes {
+    val card = RoundedCornerShape(28.dp)
+    val group = RoundedCornerShape(26.dp)
+    val sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    val dialog = RoundedCornerShape(28.dp)
+    val pill = RoundedCornerShape(999.dp)
+
+    fun expressiveBadge(lobes: Int = 10, depth: Float = 0.12f): Shape =
+        ScallopShape(lobes = lobes, depthFraction = depth)
+}
 
 /**
  * Material 3 Expressive scalloped / cookie shape (e.g. 8-lobed for course badges,
@@ -217,5 +245,211 @@ fun PixelWavyProgress(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
         }
+    }
+}
+
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+}
+
+/**
+ * Signature PULSE motif: flat baseline with a travelling ECG heartbeat spike
+ * positioned at the elapsed progress (or sweeping in indeterminate mode).
+ */
+@Composable
+fun PulseHeartbeatLine(
+    progress: Float,
+    color: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 20.dp,
+    strokeWidth: Dp = 2.6.dp,
+    indeterminate: Boolean = false,
+) {
+    val reducedMotion = rememberReducedMotion()
+    val clamped = progress.coerceIn(0f, 1f)
+    val animProgress by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 280),
+        label = "ecgProgress",
+    )
+
+    val sweepFraction = if (indeterminate && !reducedMotion) {
+        val inf = rememberInfiniteTransition(label = "ecgSweep")
+        inf.animateFloat(
+            initialValue = 0.08f,
+            targetValue = 0.92f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "ecgPos",
+        ).value
+    } else if (indeterminate) {
+        0.5f
+    } else {
+        animProgress
+    }
+
+    val spikeScale = if (!reducedMotion) {
+        val inf = rememberInfiniteTransition(label = "ecgBeat")
+        inf.animateFloat(
+            initialValue = 0.88f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "beat",
+        ).value
+    } else {
+        1f
+    }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .graphicsLayer { },
+    ) {
+        val cy = size.height / 2f
+        val strokePx = strokeWidth.toPx()
+        val spikeHalfW = 14.dp.toPx()
+        val amp = (size.height * 0.42f) * spikeScale
+        val center = (size.width * sweepFraction).coerceIn(spikeHalfW, (size.width - spikeHalfW).coerceAtLeast(spikeHalfW))
+
+        // Inactive track
+        drawLine(
+            color = trackColor,
+            start = Offset(0f, cy),
+            end = Offset(size.width, cy),
+            strokeWidth = strokePx * 0.85f,
+            cap = StrokeCap.Round,
+        )
+
+        // Active baseline + ECG P-Q-R-S-T spike at `center`
+        val ecg = Path().apply {
+            moveTo(0f, cy)
+            val pre = (center - spikeHalfW).coerceAtLeast(0f)
+            lineTo(pre, cy)
+            // Small Q dip
+            lineTo(pre + spikeHalfW * 0.35f, cy + amp * 0.28f)
+            // Tall R peak
+            lineTo(center, cy - amp)
+            // Deep S dip
+            lineTo(center + spikeHalfW * 0.32f, cy + amp * 0.55f)
+            // Return to baseline
+            val post = (center + spikeHalfW).coerceAtMost(size.width)
+            lineTo(post, cy)
+            if (!indeterminate && post < size.width * animProgress) {
+                lineTo(size.width * animProgress, cy)
+            }
+        }
+
+        drawPath(
+            path = ecg,
+            color = color,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        // Glowing pulse dot at the active tip
+        drawCircle(
+            color = color,
+            radius = strokePx * 1.4f,
+            center = Offset(center, cy - amp * 0.04f),
+        )
+    }
+}
+
+/**
+ * Breathing ring behind the room badge during a live class (2.4s loop, 1.0 -> 1.08).
+ */
+@Composable
+fun BreathingPulseRing(
+    active: Boolean,
+    color: Color,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp,
+    content: @Composable () -> Unit,
+) {
+    val reducedMotion = rememberReducedMotion()
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        if (active && !reducedMotion) {
+            val inf = rememberInfiniteTransition(label = "breathingRing")
+            val scale by inf.animateFloat(
+                initialValue = 1.0f,
+                targetValue = 1.08f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "ringScale",
+            )
+            val alpha by inf.animateFloat(
+                initialValue = 0.52f,
+                targetValue = 0.0f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "ringAlpha",
+            )
+            Box(
+                modifier = Modifier
+                    .size(size)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        this.alpha = alpha
+                    }
+                    .border(2.dp, color, shape),
+            )
+        }
+        content()
+    }
+}
+
+/**
+ * Tiny PULSE ECG logo glyph for headers & empty states.
+ */
+@Composable
+fun PulseLogoMark(
+    color: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 18.dp,
+) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { },
+    ) {
+        val cy = this.size.height / 2f
+        val w = this.size.width
+        val h = this.size.height
+        val p = Path().apply {
+            moveTo(0f, cy)
+            lineTo(w * 0.24f, cy)
+            lineTo(w * 0.36f, cy + h * 0.18f)
+            lineTo(w * 0.50f, cy - h * 0.38f)
+            lineTo(w * 0.64f, cy + h * 0.28f)
+            lineTo(w * 0.76f, cy)
+            lineTo(w, cy)
+        }
+        drawPath(
+            path = p,
+            color = color,
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 }
