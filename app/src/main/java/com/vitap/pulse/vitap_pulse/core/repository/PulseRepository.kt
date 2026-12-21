@@ -75,6 +75,9 @@ class PulseRepository(
     private val _themeMode = MutableStateFlow(prefs.getDarkThemeMode())
     val themeMode: StateFlow<Int> = _themeMode.asStateFlow()
 
+    private val _designStyle = MutableStateFlow(prefs.getDesignStyle())
+    val designStyle: StateFlow<Int> = _designStyle.asStateFlow()
+
     private val _lastCalendarSyncMs = MutableStateFlow(prefs.getLastCalendarSyncMs())
     val lastCalendarSyncMs: StateFlow<Long> = _lastCalendarSyncMs.asStateFlow()
 
@@ -88,6 +91,11 @@ class PulseRepository(
     fun setThemeMode(mode: Int) {
         prefs.setDarkThemeMode(mode)
         _themeMode.value = mode
+    }
+
+    fun setDesignStyle(style: Int) {
+        prefs.setDesignStyle(style)
+        _designStyle.value = style
     }
 
     fun markCalendarSynced() {

@@ -2,8 +2,10 @@ package com.vitap.pulse.vitap_pulse.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -19,8 +21,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+
+enum class DesignStyle(val id: Int, val label: String, val subtitle: String) {
+    MATERIAL3(0, "Material 3", "Pixel Expressive · Dynamic Color"),
+    ONE_UI(1, "One UI", "Samsung Bold · Inset Groups"),
+    NOTHING_OS(2, "Nothing OS", "Monochrome · Red Accent"),
+    ;
+
+    companion object {
+        fun fromId(id: Int): DesignStyle = entries.firstOrNull { it.id == id } ?: MATERIAL3
+    }
+}
+
+val LocalDesignStyle = staticCompositionLocalOf { DesignStyle.MATERIAL3 }
 
 @Immutable
 data class SemanticTone(
@@ -194,29 +210,174 @@ val PulseTypography = Typography(
     ),
 )
 
+private val OneUiDarkColors = darkColorScheme(
+    primary = Color(0xFF3E91FF),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF0E3A75),
+    onPrimaryContainer = Color(0xFFD6E9FF),
+    secondary = Color(0xFF7CC0FF),
+    onSecondary = Color(0xFF00244D),
+    secondaryContainer = Color(0xFF1E324B),
+    onSecondaryContainer = Color(0xFFD6E9FF),
+    tertiary = Color(0xFF5CE1B8),
+    onTertiary = Color(0xFF003828),
+    tertiaryContainer = Color(0xFF0A4D39),
+    onTertiaryContainer = Color(0xFFC2F7E4),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFFAFAFA),
+    surface = Color(0xFF0E0E10),
+    onSurface = Color(0xFFFAFAFA),
+    onSurfaceVariant = Color(0xFF9E9EA7),
+    outline = Color(0xFF424249),
+    outlineVariant = Color(0xFF2B2B30),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF121215),
+    surfaceContainer = Color(0xFF1A1A1E),
+    surfaceContainerHigh = Color(0xFF232328),
+    surfaceContainerHighest = Color(0xFF2E2E34),
+)
+
+private val OneUiLightColors = lightColorScheme(
+    primary = Color(0xFF0381FE),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD6E9FF),
+    onPrimaryContainer = Color(0xFF002C5C),
+    secondary = Color(0xFF3A6EA5),
+    secondaryContainer = Color(0xFFE3EEFA),
+    onSecondaryContainer = Color(0xFF122C4A),
+    tertiary = Color(0xFF009688),
+    background = Color(0xFFF6F7F9),
+    onBackground = Color(0xFF111114),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF111114),
+    onSurfaceVariant = Color(0xFF63636B),
+    outlineVariant = Color(0xFFE1E2E6),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF9FAFC),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFF0F2F5),
+    surfaceContainerHighest = Color(0xFFE4E7EC),
+)
+
+private val NothingDarkColors = darkColorScheme(
+    primary = Color(0xFFFFFFFF),
+    onPrimary = Color(0xFF000000),
+    primaryContainer = Color(0xFF1F1F22),
+    onPrimaryContainer = Color(0xFFFFFFFF),
+    secondary = Color(0xFFD71921),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFF3A0A0D),
+    onSecondaryContainer = Color(0xFFFFDAD8),
+    tertiary = Color(0xFFD71921),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFF3A0A0D),
+    onTertiaryContainer = Color(0xFFFFDAD8),
+    error = Color(0xFFD71921),
+    errorContainer = Color(0xFF450B0E),
+    onErrorContainer = Color(0xFFFFDAD8),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF4F4F4),
+    surface = Color(0xFF0A0A0A),
+    onSurface = Color(0xFFF4F4F4),
+    onSurfaceVariant = Color(0xFF9A9AA0),
+    outline = Color(0xFF444448),
+    outlineVariant = Color(0xFF2A2A2E),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0D0D0E),
+    surfaceContainer = Color(0xFF141416),
+    surfaceContainerHigh = Color(0xFF1D1D20),
+    surfaceContainerHighest = Color(0xFF27272B),
+)
+
+private val NothingLightColors = lightColorScheme(
+    primary = Color(0xFF111111),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE8E8EA),
+    onPrimaryContainer = Color(0xFF111111),
+    secondary = Color(0xFFD71921),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFFFDAD8),
+    onSecondaryContainer = Color(0xFF410002),
+    tertiary = Color(0xFFD71921),
+    error = Color(0xFFD71921),
+    background = Color(0xFFF4F4F6),
+    onBackground = Color(0xFF111111),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF111111),
+    onSurfaceVariant = Color(0xFF606066),
+    outlineVariant = Color(0xFFD6D6DA),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF8F8FA),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFECECEF),
+    surfaceContainerHighest = Color(0xFFE0E0E5),
+)
+
+val NothingTypography = PulseTypography.copy(
+    displayLarge = PulseTypography.displayLarge.copy(fontFamily = FontFamily.Monospace),
+    displayMedium = PulseTypography.displayMedium.copy(fontFamily = FontFamily.Monospace),
+    headlineLarge = PulseTypography.headlineLarge.copy(fontFamily = FontFamily.Monospace, letterSpacing = (-0.8).sp),
+    headlineMedium = PulseTypography.headlineMedium.copy(fontFamily = FontFamily.Monospace),
+    labelMedium = PulseTypography.labelMedium.copy(fontFamily = FontFamily.Monospace, letterSpacing = 1.4.sp),
+    labelSmall = PulseTypography.labelSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 1.2.sp),
+)
+
+private fun shapesForDesignStyle(style: DesignStyle): Shapes = when (style) {
+    DesignStyle.MATERIAL3 -> Shapes(
+        small = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(22.dp),
+        large = RoundedCornerShape(28.dp),
+        extraLarge = RoundedCornerShape(32.dp),
+    )
+    DesignStyle.ONE_UI -> Shapes(
+        small = RoundedCornerShape(16.dp),
+        medium = RoundedCornerShape(22.dp),
+        large = RoundedCornerShape(26.dp),
+        extraLarge = RoundedCornerShape(30.dp),
+    )
+    DesignStyle.NOTHING_OS -> Shapes(
+        small = RoundedCornerShape(10.dp),
+        medium = RoundedCornerShape(14.dp),
+        large = RoundedCornerShape(18.dp),
+        extraLarge = RoundedCornerShape(22.dp),
+    )
+}
+
 @Composable
 fun VitapPulseTheme(
     themeMode: Int = 1, // 0 = System, 1 = Dark, 2 = Light
+    designStyle: Int = 0, // 0 = Material 3, 1 = One UI, 2 = Nothing OS
     content: @Composable () -> Unit,
 ) {
+    val style = DesignStyle.fromId(designStyle)
     val darkTheme = when (themeMode) {
         1 -> true
         2 -> false
         else -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
-    val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !darkTheme -> dynamicLightColorScheme(context)
-        darkTheme -> FallbackDarkColors
-        else -> FallbackLightColors
+    val colorScheme = when (style) {
+        DesignStyle.MATERIAL3 -> when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !darkTheme -> dynamicLightColorScheme(context)
+            darkTheme -> FallbackDarkColors
+            else -> FallbackLightColors
+        }
+        DesignStyle.ONE_UI -> if (darkTheme) OneUiDarkColors else OneUiLightColors
+        DesignStyle.NOTHING_OS -> if (darkTheme) NothingDarkColors else NothingLightColors
     }
     val semantic = SemanticColors.fromColorScheme(colorScheme, darkTheme)
+    val typography = if (style == DesignStyle.NOTHING_OS) NothingTypography else PulseTypography
+    val shapes = shapesForDesignStyle(style)
 
-    CompositionLocalProvider(LocalSemanticColors provides semantic) {
+    CompositionLocalProvider(
+        LocalSemanticColors provides semantic,
+        LocalDesignStyle provides style,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = PulseTypography,
+            shapes = shapes,
+            typography = typography,
             content = content,
         )
     }

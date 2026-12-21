@@ -113,6 +113,13 @@ class SecurePreferences(context: Context) {
     /** 0 = System, 1 = Dark, 2 = Light */
     fun getDarkThemeMode(): Int = prefs.getInt(KEY_THEME_MODE, 1)
 
+    fun setDesignStyle(style: Int) {
+        prefs.edit().putInt(KEY_DESIGN_STYLE, style).apply()
+    }
+
+    /** 0 = Material 3, 1 = One UI, 2 = Nothing OS */
+    fun getDesignStyle(): Int = prefs.getInt(KEY_DESIGN_STYLE, 0)
+
     companion object {
         private const val PREFS_NAME = "vitap_pulse_prefs"
         private const val SECURE_PREFS_NAME = "vitap_pulse_secure_prefs"
@@ -125,5 +132,6 @@ class SecurePreferences(context: Context) {
         private const val KEY_CAMPUS_PREFIX = "campus_cache"
         private const val KEY_LAST_CALENDAR_SYNC_MS = "last_calendar_sync_ms"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_DESIGN_STYLE = "design_style"
     }
 }

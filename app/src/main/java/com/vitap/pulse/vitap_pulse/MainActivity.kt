@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by repo.themeMode.collectAsState()
+            val designStyle by repo.designStyle.collectAsState()
             val isLoggedIn by repo.isLoggedIn.collectAsState()
             val semesters by repo.semesters.collectAsState()
             val selectedSemester by repo.selectedSemester.collectAsState()
@@ -66,7 +67,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            VitapPulseTheme(themeMode = themeMode) {
+            VitapPulseTheme(themeMode = themeMode, designStyle = designStyle) {
                 when {
                     !isLoggedIn -> {
                         LoginScreen(

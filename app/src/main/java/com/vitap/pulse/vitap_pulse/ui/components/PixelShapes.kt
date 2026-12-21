@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
+import com.vitap.pulse.vitap_pulse.ui.theme.LocalDesignStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -52,14 +54,47 @@ import kotlin.math.sin
  * - Samsung One UI utility groups, sheets, and dialogs.
  */
 object AppShapes {
-    val card = RoundedCornerShape(28.dp)
-    val group = RoundedCornerShape(26.dp)
-    val sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-    val dialog = RoundedCornerShape(28.dp)
+    val card: Shape
+        @Composable
+        get() = when (LocalDesignStyle.current) {
+            DesignStyle.MATERIAL3 -> RoundedCornerShape(28.dp)
+            DesignStyle.ONE_UI -> RoundedCornerShape(26.dp)
+            DesignStyle.NOTHING_OS -> RoundedCornerShape(18.dp)
+        }
+
+    val group: Shape
+        @Composable
+        get() = when (LocalDesignStyle.current) {
+            DesignStyle.MATERIAL3 -> RoundedCornerShape(26.dp)
+            DesignStyle.ONE_UI -> RoundedCornerShape(26.dp)
+            DesignStyle.NOTHING_OS -> RoundedCornerShape(18.dp)
+        }
+
+    val sheet: Shape
+        @Composable
+        get() = when (LocalDesignStyle.current) {
+            DesignStyle.MATERIAL3 -> RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+            DesignStyle.ONE_UI -> RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+            DesignStyle.NOTHING_OS -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+        }
+
+    val dialog: Shape
+        @Composable
+        get() = when (LocalDesignStyle.current) {
+            DesignStyle.MATERIAL3 -> RoundedCornerShape(28.dp)
+            DesignStyle.ONE_UI -> RoundedCornerShape(26.dp)
+            DesignStyle.NOTHING_OS -> RoundedCornerShape(18.dp)
+        }
+
     val pill = RoundedCornerShape(999.dp)
 
+    @Composable
     fun expressiveBadge(lobes: Int = 10, depth: Float = 0.12f): Shape =
-        ScallopShape(lobes = lobes, depthFraction = depth)
+        when (LocalDesignStyle.current) {
+            DesignStyle.MATERIAL3 -> ScallopShape(lobes = lobes, depthFraction = depth)
+            DesignStyle.ONE_UI -> RoundedCornerShape(18.dp)
+            DesignStyle.NOTHING_OS -> CircleShape
+        }
 }
 
 /**

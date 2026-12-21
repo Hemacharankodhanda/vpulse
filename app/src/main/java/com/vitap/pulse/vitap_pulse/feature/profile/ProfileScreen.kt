@@ -22,6 +22,7 @@ import com.vitap.pulse.vitap_pulse.ui.components.Scallop9Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
 import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 
 @Composable
 fun ProfileScreen(
@@ -33,6 +34,7 @@ fun ProfileScreen(
     val dashboardState by repo.dashboard.collectAsState()
     val selectedSemester by repo.selectedSemester.collectAsState()
     val themeMode by repo.themeMode.collectAsState()
+    val designStyle by repo.designStyle.collectAsState()
     val profile = (dashboardState as? UiState.Data)?.value?.profile
 
     Column(
@@ -137,12 +139,29 @@ fun ProfileScreen(
 
             item(key = "theme") {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = com.vitap.pulse.vitap_pulse.ui.components.AppShapes.card,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Theme", style = MaterialTheme.typography.titleSmall)
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Design Style", style = MaterialTheme.typography.titleSmall)
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            DesignStyle.entries.forEachIndexed { idx, style ->
+                                SegmentedButton(
+                                    selected = designStyle == style.id,
+                                    onClick = { repo.setDesignStyle(style.id) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = DesignStyle.entries.size),
+                                    label = { Text(style.label, maxLines = 1) },
+                                )
+                            }
+                        }
+                        Text(
+                            text = DesignStyle.fromId(designStyle).subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        Text("Appearance", style = MaterialTheme.typography.titleSmall)
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             listOf("System" to 0, "Dark" to 1, "Light" to 2).forEachIndexed { idx, (label, mode) ->
                                 SegmentedButton(
