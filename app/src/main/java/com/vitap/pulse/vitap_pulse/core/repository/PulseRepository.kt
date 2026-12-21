@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.LocalTime
@@ -84,7 +86,12 @@ class PulseRepository(
     init {
         _selectedSemester.value?.let { sem ->
             prefs.getDashboardCache(sem.id)?.let { _dashboard.value = UiState.Data(it) }
-            prefs.getCampusCache(sem.id)?.let { _campus.value = UiState.Data(it) }
+            prefs.getCampusCache(sem.id)?.let { cached ->
+                val withFaculty = if (cached.facultyList.isEmpty()) {
+                    cached.copy(facultyList = loadStaticFacultyList())
+                } else cached
+                _campus.value = UiState.Data(withFaculty)
+            }
         }
     }
 
@@ -300,8 +307,10 @@ class PulseRepository(
     suspend fun fetchFacultyDetails(base: FacultyMember): FacultyMember {
         val creds = prefs.getCredentials() ?: return base
         return runCatching {
-            vtop.executeKotlinFallback(creds.first, creds.second) { client ->
-                client.getFacultyDetails(base)
+            vtop.executeRust(creds.first, creds.second) {
+                vtop.executeKotlinFallback(creds.first, creds.second) { client ->
+                    client.getFacultyDetails(base)
+                }
             }
         }.getOrDefault(base)
     }
@@ -540,10 +549,29 @@ class PulseRepository(
         _coursePage.value = CoursePageState()
     }
 
+    @Serializable
+    private data class StaticFacultyAsset(
+        @SerialName("emp_id") val empId: String = "",
+        @SerialName("faculty_name") val facultyName: String = "",
+        val designation: String = "",
+        @SerialName("school_or_centre") val schoolOrCentre: String = "",
+        val cabin: String = "",
+        val email: String = "",
+    )
+
     private fun loadStaticFacultyList(): List<FacultyMember> {
         return runCatching {
             val raw = appContext.assets.open("faculty_list.json").bufferedReader().use { it.readText() }
-            json.decodeFromString<List<FacultyMember>>(raw)
+            json.decodeFromString<List<StaticFacultyAsset>>(raw).map {
+                FacultyMember(
+                    id = it.empId,
+                    name = it.facultyName,
+                    designation = it.designation,
+                    school = it.schoolOrCentre,
+                    cabin = it.cabin,
+                    email = it.email,
+                )
+            }
         }.getOrDefault(emptyList())
     }
 
