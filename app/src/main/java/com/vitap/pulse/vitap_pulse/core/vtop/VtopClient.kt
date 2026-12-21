@@ -511,10 +511,9 @@ class VtopClient(
         val generalHtml = postForm(
             "/vtop/hostel/StudentGeneralOuting",
             mapOf(
-                "verifyMenu" to "true",
                 "_csrf" to (csrfToken ?: ""),
                 "authorizedID" to authorizedId,
-                "nocache" to System.currentTimeMillis().toString(),
+                "x" to gmtTimestamp(),
             ),
         )
         throwIfSessionExpired(generalHtml)
@@ -529,6 +528,91 @@ class VtopClient(
         )
         return VtopHtmlParsers.parseGeneralOutingsHtml(generalHtml) +
             VtopHtmlParsers.parseWeekendOutingsHtml(weekendHtml)
+    }
+
+    suspend fun applyWeekendOuting(
+        place: String,
+        purpose: String,
+        dateDdMmmYyyy: String,
+        timeSlot: String,
+        contactNumber: String,
+    ): String {
+        val formHtml = postForm(
+            "/vtop/hostel/StudentWeekendOuting",
+            mapOf(
+                "verifyMenu" to "true",
+                "_csrf" to (csrfToken ?: ""),
+                "authorizedID" to authorizedId,
+                "nocache" to System.currentTimeMillis().toString(),
+            ),
+        )
+        throwIfSessionExpired(formHtml)
+        val doc = Jsoup.parse(formHtml)
+        val fields = linkedMapOf(
+            "BookingId" to (doc.selectFirst("input[name=BookingId]")?.attr("value") ?: ""),
+            "regNo" to authorizedId,
+            "name" to (doc.selectFirst("input[name=name]")?.attr("value") ?: ""),
+            "gender" to (doc.selectFirst("input[name=gender]")?.attr("value") ?: ""),
+            "hostelBlock" to (doc.selectFirst("input[name=hostelBlock]")?.attr("value") ?: ""),
+            "roomNo" to (doc.selectFirst("input[name=roomNo]")?.attr("value") ?: ""),
+            "parentContactNumber" to (doc.selectFirst("input[name=parentContactNumber]")?.attr("value") ?: ""),
+            "outPlace" to place.trim(),
+            "purposeOfVisit" to purpose.trim(),
+            "outingDate" to dateDdMmmYyyy,
+            "outTime" to timeSlot,
+            "contactNumber" to contactNumber.trim(),
+            "_csrf" to (csrfToken ?: ""),
+            "x" to gmtTimestamp(),
+        )
+        val resp = postForm("/vtop/hostel/saveOutingForm", fields)
+        throwIfSessionExpired(resp)
+        return Jsoup.parse(resp).selectFirst(".alert, .text-success, .text-danger")?.text()?.trim()
+            ?: "Weekend outing request submitted."
+    }
+
+    suspend fun applyGeneralOuting(
+        place: String,
+        purpose: String,
+        outDateDdMmmYyyy: String,
+        outHour: String,
+        outMin: String,
+        inDateDdMmmYyyy: String,
+        inHour: String,
+        inMin: String,
+    ): String {
+        val formHtml = postForm(
+            "/vtop/hostel/StudentGeneralOuting",
+            mapOf(
+                "_csrf" to (csrfToken ?: ""),
+                "authorizedID" to authorizedId,
+                "x" to gmtTimestamp(),
+            ),
+        )
+        throwIfSessionExpired(formHtml)
+        val doc = Jsoup.parse(formHtml)
+        val fields = linkedMapOf(
+            "LeaveId" to (doc.selectFirst("input[name=LeaveId]")?.attr("value") ?: ""),
+            "regNo" to authorizedId,
+            "name" to (doc.selectFirst("input[name=name]")?.attr("value") ?: ""),
+            "gender" to (doc.selectFirst("input[name=gender]")?.attr("value") ?: ""),
+            "hostelBlock" to (doc.selectFirst("input[name=hostelBlock]")?.attr("value") ?: ""),
+            "roomNo" to (doc.selectFirst("input[name=roomNo]")?.attr("value") ?: ""),
+            "parentContactNumber" to (doc.selectFirst("input[name=parentContactNumber]")?.attr("value") ?: ""),
+            "outPlace" to place.trim(),
+            "purposeOfVisit" to purpose.trim(),
+            "outDate" to outDateDdMmmYyyy,
+            "outTimeHr" to outHour,
+            "outTimeMin" to outMin,
+            "inDate" to inDateDdMmmYyyy,
+            "inTimeHr" to inHour,
+            "inTimeMin" to inMin,
+            "_csrf" to (csrfToken ?: ""),
+            "x" to gmtTimestamp(),
+        )
+        val resp = postForm("/vtop/hostel/saveGeneralOutingForm", fields)
+        throwIfSessionExpired(resp)
+        return Jsoup.parse(resp).selectFirst(".alert, .text-success, .text-danger")?.text()?.trim()
+            ?: "General outing request submitted."
     }
 
     suspend fun getPendingFees(): List<PendingFee> {

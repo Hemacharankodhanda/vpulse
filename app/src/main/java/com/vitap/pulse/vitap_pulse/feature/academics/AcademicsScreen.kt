@@ -1,5 +1,7 @@
 package com.vitap.pulse.vitap_pulse.feature.academics
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,8 +10,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,22 +152,44 @@ fun AcademicsScreen(
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             items(data.marks) { cm ->
+                                var expanded by remember { mutableStateOf(false) }
+                                val totalScored = cm.assessments.sumOf { it.weightageMark }
+                                val totalMax = cm.assessments.sumOf { it.weightage }
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { expanded = !expanded },
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(cm.courseTitle, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
-                                        Text("${cm.courseCode} · ${cm.courseType}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                                        cm.assessments.forEach { a ->
-                                            Row(modifier = Modifier.fillMaxWidth()) {
-                                                Text(a.markTitle, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                                                Text(
-                                                    text = "${a.scoredMark}/${a.maxMark} (${a.weightageMark}%)",
-                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                                )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(cm.courseTitle, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                                                Text("${cm.courseCode} · ${cm.courseType}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            if (totalMax > 0.0) {
+                                                StatusChip(label = "${"%.1f".format(totalScored)}/${totalMax.toInt()}")
+                                            }
+                                            Spacer(Modifier.width(4.dp))
+                                            Icon(
+                                                if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        AnimatedVisibility(visible = expanded) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                                                cm.assessments.forEach { a ->
+                                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                                        Text(a.markTitle, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                                        Text(
+                                                            text = "${a.scoredMark}/${a.maxMark} (${a.weightageMark}%)",
+                                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }

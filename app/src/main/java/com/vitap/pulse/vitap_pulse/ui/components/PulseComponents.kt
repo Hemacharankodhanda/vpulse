@@ -1,26 +1,43 @@
 package com.vitap.pulse.vitap_pulse.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -182,6 +199,11 @@ fun AttendanceProgressBar(
     thresholdColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
+    val animatedProgress by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "progressBarAnim",
+    )
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -197,11 +219,11 @@ fun AttendanceProgressBar(
             strokeWidth = h,
             cap = StrokeCap.Round,
         )
-        if (clamped > 0f) {
+        if (animatedProgress > 0f) {
             drawLine(
                 color = color,
                 start = Offset(0f, h / 2f),
-                end = Offset(w * clamped, h / 2f),
+                end = Offset(w * animatedProgress, h / 2f),
                 strokeWidth = h,
                 cap = StrokeCap.Round,
             )
@@ -213,6 +235,57 @@ fun AttendanceProgressBar(
             end = Offset(tickX, h),
             strokeWidth = 2.dp.toPx(),
             cap = StrokeCap.Round,
+        )
+    }
+}
+
+fun Modifier.pressableScale(pressedScale: Float = 0.97f): Modifier = composed {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "pressScale",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .pointerInput(Unit) {
+            detectTapGestures(
+                onPress = {
+                    pressed = true
+                    tryAwaitRelease()
+                    pressed = false
+                },
+            )
+        }
+}
+
+@Composable
+fun RollingNumberText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (slideInVertically(tween(180)) { it / 3 } + fadeIn(tween(180)))
+                .togetherWith(slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(160)))
+        },
+        modifier = modifier,
+        label = "rollingText",
+    ) { value ->
+        Text(
+            text = value,
+            style = style,
+            color = color,
+            maxLines = 1,
         )
     }
 }

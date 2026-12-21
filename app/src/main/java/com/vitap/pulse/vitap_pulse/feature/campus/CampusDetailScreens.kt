@@ -100,57 +100,225 @@ fun CampusServiceDetailScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var downloadingId by remember { mutableStateOf<String?>(null) }
+    var showApplySheet by remember { mutableStateOf(false) }
 
-    if (outings.isEmpty()) {
-        Box(Modifier.padding(20.dp)) {
-            EmptyStateCard(Icons.Rounded.DirectionsBus, "No outing passes", "No outing requests found.")
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            FilledTonalButton(onClick = { showApplySheet = true }) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Apply Outing")
+            }
         }
-        return
-    }
-    LazyColumn(
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(outings, key = { "${it.type}_${it.id}" }) { pass ->
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
+
+        if (outings.isEmpty()) {
+            Box(Modifier.padding(20.dp)) {
+                EmptyStateCard(Icons.Rounded.DirectionsBus, "No outing passes", "Tap Apply Outing to submit a request.")
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(16.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(pass.placeOfVisit.ifBlank { pass.type }, style = MaterialTheme.typography.titleSmall)
-                        Text("${pass.fromDate} → ${pass.toDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (pass.status.isNotEmpty()) {
-                            Spacer(Modifier.height(4.dp))
-                            StatusChip(label = pass.status)
-                        }
-                    }
-                    if (!pass.downloadUrl.isNullOrBlank()) {
-                        FilledTonalIconButton(
-                            enabled = downloadingId != pass.id,
-                            onClick = {
-                                downloadingId = pass.id
-                                scope.launch {
-                                    val saved = runCatching { repo.downloadOutpass(pass) }.getOrNull()
-                                    downloadingId = null
-                                    if (saved != null) repo.downloads.openFile(saved)
-                                    else Toast.makeText(context, "Download failed", Toast.LENGTH_SHORT).show()
-                                }
-                            },
+                items(outings, key = { "${it.type}_${it.id}" }) { pass ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(16.dp),
                         ) {
-                            Icon(Icons.Rounded.Download, contentDescription = "Download outpass")
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(pass.placeOfVisit.ifBlank { pass.type }, style = MaterialTheme.typography.titleSmall)
+                                Text("${pass.fromDate} → ${pass.toDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (pass.status.isNotEmpty()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    StatusChip(label = pass.status)
+                                }
+                            }
+                            if (!pass.downloadUrl.isNullOrBlank()) {
+                                FilledTonalIconButton(
+                                    enabled = downloadingId != pass.id,
+                                    onClick = {
+                                        downloadingId = pass.id
+                                        scope.launch {
+                                            val saved = runCatching { repo.downloadOutpass(pass) }.getOrNull()
+                                            downloadingId = null
+                                            if (saved != null) repo.downloads.openFile(saved)
+                                            else Toast.makeText(context, "Download failed", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = "Download outpass")
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (showApplySheet) {
+        ModalBottomSheet(onDismissRequest = { showApplySheet = false }) {
+            var isWeekend by remember { mutableStateOf(true) }
+            var place by remember { mutableStateOf("") }
+            var purpose by remember { mutableStateOf("") }
+            var contact by remember { mutableStateOf("") }
+            var outDate by remember { mutableStateOf(LocalDate.now()) }
+            var inDate by remember { mutableStateOf(LocalDate.now().plusDays(1)) }
+            var showOutPicker by remember { mutableStateOf(false) }
+            var showInPicker by remember { mutableStateOf(false) }
+            var submitting by remember { mutableStateOf(false) }
+
+            val dateFormatter = DateTimeFormatter.ofPattern("dd-MMM-yyyy", Locale.US)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Apply Outing", style = MaterialTheme.typography.titleLarge)
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = isWeekend,
+                        onClick = { isWeekend = true },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        label = { Text("Weekend") },
+                    )
+                    SegmentedButton(
+                        selected = !isWeekend,
+                        onClick = { isWeekend = false },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        label = { Text("General") },
+                    )
+                }
+                OutlinedTextField(
+                    value = place,
+                    onValueChange = { place = it },
+                    label = { Text("Place of visit") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = purpose,
+                    onValueChange = { purpose = it },
+                    label = { Text("Purpose") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { showOutPicker = true }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(outDate.format(dateFormatter))
+                    }
+                    if (!isWeekend) {
+                        OutlinedButton(onClick = { showInPicker = true }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(inDate.format(dateFormatter))
+                        }
+                    }
+                }
+                if (isWeekend) {
+                    OutlinedTextField(
+                        value = contact,
+                        onValueChange = { contact = it },
+                        label = { Text("Contact number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Button(
+                    enabled = !submitting && place.isNotBlank() && purpose.isNotBlank(),
+                    onClick = {
+                        submitting = true
+                        scope.launch {
+                            val res = runCatching {
+                                if (isWeekend) {
+                                    repo.applyWeekendOuting(
+                                        place = place,
+                                        purpose = purpose,
+                                        dateDdMmmYyyy = outDate.format(dateFormatter),
+                                        timeSlot = "09:30 AM - 06:30 PM",
+                                        contactNumber = contact,
+                                    )
+                                } else {
+                                    repo.applyGeneralOuting(
+                                        place = place,
+                                        purpose = purpose,
+                                        outDateDdMmmYyyy = outDate.format(dateFormatter),
+                                        outHour = "09",
+                                        outMin = "00",
+                                        inDateDdMmmYyyy = inDate.format(dateFormatter),
+                                        inHour = "18",
+                                        inMin = "00",
+                                    )
+                                }
+                            }
+                            submitting = false
+                            res.onSuccess { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                showApplySheet = false
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Outing request failed", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Text(if (submitting) "Submitting..." else "Submit Request")
+                }
+            }
+
+            if (showOutPicker) {
+                val pickerState = rememberDatePickerState()
+                DatePickerDialog(
+                    onDismissRequest = { showOutPicker = false },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            pickerState.selectedDateMillis?.let { ms ->
+                                outDate = java.time.Instant.ofEpochMilli(ms)
+                                    .atZone(java.time.ZoneId.systemDefault())
+                                    .toLocalDate()
+                            }
+                            showOutPicker = false
+                        }) { Text("OK") }
+                    },
+                ) { DatePicker(state = pickerState) }
+            }
+
+            if (showInPicker) {
+                val pickerState = rememberDatePickerState()
+                DatePickerDialog(
+                    onDismissRequest = { showInPicker = false },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            pickerState.selectedDateMillis?.let { ms ->
+                                inDate = java.time.Instant.ofEpochMilli(ms)
+                                    .atZone(java.time.ZoneId.systemDefault())
+                                    .toLocalDate()
+                            }
+                            showInPicker = false
+                        }) { Text("OK") }
+                    },
+                ) { DatePicker(state = pickerState) }
             }
         }
     }

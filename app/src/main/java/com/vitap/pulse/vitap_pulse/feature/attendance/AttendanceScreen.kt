@@ -1,6 +1,11 @@
 package com.vitap.pulse.vitap_pulse.feature.attendance
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +55,7 @@ fun AttendanceScreen(repo: PulseRepository) {
     var selectedTab by remember { mutableStateOf(AttendanceTab.THEORY) }
     var sortOrder by remember { mutableStateOf(AttendanceSort.LOWEST_FIRST) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var detailCourse by remember { mutableStateOf<AttendanceItem?>(null) }
 
     Column(
@@ -63,7 +70,13 @@ fun AttendanceScreen(repo: PulseRepository) {
                 RoundedIconButton(
                     icon = Icons.Rounded.Refresh,
                     contentDescription = "Refresh attendance",
-                    onClick = { scope.launch { repo.refreshDashboard(force = true) } },
+                    onClick = {
+                        scope.launch {
+                            isRefreshing = true
+                            repo.refreshDashboard(force = true)
+                            isRefreshing = false
+                        }
+                    },
                 )
             },
         )
@@ -131,6 +144,17 @@ fun AttendanceScreen(repo: PulseRepository) {
                         }
                     }
 
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = {
+                        scope.launch {
+                            isRefreshing = true
+                            repo.refreshDashboard(force = true)
+                            isRefreshing = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -187,15 +211,20 @@ fun AttendanceScreen(repo: PulseRepository) {
                                 item = item,
                                 missOffset = missOffset,
                                 attendOffset = attendOffset,
+                                modifier = Modifier.animateItem().pressableScale(),
                                 onClick = { detailCourse = item },
                                 onTapPip = { targetMiss ->
                                     val next = if (missOffset == targetMiss) 0 else targetMiss
+                                    repo.setMissOffset(item.uniqueKey, next)
+                                },
+                                onSetMissOffset = { next ->
                                     repo.setMissOffset(item.uniqueKey, next)
                                 },
                                 onReset = { repo.resetSimulation(item.uniqueKey) },
                             )
                         }
                     }
+                }
                 }
             }
         }
@@ -280,10 +309,13 @@ private fun CourseAttendanceCard(
     attendOffset: Int,
     onClick: () -> Unit,
     onTapPip: (Int) -> Unit,
+    onSetMissOffset: (Int) -> Unit,
     onReset: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val sem = LocalSemanticColors.current
+    var whatIfExpanded by remember { mutableStateOf(false) }
     val projectedAttended = item.attendedClasses + attendOffset
     val projectedTotal = item.totalClasses + attendOffset + missOffset
     val projectedPct = item.projectPercentage(attendOffset, missOffset)
@@ -295,12 +327,13 @@ private fun CourseAttendanceCard(
     val bunkBudget = if (hasNoClasses) 0 else simulatedItem.marginToBunk()
     val visiblePips = bunkBudget.coerceIn(0, 8)
     val overflowPips = (bunkBudget - 8).coerceAtLeast(0)
+    val sliderMax = maxOf(10, item.marginToBunk() + 4)
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
         color = colors.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -444,6 +477,51 @@ private fun CourseAttendanceCard(
                         TextButton(onClick = onReset) {
                             Text("Reset")
                         }
+                    }
+                    IconButton(
+                        onClick = { whatIfExpanded = !whatIfExpanded },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            if (whatIfExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.Tune,
+                            contentDescription = "What-if skip simulator",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = whatIfExpanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Simulate skipping $missOffset ${if (missOffset == 1) "class" else "classes"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${"%.1f".format(projectedPct)}%",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = tone.color,
+                            )
+                        }
+                        Slider(
+                            value = missOffset.coerceIn(0, sliderMax).toFloat(),
+                            onValueChange = { onSetMissOffset(it.roundToInt()) },
+                            valueRange = 0f..sliderMax.toFloat(),
+                            steps = (sliderMax - 1).coerceAtLeast(0),
+                        )
                     }
                 }
             }

@@ -324,6 +324,91 @@ class PulseRepository(
         }
     }
 
+    suspend fun downloadAllMaterialsForSemester(): Int {
+        val creds = prefs.getCredentials() ?: return 0
+        val sem = _selectedSemester.value ?: return 0
+        val courses = _coursePage.value.courses.ifEmpty {
+            vtop.execute(creds.first, creds.second) { it.getCoursePageCourses(sem.id) }
+        }
+        if (courses.isEmpty()) return 0
+
+        _coursePage.update {
+            it.copy(
+                courses = courses,
+                isBatchDownloading = true,
+                batchCompleted = 0,
+                batchTotal = courses.size,
+                batchCurrentTitle = "Fetching course materials...",
+            )
+        }
+
+        var downloadedCount = 0
+        courses.forEachIndexed { idx, course ->
+            _coursePage.update {
+                it.copy(batchCompleted = idx, batchCurrentTitle = course.courseTitle)
+            }
+            val teachers = runCatching {
+                vtop.execute(creds.first, creds.second) { it.getCourseTeachers(sem.id, course.classId) }
+            }.getOrDefault(emptyList())
+            val firstTeacher = teachers.firstOrNull()
+            val materials = runCatching {
+                vtop.execute(creds.first, creds.second) {
+                    it.getCourseMaterials(
+                        sem.id,
+                        course.courseCode,
+                        course.courseTitle,
+                        firstTeacher?.classId?.ifEmpty { course.classId } ?: course.classId,
+                        firstTeacher?.erpId ?: course.erpId,
+                    )
+                }
+            }.getOrDefault(emptyList())
+
+            for (mat in materials) {
+                if (runCatching { downloadMaterial(mat) }.getOrNull() != null) {
+                    downloadedCount++
+                }
+            }
+        }
+
+        _coursePage.update {
+            it.copy(isBatchDownloading = false, batchCompleted = courses.size, batchCurrentTitle = null)
+        }
+        return downloadedCount
+    }
+
+    suspend fun applyWeekendOuting(
+        place: String,
+        purpose: String,
+        dateDdMmmYyyy: String,
+        timeSlot: String,
+        contactNumber: String,
+    ): String {
+        val creds = prefs.getCredentials() ?: error("Not signed in")
+        val msg = vtop.execute(creds.first, creds.second) {
+            it.applyWeekendOuting(place, purpose, dateDdMmmYyyy, timeSlot, contactNumber)
+        }
+        refreshCampus(force = true)
+        return msg
+    }
+
+    suspend fun applyGeneralOuting(
+        place: String,
+        purpose: String,
+        outDateDdMmmYyyy: String,
+        outHour: String,
+        outMin: String,
+        inDateDdMmmYyyy: String,
+        inHour: String,
+        inMin: String,
+    ): String {
+        val creds = prefs.getCredentials() ?: error("Not signed in")
+        val msg = vtop.execute(creds.first, creds.second) {
+            it.applyGeneralOuting(place, purpose, outDateDdMmmYyyy, outHour, outMin, inDateDdMmmYyyy, inHour, inMin)
+        }
+        refreshCampus(force = true)
+        return msg
+    }
+
     suspend fun downloadMaterial(item: CourseMaterialItem): DownloadedItem? {
         val creds = prefs.getCredentials() ?: return null
         val (bytes, serverName) = vtop.execute(creds.first, creds.second) { client ->

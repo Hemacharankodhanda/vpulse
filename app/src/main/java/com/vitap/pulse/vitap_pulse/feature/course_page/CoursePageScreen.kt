@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ import com.vitap.pulse.vitap_pulse.ui.components.EmptyStateCard
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
+import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
 import com.vitap.pulse.vitap_pulse.ui.theme.courseAccentColor
 import kotlinx.coroutines.launch
 
@@ -37,6 +39,7 @@ private data class GroupedCourse(
     val variants: List<CoursePageCourse>,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CoursePageScreen(
     repo: PulseRepository,
@@ -120,19 +123,97 @@ fun CoursePageScreen(
                 )
             }
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            val semester = repo.selectedSemester.collectAsState().value
+            val context = LocalContext.current
+            PullToRefreshBox(
+                isRefreshing = state.isLoadingCourses,
+                onRefresh = { scope.launch { repo.loadCoursePageCourses() } },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(grouped, key = { it.code }) { group ->
-                    val isExpanded = expandedCodes[group.code] == true
-                    val accent = courseAccentColor(group.code, MaterialTheme.colorScheme, isDark)
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(key = "batch_hero") {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.primary),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.AutoStories,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = semester?.name ?: "Selected Semester",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        Text(
+                                            text = "${grouped.size} courses · Download all materials offline",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                        )
+                                    }
+                                }
+                                if (state.isBatchDownloading) {
+                                    val progress = if (state.batchTotal > 0) state.batchCompleted.toFloat() / state.batchTotal.toFloat() else 0f
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)),
+                                    )
+                                    Text(
+                                        text = "${state.batchCompleted}/${state.batchTotal} · ${state.batchCurrentTitle ?: "Downloading..."}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                val count = repo.downloadAllMaterialsForSemester()
+                                                Toast.makeText(
+                                                    context,
+                                                    if (count > 0) "Downloaded $count materials" else "No downloadable materials found",
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Icon(Icons.Rounded.DownloadForOffline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Download All Semester Materials")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    items(grouped, key = { it.code }) { group ->
+                        val isExpanded = expandedCodes[group.code] == true
+                        val accent = courseAccentColor(group.code, MaterialTheme.colorScheme, isDark)
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth().animateItem().pressableScale(),
+                        ) {
                         Column {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -272,6 +353,7 @@ fun CoursePageScreen(
             }
         }
     }
+}
 }
 
 @Composable

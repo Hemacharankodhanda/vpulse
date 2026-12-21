@@ -1,12 +1,17 @@
 package com.vitap.pulse.vitap_pulse.feature.timetable
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -15,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,14 +65,16 @@ fun TimetableScreen(
     val todayIndex = remember { (LocalDate.now().dayOfWeek.value - 1).coerceIn(0, 6) }
     val pagerState = rememberPagerState(initialPage = todayIndex, pageCount = { 7 })
 
-    var nowTime by remember { mutableStateOf(LocalTime.now()) }
+    var nowMinute by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
-            nowTime = LocalTime.now()
-            delay(1000L)
+            nowMinute = LocalTime.now()
+            delay(30_000L)
         }
     }
 
+    var isRefreshing by remember { mutableStateOf(false) }
+    var showSearchSheet by remember { mutableStateOf(false) }
     var selectedClassForSheet by remember { mutableStateOf<Pair<TimetableClass, AttendanceItem?>?>(null) }
 
     Column(
@@ -80,9 +88,20 @@ fun TimetableScreen(
             action = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RoundedIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = "Search timetable",
+                        onClick = { showSearchSheet = true },
+                    )
+                    RoundedIconButton(
                         icon = Icons.Rounded.Refresh,
                         contentDescription = "Refresh timetable",
-                        onClick = { scope.launch { repo.refreshDashboard(force = true) } },
+                        onClick = {
+                            scope.launch {
+                                isRefreshing = true
+                                repo.refreshDashboard(force = true)
+                                isRefreshing = false
+                            }
+                        },
                     )
                     RoundedIconButton(
                         icon = Icons.Rounded.Person,
@@ -128,93 +147,173 @@ fun TimetableScreen(
                 DayRibbonScrubber(
                     classes = selectedClasses,
                     isToday = selectedDayIndex == todayIndex,
-                    now = nowTime,
+                    now = nowMinute,
                     isDark = isDark,
                 )
 
                 Spacer(Modifier.height(10.dp))
 
-                HorizontalPager(
-                    state = pagerState,
+                PullToRefreshBox(
+                    isRefreshing = isRefreshing,
+                    onRefresh = {
+                        scope.launch {
+                            isRefreshing = true
+                            repo.refreshDashboard(force = true)
+                            isRefreshing = false
+                        }
+                    },
                     modifier = Modifier.fillMaxSize(),
-                ) { pageIdx ->
-                    val dayName = TimetableClass.dayNames[pageIdx]
-                    val dayClasses = (weekly[dayName] ?: emptyList()).sortedBy { it.startMinutes }
-                    val isTodayTab = pageIdx == todayIndex
-                    val nowMin = nowTime.hour * 60 + nowTime.minute
-
-                    LazyColumn(
-                        contentPadding = PaddingValues(
-                            start = 20.dp,
-                            end = 20.dp,
-                            top = 4.dp,
-                            bottom = 110.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
                         modifier = Modifier.fillMaxSize(),
-                    ) {
-                        if (isTodayTab) {
-                            item(key = "hero") {
-                                TimetableHeroCard(
-                                    todayClasses = dayClasses,
-                                    weeklyClasses = weekly,
-                                    now = nowTime,
-                                    onTapTarget = { target ->
-                                        selectedClassForSheet = target to matchAttendance(target, attendance)
-                                    },
-                                )
+                    ) { pageIdx ->
+                        val dayName = TimetableClass.dayNames[pageIdx]
+                        val dayClasses = (weekly[dayName] ?: emptyList()).sortedBy { it.startMinutes }
+                        val isTodayTab = pageIdx == todayIndex
+                        val nowMin = nowMinute.hour * 60 + nowMinute.minute
+
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = 4.dp,
+                                bottom = 110.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            if (isTodayTab) {
+                                item(key = "hero") {
+                                    TimetableHeroCard(
+                                        todayClasses = dayClasses,
+                                        weeklyClasses = weekly,
+                                        onTapTarget = { target ->
+                                            selectedClassForSheet = target to matchAttendance(target, attendance)
+                                        },
+                                    )
+                                }
+                            }
+
+                            if (dayClasses.isEmpty()) {
+                                item(key = "empty") {
+                                    EmptyStateCard(
+                                        icon = Icons.Rounded.EventAvailable,
+                                        title = "No classes on $dayName",
+                                        description = "Enjoy your free day or review upcoming coursework.",
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(
+                                    items = dayClasses,
+                                    key = { idx, item -> "${dayName}_${item.courseCode}_${item.slot}_$idx" },
+                                ) { idx, item ->
+                                    val isOngoing = isTodayTab && item.isOngoingAt(nowMinute, dayName)
+                                    val nextClass = dayClasses.getOrNull(idx + 1)
+                                    val gapMins = if (nextClass != null) nextClass.startMinutes - item.endMinutes else 0
+                                    val showGap = gapMins >= 15
+                                    val isInGapNow = isTodayTab && showGap && nowMin in item.endMinutes until nextClass!!.startMinutes
+
+                                    TimetableClassCard(
+                                        item = item,
+                                        isOngoing = isOngoing,
+                                        isDark = isDark,
+                                        modifier = Modifier.animateItem().pressableScale(),
+                                        onClick = {
+                                            selectedClassForSheet = item to matchAttendance(item, attendance)
+                                        },
+                                    )
+
+                                    if (showGap && !isInGapNow && nextClass != null) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 4.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Schedule,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = "Free until ${nextClass.startTime} · ${formatDurationMins(gapMins)}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
 
-                        if (dayClasses.isEmpty()) {
-                            item(key = "empty") {
-                                EmptyStateCard(
-                                    icon = Icons.Rounded.EventAvailable,
-                                    title = "No classes on $dayName",
-                                    description = "Enjoy your free day or review upcoming coursework.",
-                                )
-                            }
-                        } else {
-                            itemsIndexed(
-                                items = dayClasses,
-                                key = { idx, item -> "${dayName}_${item.courseCode}_${item.slot}_$idx" },
-                            ) { idx, item ->
-                                val isOngoing = isTodayTab && item.isOngoingAt(nowTime, dayName)
-                                val nextClass = dayClasses.getOrNull(idx + 1)
-                                val gapMins = if (nextClass != null) nextClass.startMinutes - item.endMinutes else 0
-                                val showGap = gapMins >= 15
-                                val isInGapNow = isTodayTab && showGap && nowMin in item.endMinutes until nextClass!!.startMinutes
-
-                                TimetableClassCard(
-                                    item = item,
-                                    isOngoing = isOngoing,
-                                    isDark = isDark,
-                                    onClick = {
-                                        selectedClassForSheet = item to matchAttendance(item, attendance)
-                                    },
-                                )
-
-                                if (showGap && !isInGapNow && nextClass != null) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Schedule,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            text = "Free until ${nextClass.startTime} · ${formatDurationMins(gapMins)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
+    if (showSearchSheet && dashboardState is UiState.Data) {
+        val data = (dashboardState as UiState.Data).value
+        ModalBottomSheet(onDismissRequest = { showSearchSheet = false }) {
+            var query by remember { mutableStateOf("") }
+            val allClasses = remember(data.timetable) {
+                data.timetable.values.flatten().sortedBy { it.startMinutes }
+            }
+            val matches = remember(allClasses, query) {
+                if (query.isBlank()) allClasses.take(25)
+                else allClasses.filter {
+                    it.courseName.contains(query, true) ||
+                        it.courseCode.contains(query, true) ||
+                        it.faculty.contains(query, true) ||
+                        it.formattedRoom.contains(query, true) ||
+                        it.slot.contains(query, true)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.75f)
+                    .padding(horizontal = 20.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search course, faculty, slot, room...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(matches) { cls ->
+                        Surface(
+                            onClick = {
+                                showSearchSheet = false
+                                selectedClassForSheet = cls to matchAttendance(cls, data.attendance)
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(14.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${cls.day} · ${cls.startTime}–${cls.endTime}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text(cls.courseName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${cls.courseCode} · ${cls.faculty}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                }
+                                if (cls.formattedRoom.isNotEmpty()) {
+                                    Spacer(Modifier.width(8.dp))
+                                    StatusChip(label = cls.formattedRoom)
                                 }
                             }
                         }
@@ -399,9 +498,15 @@ private fun DayRibbonScrubber(
 private fun TimetableHeroCard(
     todayClasses: List<TimetableClass>,
     weeklyClasses: Map<String, List<TimetableClass>>,
-    now: LocalTime,
     onTapTarget: (TimetableClass) -> Unit,
 ) {
+    var now by remember { mutableStateOf(LocalTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalTime.now()
+            delay(1000L)
+        }
+    }
     val colors = MaterialTheme.colorScheme
     val nowSec = now.hour * 3600 + now.minute * 60 + now.second
     val nowMin = now.hour * 60 + now.minute
@@ -599,6 +704,7 @@ private fun TimetableClassCard(
     isOngoing: Boolean,
     isDark: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = courseAccentColor(item.courseCode, colors, isDark)
@@ -606,7 +712,7 @@ private fun TimetableClassCard(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
         color = if (isOngoing) colors.primaryContainer else colors.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

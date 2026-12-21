@@ -1,6 +1,9 @@
 package com.vitap.pulse.vitap_pulse.feature.campus
 
+import android.Manifest
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,10 +21,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vitap.pulse.vitap_pulse.core.calendar.DeviceCalendarSync
 import com.vitap.pulse.vitap_pulse.core.model.AcademicCalendarDay
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -47,10 +53,47 @@ fun ServicesScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val campusState by repo.campus.collectAsState()
+    val dashboardState by repo.dashboard.collectAsState()
+    val selectedSemester by repo.selectedSemester.collectAsState()
     val downloads by repo.downloadedItems.collectAsState()
     val lastSyncMs by repo.lastCalendarSyncMs.collectAsState()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var isRefreshing by remember { mutableStateOf(false) }
+    var isSyncingCalendar by remember { mutableStateOf(false) }
+
+    fun performCalendarSync() {
+        val weekly = (dashboardState as? UiState.Data)?.value?.timetable
+        if (weekly.isNullOrEmpty()) {
+            Toast.makeText(context, "Load timetable first before syncing", Toast.LENGTH_SHORT).show()
+            return
+        }
+        isSyncingCalendar = true
+        scope.launch {
+            val res = DeviceCalendarSync.syncTimetableToCalendar(
+                context = context,
+                weeklyClasses = weekly,
+                semesterName = selectedSemester?.name ?: "Current Semester",
+            )
+            isSyncingCalendar = false
+            res.onSuccess { count ->
+                repo.markCalendarSynced()
+                Toast.makeText(context, "Synced $count classes to your calendar", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(context, err.message ?: "Calendar sync failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        if (grants.values.all { it }) {
+            performCalendarSync()
+        } else {
+            Toast.makeText(context, "Calendar permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     LaunchedEffect(Unit) {
         repo.refreshCampus()
@@ -137,9 +180,18 @@ fun ServicesScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Button(
+                            enabled = !isSyncingCalendar,
                             onClick = {
-                                repo.markCalendarSynced()
-                                Toast.makeText(context, "Timetable calendar synced", Toast.LENGTH_SHORT).show()
+                                if (DeviceCalendarSync.hasCalendarPermission(context)) {
+                                    performCalendarSync()
+                                } else {
+                                    calendarPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.READ_CALENDAR,
+                                            Manifest.permission.WRITE_CALENDAR,
+                                        ),
+                                    )
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.primary,
@@ -147,7 +199,13 @@ fun ServicesScreen(
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
-                            Text(if (syncStatusText == "Not synced") "Sync now" else "Sync")
+                            Text(
+                                when {
+                                    isSyncingCalendar -> "Syncing..."
+                                    syncStatusText == "Not synced" -> "Sync now"
+                                    else -> "Sync"
+                                },
+                            )
                         }
                     }
                 }
