@@ -63,6 +63,7 @@ fun ServicesScreen(
     onOpenDownloads: () -> Unit,
     onOpenService: (CampusServiceType) -> Unit,
     onOpenProfile: () -> Unit,
+    onOpenAppearance: () -> Unit,
 ) {
     val designStyle = AppTheme.current.style
     val colors = MaterialTheme.colorScheme
@@ -415,13 +416,37 @@ fun ServicesScreen(
                 )
             }
 
-            item(key = "profile_appearance_wide") {
-                WideServiceTile(
-                    title = "Profile & Appearance",
-                    subtitle = "Semester, design style, theme & sign out",
-                    icon = Icons.Rounded.Person,
-                    onClick = onOpenProfile,
-                )
+            item(key = "profile_appearance_row") {
+                if (designStyle == DesignStyle.ONE_UI) {
+                    OneUiServiceGroup(
+                        rows = listOf(
+                            Triple("Profile", "Student details, mentor & semester", Icons.Rounded.Person to onOpenProfile),
+                            Triple("Appearance", "Material 3, One UI, Nothing OS & dark mode", Icons.Rounded.Palette to onOpenAppearance),
+                        ),
+                    )
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        BentoServiceTile(
+                            title = "Profile",
+                            subtitle = "Account & mentor",
+                            icon = Icons.Rounded.Person,
+                            shape = connectedHorizontalShape(0, 2),
+                            onClick = onOpenProfile,
+                            modifier = Modifier.weight(1f),
+                        )
+                        BentoServiceTile(
+                            title = "Appearance",
+                            subtitle = "Themes & style",
+                            icon = Icons.Rounded.Palette,
+                            shape = connectedHorizontalShape(1, 2),
+                            onClick = onOpenAppearance,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
     }

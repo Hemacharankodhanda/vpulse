@@ -26,6 +26,7 @@ import com.vitap.pulse.vitap_pulse.feature.campus.CampusServiceType
 import com.vitap.pulse.vitap_pulse.feature.campus.ServicesScreen
 import com.vitap.pulse.vitap_pulse.feature.course_page.CoursePageScreen
 import com.vitap.pulse.vitap_pulse.feature.downloads.DownloadsScreen
+import com.vitap.pulse.vitap_pulse.feature.profile.AppearanceScreen
 import com.vitap.pulse.vitap_pulse.feature.profile.ProfileScreen
 import com.vitap.pulse.vitap_pulse.feature.timetable.TimetableScreen
 import com.vitap.pulse.vitap_pulse.ui.navigation.PulseShell
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 private sealed interface AppDestination {
     data object Shell : AppDestination
     data object Profile : AppDestination
+    data object Appearance : AppDestination
     data object SemesterPicker : AppDestination
     data object CoursePage : AppDestination
     data object Academics : AppDestination
@@ -143,6 +145,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenDownloads = { destination = AppDestination.Downloads },
                                         onOpenService = { type -> destination = AppDestination.CampusService(type) },
                                         onOpenProfile = { destination = AppDestination.Profile },
+                                        onOpenAppearance = { destination = AppDestination.Appearance },
                                     )
                                 },
                             )
@@ -151,6 +154,10 @@ class MainActivity : ComponentActivity() {
                                 onBack = { destination = AppDestination.Shell },
                                 onChangeSemester = { destination = AppDestination.SemesterPicker },
                                 onSignedOut = { destination = AppDestination.Shell },
+                            )
+                            AppDestination.Appearance -> AppearanceScreen(
+                                repo = repo,
+                                onBack = { destination = AppDestination.Shell },
                             )
                             AppDestination.SemesterPicker -> SemesterSelectionScreen(
                                 semesters = semesters,
