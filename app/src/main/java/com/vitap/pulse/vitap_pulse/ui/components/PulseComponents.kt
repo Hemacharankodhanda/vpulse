@@ -112,20 +112,24 @@ fun ScreenHeader(
             }
         } else {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (style == DesignStyle.MATERIAL3) {
-                        PulseLogoMark(color = colors.primary, size = 14.dp)
-                        Spacer(Modifier.width(6.dp))
+                if (style != DesignStyle.ONE_UI) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (style == DesignStyle.MATERIAL3) {
+                            PulseLogoMark(color = colors.primary, size = 14.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = displayOverline,
+                            style = typography.labelMedium.copy(letterSpacing = 1.2.sp),
+                            color = if (style == DesignStyle.NOTHING_OS) colors.secondary else colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        text = displayOverline,
-                        style = typography.labelMedium.copy(letterSpacing = 1.2.sp),
-                        color = if (style == DesignStyle.NOTHING_OS) colors.secondary else colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(Modifier.height(4.dp))
+                } else {
+                    Spacer(Modifier.height(10.dp))
                 }
-                Spacer(Modifier.height(if (style == DesignStyle.ONE_UI) 6.dp else 4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),

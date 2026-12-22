@@ -270,10 +270,7 @@ private fun SlidingPillFloatingNavBar(
                             .width(pillWidthDp)
                             .fillMaxHeight()
                             .clip(if (style == DesignStyle.ONE_UI) RoundedCornerShape(18.dp) else RoundedCornerShape(50))
-                            .background(
-                                if (style == DesignStyle.ONE_UI) colors.primaryContainer.copy(alpha = 0.7f)
-                                else colors.secondaryContainer,
-                            ),
+                            .background(colors.navSelectedPill),
                     )
                 }
 

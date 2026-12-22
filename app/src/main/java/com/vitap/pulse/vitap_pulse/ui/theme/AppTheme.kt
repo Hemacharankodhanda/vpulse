@@ -49,6 +49,10 @@ data class AppThemeColors(
     val onLive: Color,
     val next: Color,
     val onNext: Color,
+    val glanceContainer: Color,
+    val onGlanceContainer: Color,
+    val chipSurface: Color,
+    val navSelectedPill: Color,
 )
 
 @Immutable
@@ -106,6 +110,31 @@ data class AppThemeMotion(
         dampingRatio = 0.85f,
         stiffness = 650f,
     )
+}
+
+fun AppTheme.courseSpineColor(courseCode: String): Color {
+    if (style == DesignStyle.NOTHING_OS) {
+        return colors.onSurfaceVariant
+    }
+    if (courseCode.isBlank()) return colors.primary
+    var hash = -0x7ee3623b
+    for (ch in courseCode.uppercase()) {
+        hash = (hash xor ch.code) * 0x01000193
+    }
+    val hue = (kotlin.math.abs(hash) % 360).toFloat()
+    return when (style) {
+        DesignStyle.ONE_UI -> {
+            val sat = if (isDark) 0.28f else 0.40f
+            val lit = if (isDark) 0.60f else 0.44f
+            Color.hsl(hue, sat, lit)
+        }
+        DesignStyle.MATERIAL3 -> {
+            val sat = if (isDark) 0.54f else 0.62f
+            val lit = if (isDark) 0.74f else 0.42f
+            Color.hsl(hue, sat, lit)
+        }
+        DesignStyle.NOTHING_OS -> colors.onSurfaceVariant
+    }
 }
 
 @Immutable
@@ -168,6 +197,10 @@ data class AppTheme(
                         onLive = Color.White,
                         next = white,
                         onNext = onWhite,
+                        glanceContainer = scheme.surfaceContainer,
+                        onGlanceContainer = scheme.onSurface,
+                        chipSurface = scheme.surfaceContainerHigh,
+                        navSelectedPill = Color.Transparent,
                     )
                 }
                 DesignStyle.ONE_UI -> AppThemeColors(
@@ -200,6 +233,10 @@ data class AppTheme(
                     onLive = scheme.onPrimary,
                     next = scheme.primary,
                     onNext = scheme.onPrimary,
+                    glanceContainer = scheme.surfaceContainer,
+                    onGlanceContainer = scheme.onSurface,
+                    chipSurface = scheme.surfaceContainerHigh,
+                    navSelectedPill = if (isDark) Color(0xFF1F3A63) else scheme.primaryContainer,
                 )
                 DesignStyle.MATERIAL3 -> AppThemeColors(
                     primary = scheme.primary,
@@ -231,6 +268,10 @@ data class AppTheme(
                     onLive = scheme.onPrimary,
                     next = semantic.safe,
                     onNext = semantic.onSafeContainer,
+                    glanceContainer = if (isDark) Color(0xFF263F66) else scheme.primaryContainer,
+                    onGlanceContainer = if (isDark) Color(0xFFD6E5FF) else scheme.onPrimaryContainer,
+                    chipSurface = if (isDark) Color(0xFF272B36) else scheme.surfaceContainerHigh,
+                    navSelectedPill = if (isDark) Color(0xFF2D4A7A) else scheme.secondaryContainer,
                 )
             }
 
