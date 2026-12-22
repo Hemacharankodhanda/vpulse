@@ -165,6 +165,13 @@ fun TimetableScreen(
 
                 Spacer(Modifier.height(10.dp))
 
+                val selectedDate = remember(selectedDayIndex, todayIndex) {
+                    LocalDate.now().minusDays(todayIndex.toLong()).plusDays(selectedDayIndex.toLong())
+                }
+                val dateLabel = remember(selectedDate) {
+                    "${selectedDate.dayOfMonth} ${selectedDate.month.name.take(3)}"
+                }
+                val activeTheme = AppTheme.current
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -172,12 +179,21 @@ fun TimetableScreen(
                         .padding(horizontal = 20.dp),
                 ) {
                     Text(
-                        text = selectedDayName.uppercase(),
+                        text = if (activeTheme.style == DesignStyle.NOTHING_OS) {
+                            "// ${selectedDayName.uppercase()} · $dateLabel"
+                        } else {
+                            "${selectedDayName.uppercase()} · $dateLabel"
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(
-                            letterSpacing = 1.1.sp,
+                            letterSpacing = activeTheme.typography.overlineTracking,
                             fontWeight = FontWeight.Bold,
+                            fontFamily = activeTheme.typography.monoFont,
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (activeTheme.style == DesignStyle.NOTHING_OS) {
+                            activeTheme.colors.live
+                        } else {
+                            activeTheme.colors.onSurfaceVariant
+                        },
                     )
                     Spacer(Modifier.width(8.dp))
                     AnimatedVisibility(
@@ -190,25 +206,44 @@ fun TimetableScreen(
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 scope.launch { pagerState.animateScrollToPage(todayIndex) }
                             },
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = activeTheme.shapes.chip,
+                            color = if (activeTheme.style == DesignStyle.NOTHING_OS) activeTheme.colors.onSurface else activeTheme.colors.primaryContainer,
+                            contentColor = if (activeTheme.style == DesignStyle.NOTHING_OS) activeTheme.colors.background else activeTheme.colors.onPrimaryContainer,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             ) {
-                                Icon(Icons.Rounded.Undo, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Icon(Icons.Rounded.Undo, contentDescription = null, modifier = Modifier.size(12.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Today", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                                Text(
+                                    text = if (activeTheme.style == DesignStyle.NOTHING_OS) "TODAY" else "Today",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = activeTheme.typography.monoFont,
+                                    ),
+                                )
                             }
                         }
                     }
                     Spacer(Modifier.weight(1f))
                     if (selectedClasses.isNotEmpty()) {
-                        StatusChip(
-                            label = "${selectedClasses.size} ${if (selectedClasses.size == 1) "class" else "classes"} · ${selectedClasses.first().startTime}–${selectedClasses.last().endTime}",
-                        )
+                        val spanText = "${selectedClasses.size} ${if (selectedClasses.size == 1) "CLASS" else "CLASSES"} · ${selectedClasses.first().startTime}–${selectedClasses.last().endTime}"
+                        Surface(
+                            shape = activeTheme.shapes.chip,
+                            color = if (activeTheme.style == DesignStyle.NOTHING_OS) Color.Transparent else activeTheme.colors.surfaceContainerHigh,
+                            border = if (activeTheme.style == DesignStyle.NOTHING_OS) BorderStroke(1.dp, activeTheme.colors.outlineVariant) else null,
+                        ) {
+                            Text(
+                                text = if (activeTheme.style == DesignStyle.NOTHING_OS) spanText else "${selectedClasses.size} ${if (selectedClasses.size == 1) "class" else "classes"} · ${selectedClasses.first().startTime}–${selectedClasses.last().endTime}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = activeTheme.typography.monoFont,
+                                ),
+                                color = activeTheme.colors.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
 
@@ -252,10 +287,11 @@ fun TimetableScreen(
                         ) {
                             if (isTodayTab) {
                                 item(key = "hero") {
-                                    Box(modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)) {
+                                    Box(modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)) {
                                         TimetableHeroCard(
                                             todayClasses = dayClasses,
                                             weeklyClasses = weekly,
+                                            attendance = attendance,
                                             onTapTarget = { target ->
                                                 selectedClassForSheet = target to matchAttendance(target, attendance)
                                             },
@@ -329,6 +365,7 @@ fun TimetableScreen(
                                         Spacer(Modifier.width(6.dp))
                                         TimetableClassCard(
                                             item = item,
+                                            attendance = matchAttendance(item, attendance),
                                             endTimeOverride = merged.endTime,
                                             periodCount = merged.periodCount,
                                             isInHero = isInHero,
@@ -339,7 +376,7 @@ fun TimetableScreen(
                                             isDark = isDark,
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .padding(vertical = 3.dp)
+                                                .padding(vertical = 4.dp)
                                                 .pressableScale(0.98f),
                                             onClick = {
                                                 selectedClassForSheet = item to matchAttendance(item, attendance)
@@ -545,41 +582,75 @@ private fun TimelineNodeRail(
 
 @Composable
 private fun DashedBreakRow(label: String) {
-    val colors = MaterialTheme.colorScheme
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val isNothing = theme.style == DesignStyle.NOTHING_OS
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .height(IntrinsicSize.Min),
     ) {
         Canvas(
             modifier = Modifier
                 .width(24.dp)
-                .height(26.dp),
+                .fillMaxHeight()
+                .defaultMinSize(minHeight = 30.dp),
         ) {
             drawLine(
-                color = colors.outlineVariant.copy(alpha = 0.6f),
-                start = Offset(size.width / 2f, 0f),
-                end = Offset(size.width / 2f, size.height),
+                color = colors.outlineVariant.copy(alpha = 0.65f),
+                start = Offset(size.width / 2f, -2.dp.toPx()),
+                end = Offset(size.width / 2f, size.height + 2.dp.toPx()),
                 strokeWidth = 2.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
             )
         }
         Spacer(Modifier.width(6.dp))
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = colors.surfaceContainerHigh,
-        ) {
+        Box(modifier = Modifier.padding(vertical = 4.dp).weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.Coffee, contentDescription = null, modifier = Modifier.size(13.dp), tint = colors.primary)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                    color = colors.onSurfaceVariant,
+                Surface(
+                    shape = if (isNothing) RoundedCornerShape(6.dp) else theme.shapes.chip,
+                    color = if (isNothing) Color.Transparent else colors.surfaceContainerHigh,
+                    border = if (isNothing) BorderStroke(1.dp, colors.outlineVariant) else null,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        if (isNothing) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.onSurfaceVariant),
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.Coffee,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = colors.primary,
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isNothing) label.uppercase() else label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFamily = theme.typography.monoFont,
+                            ),
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    thickness = 0.8.dp,
+                    color = colors.outlineVariant.copy(alpha = if (isNothing) 0.55f else 0.25f),
                 )
             }
         }
@@ -593,21 +664,33 @@ private fun DayStrip(
     weeklyClasses: Map<String, List<TimetableClass>>,
     onSelectDay: (Int) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val style = theme.style
     val today = LocalDate.now()
     val startOfWeek = today.minusDays(todayIndex.toLong())
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceContainer,
+        shape = when (style) {
+            DesignStyle.NOTHING_OS -> theme.shapes.card
+            DesignStyle.ONE_UI -> theme.shapes.group
+            DesignStyle.MATERIAL3 -> RoundedCornerShape(26.dp)
+        },
+        color = if (style == DesignStyle.NOTHING_OS) colors.surface else colors.surfaceContainer,
+        border = when {
+            style == DesignStyle.NOTHING_OS -> BorderStroke(1.dp, colors.outlineVariant)
+            !theme.isDark -> BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.45f))
+            else -> null
+        },
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
     ) {
         Row(
+            horizontalArrangement = Arrangement.spacedBy(if (style == DesignStyle.NOTHING_OS) 4.dp else 2.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
         ) {
             for (i in 0 until 7) {
                 val dayName = TimetableClass.dayNames[i]
@@ -621,31 +704,41 @@ private fun DayStrip(
                 val date = startOfWeek.plusDays(i.toLong())
                 val isSelected = i == selectedDayIndex
                 val isToday = i == todayIndex
-                val theme = AppTheme.current
                 val pillTarget = when {
-                    isSelected && theme.style == DesignStyle.NOTHING_OS -> theme.colors.onSurface
+                    isSelected && style == DesignStyle.NOTHING_OS -> colors.onSurface
+                    isSelected && style == DesignStyle.MATERIAL3 -> colors.primary
                     isSelected -> colors.primaryContainer
                     else -> Color.Transparent
                 }
-                val selectedTextColor = if (theme.style == DesignStyle.NOTHING_OS) theme.colors.background else colors.onPrimaryContainer
+                val selectedTextColor = when (style) {
+                    DesignStyle.NOTHING_OS -> colors.background
+                    DesignStyle.MATERIAL3 -> colors.onPrimary
+                    DesignStyle.ONE_UI -> colors.primary
+                }
                 val pillColor by animateColorAsState(
                     targetValue = pillTarget,
                     animationSpec = tween(200),
                     label = "dayPillBg",
                 )
+                val pillShape = when (style) {
+                    DesignStyle.NOTHING_OS -> RoundedCornerShape(12.dp)
+                    DesignStyle.ONE_UI -> RoundedCornerShape(18.dp)
+                    DesignStyle.MATERIAL3 -> RoundedCornerShape(20.dp)
+                }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(pillShape)
                         .background(pillColor)
                         .then(
                             if (isToday && !isSelected) {
                                 Modifier.border(
                                     1.2.dp,
-                                    if (theme.style == DesignStyle.NOTHING_OS) theme.colors.outlineVariant else colors.primary.copy(alpha = 0.65f),
-                                    RoundedCornerShape(18.dp),
+                                    if (style == DesignStyle.NOTHING_OS) colors.live else colors.primary.copy(alpha = 0.65f),
+                                    pillShape,
                                 )
                             } else Modifier,
                         )
@@ -654,31 +747,42 @@ private fun DayStrip(
                         .padding(vertical = 8.dp),
                 ) {
                     Text(
-                        text = dayName.take(3),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (style == DesignStyle.NOTHING_OS) dayName.take(2).uppercase() else dayName.take(3),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = theme.typography.monoFont,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        ),
                         color = if (isSelected) selectedTextColor else colors.onSurfaceVariant,
+                        maxLines = 1,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = date.dayOfMonth.toString(),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = theme.typography.displayFont,
+                            fontFeatureSettings = "tnum",
+                        ),
                         color = if (isSelected) selectedTextColor else colors.onSurface,
+                        maxLines = 1,
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.height(5.dp),
                     ) {
                         repeat(dots) {
                             Box(
                                 modifier = Modifier
-                                    .size(if (theme.style == DesignStyle.NOTHING_OS) 3.dp else 4.dp)
+                                    .size(if (style == DesignStyle.NOTHING_OS) 3.dp else 4.dp)
                                     .clip(CircleShape)
                                     .background(
                                         when {
                                             isSelected -> selectedTextColor
-                                            theme.style == DesignStyle.NOTHING_OS -> theme.colors.onSurface.copy(alpha = 0.7f)
-                                            else -> colors.primary
+                                            isToday && style == DesignStyle.NOTHING_OS -> colors.live
+                                            style == DesignStyle.NOTHING_OS -> colors.onSurface.copy(alpha = 0.55f)
+                                            else -> colors.primary.copy(alpha = 0.8f)
                                         },
                                     ),
                             )
@@ -691,79 +795,10 @@ private fun DayStrip(
 }
 
 @Composable
-private fun DayRibbonScrubber(
-    classes: List<TimetableClass>,
-    isToday: Boolean,
-    now: LocalTime,
-    isDark: Boolean,
-) {
-    if (classes.isEmpty()) return
-    val colors = MaterialTheme.colorScheme
-    val startMin = classes.minOf { it.startMinutes }.coerceAtMost(8 * 60)
-    val endMin = classes.maxOf { it.endMinutes }.coerceAtLeast(18 * 60)
-    val span = (endMin - startMin).coerceAtLeast(60).toFloat()
-    val nowMin = now.hour * 60 + now.minute
-
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-    ) {
-        Text(
-            text = classes.first().startTime,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(10.dp))
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .height(14.dp),
-        ) {
-            val y = size.height / 2f
-            drawLine(
-                color = colors.surfaceContainerHighest,
-                start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = 5.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            for (c in classes) {
-                val x1 = ((c.startMinutes - startMin) / span).coerceIn(0f, 1f) * size.width
-                val x2 = ((c.endMinutes - startMin) / span).coerceIn(0f, 1f) * size.width
-                drawLine(
-                    color = courseAccentColor(c.courseCode, colors, isDark),
-                    start = Offset(x1, y),
-                    end = Offset(x2.coerceAtLeast(x1 + 4f), y),
-                    strokeWidth = 6.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-            if (isToday && nowMin in startMin..endMin) {
-                val nx = ((nowMin - startMin) / span).coerceIn(0f, 1f) * size.width
-                drawLine(
-                    color = colors.onSurface,
-                    start = Offset(nx, 1.dp.toPx()),
-                    end = Offset(nx, size.height - 1.dp.toPx()),
-                    strokeWidth = 2.8.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = classes.last().endTime,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
 private fun TimetableHeroCard(
     todayClasses: List<TimetableClass>,
     weeklyClasses: Map<String, List<TimetableClass>>,
+    attendance: List<AttendanceItem>,
     onTapTarget: (TimetableClass) -> Unit,
 ) {
     var now by remember { mutableStateOf(LocalTime.now()) }
@@ -773,10 +808,25 @@ private fun TimetableHeroCard(
             delay(1000L)
         }
     }
-    val colors = MaterialTheme.colorScheme
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val style = theme.style
     val nowSec = now.hour * 3600 + now.minute * 60 + now.second
     val nowMin = now.hour * 60 + now.minute
     val todayName = TimetableClass.dayNames[(LocalDate.now().dayOfWeek.value - 1).coerceIn(0, 6)]
+
+    val liveDotAlpha = if (!theme.motion.reducedMotion) {
+        val inf = rememberInfiniteTransition(label = "heroLiveDot")
+        inf.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.28f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "dotAlpha",
+        ).value
+    } else 1f
 
     var ongoing: TimetableClass? = null
     var nextClass: TimetableClass? = null
@@ -811,21 +861,21 @@ private fun TimetableHeroCard(
     ) { _ ->
         when {
             ongoing != null -> {
-                val theme = AppTheme.current
                 val parsed = CourseDisplay.parse(ongoing.courseName, ongoing.courseCode, ongoing.courseType)
+                val targetAtt = matchAttendance(ongoing, attendance)
                 val secLeft = (ongoing.endMinutes * 60 - nowSec).coerceAtLeast(0)
                 val secElapsed = (nowSec - ongoing.startMinutes * 60).coerceAtLeast(0)
                 val totalSec = ((ongoing.endMinutes - ongoing.startMinutes) * 60).coerceAtLeast(1)
                 val elapsed = (secElapsed.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
-                val accent = courseAccentColor(ongoing.courseCode, colors, isDark = true)
-                val heroBg = when (theme.style) {
-                    DesignStyle.NOTHING_OS -> theme.colors.onSurface
-                    DesignStyle.ONE_UI -> theme.colors.surfaceContainer
+                val accent = courseAccentColor(ongoing.courseCode, MaterialTheme.colorScheme, isDark = theme.isDark)
+                val heroBg = when (style) {
+                    DesignStyle.NOTHING_OS -> colors.onSurface
+                    DesignStyle.ONE_UI -> colors.surfaceContainer
                     DesignStyle.MATERIAL3 -> colors.primary
                 }
-                val heroFg = when (theme.style) {
-                    DesignStyle.NOTHING_OS -> theme.colors.background
-                    DesignStyle.ONE_UI -> theme.colors.onSurface
+                val heroFg = when (style) {
+                    DesignStyle.NOTHING_OS -> colors.background
+                    DesignStyle.ONE_UI -> colors.onSurface
                     DesignStyle.MATERIAL3 -> colors.onPrimary
                 }
                 Surface(
@@ -836,34 +886,94 @@ private fun TimetableHeroCard(
                     modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
                     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        if (theme.style == DesignStyle.ONE_UI) {
+                        if (style == DesignStyle.ONE_UI) {
                             Box(
                                 modifier = Modifier
-                                    .width(4.dp)
+                                    .width(5.dp)
                                     .fillMaxHeight()
-                                    .background(theme.colors.primary),
+                                    .background(colors.primary),
                             )
                         }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .then(
-                                    if (theme.style == DesignStyle.ONE_UI) Modifier
-                                    else Modifier.heroWatermark(heroFg.copy(alpha = 0.09f)),
+                                    when (style) {
+                                        DesignStyle.ONE_UI -> Modifier
+                                        DesignStyle.MATERIAL3 -> Modifier
+                                            .background(
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        heroBg,
+                                                        lerp(heroBg, accent, 0.18f),
+                                                    ),
+                                                ),
+                                            )
+                                            .heroWatermark(heroFg.copy(alpha = 0.09f))
+                                        DesignStyle.NOTHING_OS -> Modifier.heroWatermark(heroFg.copy(alpha = 0.10f))
+                                    },
                                 )
                                 .padding(20.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    StatusChip(
-                                        label = "LIVE NOW",
-                                        containerColor = if (theme.style == DesignStyle.NOTHING_OS) theme.colors.live else heroFg.copy(alpha = 0.16f),
-                                        contentColor = if (theme.style == DesignStyle.NOTHING_OS) theme.colors.onLive else heroFg,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Surface(
+                                            shape = if (style == DesignStyle.NOTHING_OS) RoundedCornerShape(4.dp) else theme.shapes.chip,
+                                            color = if (style == DesignStyle.NOTHING_OS) colors.live else heroFg.copy(alpha = 0.18f),
+                                            contentColor = if (style == DesignStyle.NOTHING_OS) colors.onLive else heroFg,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            (if (style == DesignStyle.NOTHING_OS) colors.onLive else heroFg)
+                                                                .copy(alpha = liveDotAlpha),
+                                                        ),
+                                                )
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(
+                                                    text = if (style == DesignStyle.NOTHING_OS) "LIVE" else "LIVE NOW",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontFamily = theme.typography.monoFont,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        if (targetAtt != null && targetAtt.totalClasses > 0) {
+                                            Surface(
+                                                shape = if (style == DesignStyle.NOTHING_OS) RoundedCornerShape(4.dp) else theme.shapes.chip,
+                                                color = Color.Transparent,
+                                                border = BorderStroke(1.dp, heroFg.copy(alpha = 0.35f)),
+                                            ) {
+                                                Text(
+                                                    text = "${targetAtt.attendancePercentage.toInt()}%",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = theme.typography.monoFont,
+                                                    ),
+                                                    color = heroFg,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                     Spacer(Modifier.height(10.dp))
                                     Text(
                                         text = parsed.name,
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = theme.typography.displayFont,
+                                        ),
                                         color = heroFg,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -875,7 +985,7 @@ private fun TimetableHeroCard(
                                             val fac = CourseDisplay.formatFacultySchool(ongoing.faculty)
                                             if (fac.isNotBlank()) append(" · $fac")
                                         },
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont),
                                         color = heroFg.copy(alpha = 0.8f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -885,41 +995,44 @@ private fun TimetableHeroCard(
                                     Spacer(Modifier.width(12.dp))
                                     RoomTile(
                                         room = ongoing.formattedRoom,
-                                        containerColor = when (theme.style) {
+                                        containerColor = when (style) {
                                             DesignStyle.NOTHING_OS -> Color.Transparent
-                                            DesignStyle.ONE_UI -> theme.colors.surfaceContainerHigh
-                                            DesignStyle.MATERIAL3 -> lerp(colors.primaryContainer, accent, 0.25f)
+                                            DesignStyle.ONE_UI -> colors.surfaceContainerHigh
+                                            DesignStyle.MATERIAL3 -> heroFg.copy(alpha = 0.16f)
                                         },
-                                        contentColor = when (theme.style) {
+                                        contentColor = when (style) {
                                             DesignStyle.NOTHING_OS -> heroFg
-                                            DesignStyle.ONE_UI -> theme.colors.onSurface
-                                            DesignStyle.MATERIAL3 -> colors.onPrimaryContainer
+                                            DesignStyle.ONE_UI -> colors.onSurface
+                                            DesignStyle.MATERIAL3 -> heroFg
                                         },
-                                        breathing = theme.style == DesignStyle.MATERIAL3,
+                                        breathing = style == DesignStyle.MATERIAL3,
                                         ringColor = heroFg,
-                                        outlined = theme.style == DesignStyle.NOTHING_OS,
+                                        outlined = style == DesignStyle.NOTHING_OS,
                                     )
                                 }
                             }
                             Spacer(Modifier.height(14.dp))
                             PulseHeartbeatLine(
                                 progress = elapsed,
-                                color = if (theme.style == DesignStyle.ONE_UI) theme.colors.primary else heroFg,
-                                trackColor = heroFg.copy(alpha = 0.22f),
+                                color = if (style == DesignStyle.ONE_UI) colors.primary else heroFg,
+                                trackColor = heroFg.copy(alpha = 0.24f),
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(6.dp))
                             Row(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 RollingNumberText(
                                     text = "${formatSec(secElapsed)} elapsed",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = theme.typography.monoFont),
                                     color = heroFg.copy(alpha = 0.78f),
                                 )
                                 RollingNumberText(
                                     text = "${formatSec(secLeft)} left",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = theme.typography.monoFont,
+                                    ),
                                     color = heroFg,
                                 )
                             }
@@ -928,60 +1041,106 @@ private fun TimetableHeroCard(
                 }
             }
             nextClass != null && completedCount > 0 -> {
+                val parsed = CourseDisplay.parse(nextClass.courseName, nextClass.courseCode, nextClass.courseType)
                 val secUntil = (nextClass.startMinutes * 60 - nowSec).coerceAtLeast(0)
                 val totalGapSec = ((nextClass.startMinutes - (lastCompleted?.endMinutes ?: nextClass.startMinutes)) * 60)
                     .coerceAtLeast(1)
                 val remainingFrac = (secUntil.toFloat() / totalGapSec.toFloat()).coerceIn(0f, 1f)
+                val heroBg = when (style) {
+                    DesignStyle.NOTHING_OS -> colors.surface
+                    DesignStyle.ONE_UI -> colors.surfaceContainer
+                    DesignStyle.MATERIAL3 -> colors.surfaceContainerHigh
+                }
+                val accentColor = if (style == DesignStyle.NOTHING_OS) colors.onSurface else colors.primary
                 Surface(
                     onClick = { onTapTarget(nextClass) },
-                    shape = AppShapes.card,
-                    color = colors.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth().pressableScale(),
+                    shape = theme.shapes.card,
+                    color = heroBg,
+                    border = if (style == DesignStyle.NOTHING_OS) BorderStroke(1.dp, colors.outlineVariant) else null,
+                    modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .then(
+                                if (style == DesignStyle.NOTHING_OS) Modifier.heroWatermark(colors.onSurface.copy(alpha = 0.06f))
+                                else Modifier,
+                            )
+                            .padding(18.dp),
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(theme.shapes.iconContainer)
+                                    .background(if (style == DesignStyle.NOTHING_OS) Color.Transparent else colors.primaryContainer)
+                                    .then(
+                                        if (style == DesignStyle.NOTHING_OS) {
+                                            Modifier.border(1.dp, colors.outlineVariant, theme.shapes.iconContainer)
+                                        } else Modifier,
+                                    ),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Coffee,
+                                    contentDescription = null,
+                                    tint = if (style == DesignStyle.NOTHING_OS) colors.onSurface else colors.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (style == DesignStyle.NOTHING_OS) "BREAK" else "FREE TIME",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = theme.typography.monoFont,
+                                        letterSpacing = theme.typography.overlineTracking,
+                                    ),
+                                    color = colors.onSurfaceVariant,
+                                )
                                 RollingNumberText(
-                                    text = "Free for ${formatSec(secUntil)}",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.primary,
+                                    text = formatSec(secUntil),
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontFamily = theme.typography.displayFont,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = accentColor,
                                 )
                                 Text(
                                     text = buildString {
-                                        append("Next: ${nextClass.courseName} · ${nextClass.startTime}")
+                                        append("Next: ${parsed.name} · ${nextClass.startTime}")
                                         if (nextClass.formattedRoom.isNotEmpty()) append(" · ${nextClass.formattedRoom}")
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont),
                                     color = colors.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         PulseHeartbeatLine(
                             progress = remainingFrac,
-                            color = colors.primary,
+                            color = accentColor,
                             trackColor = colors.surfaceContainerHighest,
                         )
                     }
                 }
             }
             nextClass != null -> {
-                val theme = AppTheme.current
                 val parsed = CourseDisplay.parse(nextClass.courseName, nextClass.courseCode, nextClass.courseType)
+                val targetAtt = matchAttendance(nextClass, attendance)
                 val secUntil = (nextClass.startMinutes * 60 - nowSec).coerceAtLeast(0)
-                val accent = courseAccentColor(nextClass.courseCode, colors, isDark = true)
-                val heroBg = when (theme.style) {
-                    DesignStyle.NOTHING_OS -> theme.colors.onSurface
-                    DesignStyle.ONE_UI -> theme.colors.surfaceContainer
+                val accent = courseAccentColor(nextClass.courseCode, MaterialTheme.colorScheme, isDark = theme.isDark)
+                val heroBg = when (style) {
+                    DesignStyle.NOTHING_OS -> colors.onSurface
+                    DesignStyle.ONE_UI -> colors.surfaceContainer
                     DesignStyle.MATERIAL3 -> colors.primaryContainer
                 }
-                val heroFg = when (theme.style) {
-                    DesignStyle.NOTHING_OS -> theme.colors.background
-                    DesignStyle.ONE_UI -> theme.colors.onSurface
+                val heroFg = when (style) {
+                    DesignStyle.NOTHING_OS -> colors.background
+                    DesignStyle.ONE_UI -> colors.onSurface
                     DesignStyle.MATERIAL3 -> colors.onPrimaryContainer
                 }
                 Surface(
@@ -990,70 +1149,123 @@ private fun TimetableHeroCard(
                     color = heroBg,
                     modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .then(
-                                if (theme.style == DesignStyle.ONE_UI) Modifier
-                                else Modifier.heroWatermark(heroFg.copy(alpha = 0.11f)),
+                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        if (style == DesignStyle.ONE_UI) {
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .fillMaxHeight()
+                                    .background(colors.primary.copy(alpha = 0.7f)),
                             )
-                            .padding(20.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "UP NEXT",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = heroFg.copy(alpha = 0.78f),
-                                )
-                                RollingNumberText(
-                                    text = formatSec(secUntil),
-                                    style = MaterialTheme.typography.displayMedium,
-                                    color = heroFg,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = parsed.name,
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = heroFg,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = buildString {
-                                        append("${nextClass.startTime}–${nextClass.endTime}")
-                                        val fac = CourseDisplay.formatFacultySchool(nextClass.faculty)
-                                        if (fac.isNotBlank()) append(" · $fac")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = heroFg.copy(alpha = 0.8f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (nextClass.formattedRoom.isNotEmpty()) {
-                                Spacer(Modifier.width(12.dp))
-                                RoomTile(
-                                    room = nextClass.formattedRoom,
-                                    containerColor = when (theme.style) {
-                                        DesignStyle.NOTHING_OS -> Color.Transparent
-                                        DesignStyle.ONE_UI -> theme.colors.surfaceContainerHigh
-                                        DesignStyle.MATERIAL3 -> lerp(colors.primary, accent, 0.2f)
-                                    },
-                                    contentColor = when (theme.style) {
-                                        DesignStyle.NOTHING_OS -> heroFg
-                                        DesignStyle.ONE_UI -> theme.colors.onSurface
-                                        DesignStyle.MATERIAL3 -> colors.onPrimary
-                                    },
-                                    outlined = theme.style == DesignStyle.NOTHING_OS,
-                                )
-                            }
                         }
-                        Spacer(Modifier.height(12.dp))
-                        PulseHeartbeatLine(
-                            progress = 0.12f,
-                            color = if (theme.style == DesignStyle.ONE_UI) theme.colors.primary else heroFg,
-                            trackColor = heroFg.copy(alpha = 0.20f),
-                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(
+                                    when (style) {
+                                        DesignStyle.ONE_UI -> Modifier
+                                        DesignStyle.MATERIAL3 -> Modifier
+                                            .background(
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        heroBg,
+                                                        lerp(heroBg, accent, 0.14f),
+                                                    ),
+                                                ),
+                                            )
+                                            .heroWatermark(colors.primary.copy(alpha = 0.10f))
+                                        DesignStyle.NOTHING_OS -> Modifier.heroWatermark(heroFg.copy(alpha = 0.10f))
+                                    },
+                                )
+                                .padding(20.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "UP NEXT",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = theme.typography.monoFont,
+                                                letterSpacing = theme.typography.overlineTracking,
+                                            ),
+                                            color = if (style == DesignStyle.ONE_UI) colors.primary else heroFg.copy(alpha = 0.78f),
+                                        )
+                                        if (targetAtt != null && targetAtt.totalClasses > 0) {
+                                            Surface(
+                                                shape = if (style == DesignStyle.NOTHING_OS) RoundedCornerShape(4.dp) else theme.shapes.chip,
+                                                color = Color.Transparent,
+                                                border = BorderStroke(1.dp, heroFg.copy(alpha = 0.30f)),
+                                            ) {
+                                                Text(
+                                                    text = "${targetAtt.attendancePercentage.toInt()}%",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = theme.typography.monoFont,
+                                                    ),
+                                                    color = heroFg,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    RollingNumberText(
+                                        text = formatSec(secUntil),
+                                        style = MaterialTheme.typography.displayMedium.copy(
+                                            fontFamily = theme.typography.displayFont,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = heroFg,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = parsed.name,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = heroFg,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = buildString {
+                                            append("${nextClass.startTime}–${nextClass.endTime}")
+                                            val fac = CourseDisplay.formatFacultySchool(nextClass.faculty)
+                                            if (fac.isNotBlank()) append(" · $fac")
+                                        },
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont),
+                                        color = heroFg.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (nextClass.formattedRoom.isNotEmpty()) {
+                                    Spacer(Modifier.width(12.dp))
+                                    RoomTile(
+                                        room = nextClass.formattedRoom,
+                                        containerColor = when (style) {
+                                            DesignStyle.NOTHING_OS -> Color.Transparent
+                                            DesignStyle.ONE_UI -> colors.surfaceContainerHigh
+                                            DesignStyle.MATERIAL3 -> lerp(colors.primary, accent, 0.2f)
+                                        },
+                                        contentColor = when (style) {
+                                            DesignStyle.NOTHING_OS -> heroFg
+                                            DesignStyle.ONE_UI -> colors.onSurface
+                                            DesignStyle.MATERIAL3 -> colors.onPrimary
+                                        },
+                                        outlined = style == DesignStyle.NOTHING_OS,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            PulseHeartbeatLine(
+                                progress = 0.08f,
+                                color = if (style == DesignStyle.ONE_UI) colors.primary else heroFg,
+                                trackColor = heroFg.copy(alpha = 0.20f),
+                            )
+                        }
                     }
                 }
             }
@@ -1070,33 +1282,53 @@ private fun TimetableHeroCard(
                     }
                 }
                 Surface(
-                    shape = AppShapes.card,
-                    color = colors.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = theme.shapes.card,
+                    color = if (style == DesignStyle.NOTHING_OS) colors.surface else colors.surfaceContainer,
+                    border = if (style == DesignStyle.NOTHING_OS) BorderStroke(1.dp, colors.outlineVariant) else null,
+                    modifier = Modifier.fillMaxWidth().designCardBorder(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(18.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(AppShapes.expressiveBadge(12, 0.10f))
-                                .background(colors.primaryContainer),
+                                .size(48.dp)
+                                .clip(theme.shapes.badge)
+                                .background(if (style == DesignStyle.NOTHING_OS) Color.Transparent else colors.primaryContainer)
+                                .then(
+                                    if (style == DesignStyle.NOTHING_OS) {
+                                        Modifier.border(1.2.dp, colors.onSurface, theme.shapes.badge)
+                                    } else Modifier,
+                                ),
                         ) {
-                            Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Rounded.DoneAll,
+                                contentDescription = null,
+                                tint = if (style == DesignStyle.NOTHING_OS) colors.onSurface else colors.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column {
                             Text(
+                                text = if (style == DesignStyle.NOTHING_OS) "ALL DONE" else "DAY COMPLETE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = theme.typography.monoFont,
+                                    letterSpacing = theme.typography.overlineTracking,
+                                ),
+                                color = if (style == DesignStyle.NOTHING_OS) colors.onSurfaceVariant else colors.primary,
+                            )
+                            Text(
                                 text = if (todayClasses.isEmpty()) "No classes today" else "$completedCount of ${todayClasses.size} completed",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = colors.onSurface,
                             )
                             Text(
                                 text = nextDayLabel,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont),
                                 color = colors.onSurfaceVariant,
                             )
                         }
@@ -1207,6 +1439,7 @@ private fun RoomTile(
 @Composable
 private fun TimetableClassCard(
     item: TimetableClass,
+    attendance: AttendanceItem? = null,
     endTimeOverride: String = item.endTime,
     periodCount: Int = 1,
     isInHero: Boolean = false,
@@ -1220,17 +1453,29 @@ private fun TimetableClassCard(
 ) {
     val theme = AppTheme.current
     val colors = theme.colors
+    val style = theme.style
+    val isNothing = style == DesignStyle.NOTHING_OS
+    val isOneUi = style == DesignStyle.ONE_UI
     val parsed = CourseDisplay.parse(item.courseName, item.courseCode, item.courseType)
-    val accent = if (theme.style == DesignStyle.NOTHING_OS) {
+    val accent = if (isNothing) {
         colors.onSurface
     } else {
         courseAccentColor(item.courseCode, MaterialTheme.colorScheme, isDark)
     }
     val cardShape = theme.shapes.card
-    val fillColor = when {
-        theme.style == DesignStyle.NOTHING_OS && isOngoing -> colors.onSurface.copy(alpha = 0.06f)
-        theme.style == DesignStyle.NOTHING_OS -> colors.background
-        else -> Color.Transparent
+    val attPct = attendance?.takeIf { it.totalClasses > 0 }?.attendancePercentage
+    val attColor = when {
+        attPct == null -> colors.onSurfaceVariant
+        attPct < 75.0 -> colors.danger
+        attPct < 80.0 -> colors.caution
+        else -> colors.safe
+    }
+
+    val kindShort = when (parsed.kindLabel) {
+        "Lab" -> "LAB"
+        "Project" -> "PRJ"
+        "Soft Skill" -> "SS"
+        else -> "TH"
     }
 
     Surface(
@@ -1238,15 +1483,17 @@ private fun TimetableClassCard(
         shape = cardShape,
         color = when {
             isInHero -> Color.Transparent
-            theme.style == DesignStyle.NOTHING_OS -> colors.surface
-            isOngoing && theme.style == DesignStyle.MATERIAL3 -> colors.primaryContainer
+            isNothing && isOngoing -> colors.onSurface.copy(alpha = 0.06f)
+            isNothing -> colors.surface
+            isOngoing && style == DesignStyle.MATERIAL3 -> colors.primaryContainer
             isPast -> colors.surfaceContainerLow
             else -> colors.surfaceContainer
         },
         border = when {
-            isInHero -> BorderStroke(1.3.dp, if (theme.style == DesignStyle.NOTHING_OS) colors.live else colors.primary.copy(alpha = 0.55f))
-            theme.style == DesignStyle.NOTHING_OS -> BorderStroke(1.dp, colors.outlineVariant)
-            isUpNext && !isOngoing && theme.style == DesignStyle.MATERIAL3 -> BorderStroke(1.2.dp, colors.next.copy(alpha = 0.45f))
+            isInHero -> BorderStroke(1.3.dp, if (isNothing) colors.live else colors.primary.copy(alpha = 0.6f))
+            isNothing -> BorderStroke(1.dp, colors.outlineVariant)
+            isUpNext && !isOngoing && style == DesignStyle.MATERIAL3 -> BorderStroke(1.2.dp, colors.next.copy(alpha = 0.45f))
+            !theme.isDark -> BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.45f))
             else -> null
         },
         modifier = modifier.fillMaxWidth(),
@@ -1257,7 +1504,7 @@ private fun TimetableClassCard(
                 .drawBehind {
                     if (isOngoing && liveProgress > 0f) {
                         val fillW = (size.width * liveProgress).coerceAtLeast(1f)
-                        val tint = if (theme.style == DesignStyle.NOTHING_OS) {
+                        val tint = if (isNothing) {
                             colors.onSurface.copy(alpha = 0.06f)
                         } else {
                             colors.primary.copy(alpha = 0.14f)
@@ -1273,91 +1520,246 @@ private fun TimetableClassCard(
                             ),
                             size = Size(fillW, size.height),
                         )
-                    } else if (fillColor != Color.Transparent) {
-                        drawRect(color = fillColor)
                     }
                 },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
             ) {
-                Column(modifier = Modifier.width(50.dp)) {
+                // Time column
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.width(44.dp),
+                ) {
                     Text(
                         text = item.startTime,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (isOngoing && !isInHero && theme.style == DesignStyle.MATERIAL3) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = theme.typography.monoFont,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = when {
+                            isOngoing && !isInHero && style == DesignStyle.MATERIAL3 -> colors.onPrimaryContainer
+                            isPast -> colors.onSurfaceVariant
+                            else -> colors.onSurface
+                        },
+                        maxLines = 1,
                     )
                     Text(
                         text = endTimeOverride,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isOngoing && !isInHero && theme.style == DesignStyle.MATERIAL3) colors.onPrimaryContainer.copy(alpha = 0.75f) else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = theme.typography.monoFont,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = if (isOngoing && !isInHero && style == DesignStyle.MATERIAL3) {
+                            colors.onPrimaryContainer.copy(alpha = 0.72f)
+                        } else {
+                            colors.onSurfaceVariant
+                        },
+                        maxLines = 1,
                     )
                 }
-                if (theme.style != DesignStyle.NOTHING_OS) {
+
+                Spacer(Modifier.width(10.dp))
+
+                // Theme-specific vertical separator / accent bar
+                if (isNothing) {
+                    Canvas(
+                        modifier = Modifier
+                            .width(2.dp)
+                            .fillMaxHeight()
+                            .padding(vertical = 2.dp),
+                    ) {
+                        drawLine(
+                            color = if (isOngoing) colors.live else colors.outlineVariant,
+                            start = Offset(size.width / 2f, 0f),
+                            end = Offset(size.width / 2f, size.height),
+                            strokeWidth = 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f)),
+                        )
+                    }
+                } else {
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (isPast) accent.copy(alpha = 0.45f) else accent),
+                            .width(if (isOneUi) 3.dp else 4.dp)
+                            .fillMaxHeight()
+                            .padding(vertical = 2.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isPast) accent.copy(alpha = 0.38f) else accent),
                     )
-                    Spacer(Modifier.width(10.dp))
                 }
+
+                Spacer(Modifier.width(10.dp))
+
+                // Course details column
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(
                             text = parsed.code,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isOngoing && !isInHero && theme.style == DesignStyle.MATERIAL3) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = theme.typography.monoFont,
+                            ),
+                            color = if (isOngoing && !isInHero && style == DesignStyle.MATERIAL3) {
+                                colors.onPrimaryContainer.copy(alpha = 0.85f)
+                            } else {
+                                colors.onSurfaceVariant
+                            },
+                            maxLines = 1,
                         )
-                        if (periodCount > 1) {
-                            StatusChip(
-                                label = "×$periodCount",
-                                containerColor = colors.secondaryContainer,
-                                contentColor = colors.onSecondaryContainer,
+                        // LAB / TH micro-chip
+                        Surface(
+                            shape = if (isNothing) RoundedCornerShape(4.dp) else theme.shapes.chip,
+                            color = when {
+                                isNothing -> Color.Transparent
+                                parsed.kindLabel == "Lab" -> colors.secondaryContainer
+                                else -> colors.surfaceContainerHighest
+                            },
+                            border = if (isNothing) BorderStroke(0.8.dp, colors.outlineVariant) else null,
+                        ) {
+                            Text(
+                                text = kindShort,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = theme.typography.monoFont,
+                                ),
+                                color = when {
+                                    isNothing -> colors.onSurfaceVariant
+                                    parsed.kindLabel == "Lab" -> colors.onSecondaryContainer
+                                    else -> colors.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                             )
                         }
+                        if (periodCount > 1) {
+                            Surface(
+                                shape = if (isNothing) RoundedCornerShape(4.dp) else theme.shapes.chip,
+                                color = if (isNothing) colors.onSurface else colors.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "×$periodCount",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = theme.typography.monoFont,
+                                    ),
+                                    color = if (isNothing) colors.background else colors.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
                         if (isUpNext && !isInHero) {
-                            if (theme.style == DesignStyle.NOTHING_OS) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = Color.Transparent,
-                                    border = BorderStroke(1.dp, colors.onSurface),
-                                ) {
-                                    Text(
-                                        text = "NEXT",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onSurface,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                }
-                            } else {
-                                StatusChip(
-                                    label = "Up next",
-                                    containerColor = colors.safeContainer,
-                                    contentColor = colors.onSafeContainer,
+                            Surface(
+                                shape = if (isNothing) RoundedCornerShape(4.dp) else theme.shapes.chip,
+                                color = if (isNothing) Color.Transparent else colors.safeContainer,
+                                border = if (isNothing) BorderStroke(1.dp, colors.onSurface) else null,
+                            ) {
+                                Text(
+                                    text = if (isNothing) "NEXT" else "Next",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = theme.typography.monoFont,
+                                    ),
+                                    color = if (isNothing) colors.onSurface else colors.onSafeContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                 )
                             }
                         }
                     }
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = parsed.name,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isOngoing && !isInHero && theme.style == DesignStyle.MATERIAL3) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = if (isOneUi) theme.typography.bodyFont else MaterialTheme.typography.titleSmall.fontFamily,
+                        ),
+                        color = if (isOngoing && !isInHero && style == DesignStyle.MATERIAL3) {
+                            colors.onPrimaryContainer
+                        } else if (isPast) {
+                            colors.onSurfaceVariant
+                        } else {
+                            colors.onSurface
+                        },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (isInHero && item.formattedRoom.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = CourseDisplay.formatMetaLine(item.slot, item.formattedRoom),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = theme.typography.monoFont),
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                if (item.formattedRoom.isNotEmpty() && !isInHero) {
+
+                // Right column: Room pill + compact attendance indicator
+                if (!isInHero && (item.formattedRoom.isNotEmpty() || attPct != null)) {
                     Spacer(Modifier.width(8.dp))
-                    StatusChip(
-                        label = item.formattedRoom,
-                        containerColor = if (isOngoing && theme.style == DesignStyle.MATERIAL3) colors.primary else colors.surfaceContainerHighest,
-                        contentColor = if (isOngoing && theme.style == DesignStyle.MATERIAL3) colors.onPrimary else colors.onSurfaceVariant,
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        if (item.formattedRoom.isNotEmpty()) {
+                            Surface(
+                                shape = if (isNothing) RoundedCornerShape(6.dp) else theme.shapes.chip,
+                                color = when {
+                                    isNothing -> Color.Transparent
+                                    isOngoing && style == DesignStyle.MATERIAL3 -> colors.primary
+                                    else -> colors.surfaceContainerHighest
+                                },
+                                border = if (isNothing) BorderStroke(1.dp, colors.outlineVariant) else null,
+                            ) {
+                                Text(
+                                    text = item.formattedRoom,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = theme.typography.monoFont,
+                                    ),
+                                    color = if (isOngoing && style == DesignStyle.MATERIAL3) colors.onPrimary else colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        if (attPct != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (!isNothing) {
+                                    StatRing(
+                                        progress = (attPct / 100.0).toFloat(),
+                                        color = attColor,
+                                        trackColor = colors.surfaceContainerHighest,
+                                        size = 13.dp,
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                                Text(
+                                    text = "${attPct.toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = theme.typography.monoFont,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = attColor,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1371,8 +1773,9 @@ private fun ClassDetailSheetContent(
     onSimulateSkip: (String) -> Unit,
     onOpenCoursePage: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val sem = LocalSemanticColors.current
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val parsed = CourseDisplay.parse(cls.courseName, cls.courseCode, cls.courseType)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val room = cls.formattedRoom
@@ -1384,8 +1787,19 @@ private fun ClassDetailSheetContent(
             .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(text = cls.courseCode, style = MaterialTheme.typography.labelMedium, color = colors.primary)
-        Text(text = cls.courseName, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold))
+        Text(
+            text = if (theme.style == DesignStyle.NOTHING_OS) "// ${parsed.code} · ${parsed.kindLabel.uppercase()}" else "${parsed.code} · ${parsed.kindLabel}",
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = theme.typography.monoFont),
+            color = if (theme.style == DesignStyle.NOTHING_OS) colors.live else colors.primary,
+        )
+        Text(
+            text = parsed.name,
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = theme.typography.displayFont,
+            ),
+            color = colors.onSurface,
+        )
 
         // One UI Connected Bento Grid
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1394,12 +1808,13 @@ private fun ClassDetailSheetContent(
                 BentoInfoTile("Where", room.ifEmpty { "TBA" }, Modifier.weight(1f), connectedHorizontalShape(1, 2))
             }
             if (cls.faculty.isNotEmpty() || cls.slot.isNotEmpty()) {
+                val facClean = CourseDisplay.formatFacultySchool(cls.faculty)
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
-                    if (cls.faculty.isNotEmpty()) {
-                        BentoInfoTile("Faculty", cls.faculty, Modifier.weight(1f), connectedHorizontalShape(0, if (cls.slot.isNotEmpty()) 2 else 1))
+                    if (facClean.isNotEmpty()) {
+                        BentoInfoTile("Faculty", facClean, Modifier.weight(1f), connectedHorizontalShape(0, if (cls.slot.isNotEmpty()) 2 else 1))
                     }
                     if (cls.slot.isNotEmpty()) {
-                        BentoInfoTile("Slot", cls.slot, Modifier.weight(1f), connectedHorizontalShape(if (cls.faculty.isNotEmpty()) 1 else 0, if (cls.faculty.isNotEmpty()) 2 else 1))
+                        BentoInfoTile("Slot", cls.slot, Modifier.weight(1f), connectedHorizontalShape(if (facClean.isNotEmpty()) 1 else 0, if (facClean.isNotEmpty()) 2 else 1))
                     }
                 }
             }
@@ -1420,17 +1835,38 @@ private fun ClassDetailSheetContent(
                     )
                 }
             } else {
-                val tone = sem.forAttendance(attendance.attendancePercentage)
+                val attColor: Color
+                val attBg: Color
+                val attFg: Color
+                when {
+                    attendance.attendancePercentage < 75.0 -> {
+                        attColor = colors.danger
+                        attBg = colors.dangerContainer
+                        attFg = colors.onDangerContainer
+                    }
+                    attendance.attendancePercentage < 80.0 -> {
+                        attColor = colors.caution
+                        attBg = colors.cautionContainer
+                        attFg = colors.onCautionContainer
+                    }
+                    else -> {
+                        attColor = colors.safe
+                        attBg = colors.safeContainer
+                        attFg = colors.onSafeContainer
+                    }
+                }
                 val skipBudget = attendance.marginToBunk()
                 val msg = when {
                     attendance.attendancePercentage < 75.0 ->
                         "Attend ${attendance.classesNeededToReach()} more to reach 75%"
-                    skipBudget == 0 -> "At the limit · can't skip"
-                    else -> "Can skip $skipBudget more"
+                    skipBudget == 0 && attendance.attendancePercentage >= 80.0 -> "0 skips left"
+                    skipBudget == 0 -> "At the limit · 0 skips left"
+                    else -> "Can skip $skipBudget"
                 }
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = tone.container,
+                    shape = theme.shapes.card,
+                    color = if (theme.style == DesignStyle.NOTHING_OS) Color.Transparent else attBg,
+                    border = if (theme.style == DesignStyle.NOTHING_OS) BorderStroke(1.dp, attColor) else null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -1439,7 +1875,7 @@ private fun ClassDetailSheetContent(
                     ) {
                         StatRing(
                             progress = (attendance.attendancePercentage / 100.0).toFloat(),
-                            color = tone.color,
+                            color = attColor,
                             trackColor = colors.surface.copy(alpha = 0.35f),
                             size = 36.dp,
                             strokeWidth = 3.5.dp,
@@ -1448,13 +1884,13 @@ private fun ClassDetailSheetContent(
                         Column {
                             Text(
                                 text = "Attendance · ${"%.1f".format(attendance.attendancePercentage)}% (${attendance.attendedClasses}/${attendance.totalClasses})",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = tone.onContainer,
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = theme.typography.monoFont),
+                                color = if (theme.style == DesignStyle.NOTHING_OS) attColor else attFg,
                             )
                             Text(
                                 text = msg,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = tone.onContainer.copy(alpha = 0.85f),
+                                color = (if (theme.style == DesignStyle.NOTHING_OS) colors.onSurfaceVariant else attFg).copy(alpha = 0.85f),
                             )
                         }
                     }
@@ -1511,22 +1947,24 @@ private fun BentoInfoTile(
     modifier: Modifier = Modifier,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
 ) {
+    val theme = AppTheme.current
     Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = if (theme.style == DesignStyle.NOTHING_OS) RoundedCornerShape(10.dp) else shape,
+        color = if (theme.style == DesignStyle.NOTHING_OS) Color.Transparent else theme.colors.surfaceContainerHigh,
+        border = if (theme.style == DesignStyle.NOTHING_OS) BorderStroke(1.dp, theme.colors.outlineVariant) else null,
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = theme.typography.monoFont),
+                color = theme.colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = theme.colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
