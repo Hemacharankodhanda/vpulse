@@ -1239,8 +1239,6 @@ private fun TimelineClassRow(
     val colors = theme.colors
     val style = theme.style
     val isNothing = style == DesignStyle.NOTHING_OS
-    val spineColor = theme.courseSpineColor(block.code)
-    val minBlockHeight = maxOf(MIN_CLASS_HEIGHT.value, block.durationMinutes * DP_PER_MINUTE).dp
     val cardAlpha = if (block.status == BlockStatus.DONE) 0.5f else 1f
     val clipboard = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
@@ -1325,7 +1323,11 @@ private fun TimelineClassRow(
 
             // Time-proportional class card
             Box(modifier = Modifier.weight(1f)) {
-                val cardShape = theme.shapes.card
+                val cardShape = when (style) {
+                    DesignStyle.NOTHING_OS -> RoundedCornerShape(16.dp)
+                    DesignStyle.ONE_UI -> RoundedCornerShape(22.dp)
+                    DesignStyle.MATERIAL3 -> RoundedCornerShape(22.dp)
+                }
                 val liveProgress = nowMarker?.fraction ?: 0f
                 val cardBg = when {
                     isNothing -> colors.surface
@@ -1335,6 +1337,7 @@ private fun TimelineClassRow(
                     isNothing && block.status == BlockStatus.LIVE -> BorderStroke(1.dp, colors.live)
                     isNothing && block.status == BlockStatus.NEXT -> BorderStroke(1.dp, colors.onSurface)
                     isNothing -> BorderStroke(1.dp, colors.outlineVariant)
+                    block.status == BlockStatus.LIVE -> BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f))
                     !theme.isDark -> BorderStroke(0.75.dp, colors.outlineVariant.copy(alpha = 0.45f))
                     else -> null
                 }
@@ -1345,7 +1348,7 @@ private fun TimelineClassRow(
                     border = cardBorder,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = minBlockHeight)
+                        .defaultMinSize(minHeight = maxOf(62.dp, (block.durationMinutes * 1.0f).dp))
                         .alpha(cardAlpha)
                         .clip(cardShape)
                         .combinedClickable(
@@ -1363,22 +1366,12 @@ private fun TimelineClassRow(
                             .drawBehind {
                                 if (block.status == BlockStatus.LIVE && liveProgress > 0f) {
                                     val fillW = (size.width * liveProgress).coerceAtLeast(1f)
-                                    val tint = if (isNothing) colors.onSurface.copy(alpha = 0.08f) else colors.primary.copy(alpha = 0.12f)
-                                    drawRect(color = tint, size = Size(fillW, size.height))
-                                }
-                                // Split hairline for merged consecutive periods
-                                if (block.splitTimes.isNotEmpty()) {
-                                    val count = block.splitTimes.size + 1
-                                    for (s in 1 until count) {
-                                        val sy = size.height * (s.toFloat() / count.toFloat())
-                                        drawLine(
-                                            color = colors.outlineVariant.copy(alpha = 0.4f),
-                                            start = Offset(12.dp.toPx(), sy),
-                                            end = Offset(size.width - 12.dp.toPx(), sy),
-                                            strokeWidth = 1.dp.toPx(),
-                                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                                        )
+                                    val tint = if (isNothing) {
+                                        colors.onSurface.copy(alpha = 0.08f)
+                                    } else {
+                                        colors.primary.copy(alpha = 0.12f)
                                     }
+                                    drawRect(color = tint, size = Size(fillW, size.height))
                                 }
                             },
                     ) {
@@ -1386,20 +1379,12 @@ private fun TimelineClassRow(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(IntrinsicSize.Min)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
                         ) {
-                            // 4dp course-color spine
-                            Box(
-                                modifier = Modifier
-                                    .width(4.dp)
-                                    .fillMaxHeight()
-                                    .padding(vertical = 2.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (block.status == BlockStatus.LIVE && isNothing) colors.live else spineColor),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1418,7 +1403,7 @@ private fun TimelineClassRow(
                                                     letterSpacing = if (isNothing) 0.8.sp else 0.sp,
                                                 ),
                                                 color = if (isNothing) colors.onLive else colors.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                             )
                                         }
                                     }
@@ -1429,12 +1414,12 @@ private fun TimelineClassRow(
                                             letterSpacing = 0.sp,
                                         ),
                                         color = colors.onSurface,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
                                 }
-                                Spacer(Modifier.height(2.dp))
+                                Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = buildString {
                                         append("${block.code} · ${block.kind}")
@@ -1450,7 +1435,7 @@ private fun TimelineClassRow(
                                 )
                             }
                             if (block.room.isNotEmpty()) {
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(12.dp))
                                 RoomChip(room = block.room, highlighted = block.status == BlockStatus.LIVE)
                             }
                         }
