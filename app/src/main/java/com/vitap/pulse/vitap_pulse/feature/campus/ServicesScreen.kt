@@ -62,6 +62,7 @@ fun ServicesScreen(
     onOpenCoursePage: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenService: (CampusServiceType) -> Unit,
+    onOpenProfile: () -> Unit,
 ) {
     val designStyle = AppTheme.current.style
     val colors = MaterialTheme.colorScheme
@@ -403,6 +404,24 @@ fun ServicesScreen(
                     onClick = { onOpenService(CampusServiceType.CALENDAR) },
                 )
             }
+            }
+
+            item(key = "account_label") {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "ACCOUNT & APPEARANCE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+
+            item(key = "profile_appearance_wide") {
+                WideServiceTile(
+                    title = "Profile & Appearance",
+                    subtitle = "Semester, design style, theme & sign out",
+                    icon = Icons.Rounded.Person,
+                    onClick = onOpenProfile,
+                )
             }
         }
     }

@@ -130,23 +130,6 @@ fun TimetableScreen(
                             }
                         },
                     )
-                    Surface(
-                        onClick = onOpenProfile,
-                        shape = Clover4,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .pressableScale(0.92f),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Rounded.Person,
-                                contentDescription = "Profile",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
                 }
             },
         )

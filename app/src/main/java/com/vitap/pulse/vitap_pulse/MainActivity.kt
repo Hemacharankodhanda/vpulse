@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenCoursePage = { destination = AppDestination.CoursePage },
                                         onOpenDownloads = { destination = AppDestination.Downloads },
                                         onOpenService = { type -> destination = AppDestination.CampusService(type) },
+                                        onOpenProfile = { destination = AppDestination.Profile },
                                     )
                                 },
                             )
