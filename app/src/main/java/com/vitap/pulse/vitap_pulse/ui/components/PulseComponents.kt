@@ -69,14 +69,15 @@ fun ScreenHeader(
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val style = LocalDesignStyle.current
-    val vPad = if (style == DesignStyle.ONE_UI) 22.dp else 14.dp
+    val topPad = if (style == DesignStyle.ONE_UI) 20.dp else 12.dp
+    val bottomPad = if (style == DesignStyle.ONE_UI) 14.dp else 10.dp
     val displayTitle = if (style == DesignStyle.NOTHING_OS) title.uppercase() else title
     val displayOverline = if (style == DesignStyle.NOTHING_OS) "// ${overline.uppercase()}" else overline.uppercase()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = vPad),
+            .padding(start = 20.dp, end = 20.dp, top = topPad, bottom = bottomPad),
     ) {
         if (leading != null) {
             Row(
@@ -165,7 +166,7 @@ fun RoundedIconButton(
     } else Modifier
     FilledTonalIconButton(
         onClick = onClick,
-        modifier = modifier.size(40.dp).then(borderMod),
+        modifier = modifier.size(44.dp).then(borderMod),
         shape = btnShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = containerColor,

@@ -255,7 +255,7 @@ private fun SlidingPillFloatingNavBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(nav.height)
-                    .padding(horizontal = nav.innerHorizontalPadding, vertical = 8.dp)
+                    .padding(horizontal = nav.innerHorizontalPadding, vertical = 6.dp)
                     .onSizeChanged { trackWidthPx = it.width },
             ) {
                 if (trackWidthPx > 0 && style != DesignStyle.NOTHING_OS) {

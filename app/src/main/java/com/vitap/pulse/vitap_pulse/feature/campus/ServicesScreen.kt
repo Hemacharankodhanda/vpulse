@@ -266,7 +266,7 @@ fun ServicesScreen(
                 } else {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                     ) {
                         BentoServiceTile(
                             title = "Course Page",
@@ -274,7 +274,7 @@ fun ServicesScreen(
                             icon = Icons.Rounded.MenuBook,
                             shape = connectedHorizontalShape(0, 2),
                             onClick = onOpenCoursePage,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         BentoServiceTile(
                             title = "Downloads",
@@ -282,7 +282,7 @@ fun ServicesScreen(
                             icon = Icons.Rounded.FolderCopy,
                             shape = connectedHorizontalShape(1, 2),
                             onClick = onOpenDownloads,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
                 }
@@ -322,7 +322,7 @@ fun ServicesScreen(
                 } else {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                     ) {
                         BentoServiceTile(
                             title = "Outings",
@@ -330,7 +330,7 @@ fun ServicesScreen(
                             icon = Icons.Rounded.DirectionsBus,
                             shape = connectedHorizontalShape(0, 2),
                             onClick = { onOpenService(CampusServiceType.OUTINGS) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         BentoServiceTile(
                             title = "Biometric",
@@ -338,7 +338,7 @@ fun ServicesScreen(
                             icon = Icons.Rounded.Fingerprint,
                             shape = connectedHorizontalShape(1, 2),
                             onClick = { onOpenService(CampusServiceType.BIOMETRIC) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
                 }
@@ -352,7 +352,7 @@ fun ServicesScreen(
                 val dueSub = pluralStringResource(R.plurals.due_count, dueCount, dueCount)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                 ) {
                     BentoServiceTile(
                         title = "Finance",
@@ -360,7 +360,7 @@ fun ServicesScreen(
                         icon = Icons.Rounded.AccountBalanceWallet,
                         shape = connectedHorizontalShape(0, 2),
                         onClick = { onOpenService(CampusServiceType.FINANCE) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                     BentoServiceTile(
                         title = "Tasks",
@@ -368,7 +368,7 @@ fun ServicesScreen(
                         icon = Icons.Rounded.Assignment,
                         shape = connectedHorizontalShape(1, 2),
                         onClick = { onOpenService(CampusServiceType.TASKS) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
             }
@@ -376,7 +376,7 @@ fun ServicesScreen(
             item(key = "campus_row_3") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                 ) {
                     BentoServiceTile(
                         title = "Faculty",
@@ -384,7 +384,7 @@ fun ServicesScreen(
                         icon = Icons.Rounded.Groups,
                         shape = connectedHorizontalShape(0, 2),
                         onClick = { onOpenService(CampusServiceType.FACULTY) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                     BentoServiceTile(
                         title = "Mentor",
@@ -392,7 +392,7 @@ fun ServicesScreen(
                         icon = Icons.Rounded.PersonPin,
                         shape = connectedHorizontalShape(1, 2),
                         onClick = { onOpenService(CampusServiceType.MENTOR) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
             }
@@ -427,7 +427,7 @@ fun ServicesScreen(
                 } else {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                     ) {
                         BentoServiceTile(
                             title = "Profile",
@@ -435,7 +435,7 @@ fun ServicesScreen(
                             icon = Icons.Rounded.Person,
                             shape = connectedHorizontalShape(0, 2),
                             onClick = onOpenProfile,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         BentoServiceTile(
                             title = "Appearance",
@@ -443,7 +443,7 @@ fun ServicesScreen(
                             icon = Icons.Rounded.Palette,
                             shape = connectedHorizontalShape(1, 2),
                             onClick = onOpenAppearance,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
                 }

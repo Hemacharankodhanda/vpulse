@@ -318,7 +318,7 @@ fun TimetableScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 3.dp)
+                                            .height(IntrinsicSize.Min)
                                             .animateItem(),
                                     ) {
                                         TimelineNodeRail(
@@ -339,6 +339,7 @@ fun TimetableScreen(
                                             isDark = isDark,
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .padding(vertical = 3.dp)
                                                 .pressableScale(0.98f),
                                             onClick = {
                                                 selectedClassForSheet = item to matchAttendance(item, attendance)
@@ -475,7 +476,7 @@ private fun TimelineNodeRail(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .width(24.dp)
-            .height(84.dp),
+            .fillMaxHeight(),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
@@ -834,12 +835,12 @@ private fun TimetableHeroCard(
                     contentColor = heroFg,
                     modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                         if (theme.style == DesignStyle.ONE_UI) {
                             Box(
                                 modifier = Modifier
                                     .width(4.dp)
-                                    .height(148.dp)
+                                    .fillMaxHeight()
                                     .background(theme.colors.primary),
                             )
                         }
@@ -1170,29 +1171,32 @@ private fun RoomTile(
             color = containerColor,
             contentColor = contentColor,
             border = if (outlined) BorderStroke(1.5.dp, contentColor) else null,
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 64.dp),
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 if (parts.size >= 2) {
                     Text(
                         text = parts[0],
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = contentColor.copy(alpha = 0.85f),
+                        maxLines = 1,
                     )
                     Text(
                         text = parts[1],
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = contentColor,
+                        maxLines = 1,
                     )
                 } else {
                     Text(
                         text = room,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = contentColor,
+                        maxLines = 1,
                     )
                 }
             }
