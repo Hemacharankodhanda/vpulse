@@ -1,14 +1,17 @@
 package com.vitap.pulse.vitap_pulse.feature.attendance
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -18,8 +21,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -49,6 +54,7 @@ import com.vitap.pulse.vitap_pulse.ui.components.*
 import com.vitap.pulse.vitap_pulse.ui.theme.LocalSemanticColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -754,68 +760,401 @@ private fun AttendanceDetailSheet(
                 Text("No register records found", color = colors.onSurfaceVariant)
             }
         } else {
-            val grouped = remember(records) {
-                records.groupBy { monthHeaderFor(it.date) }
+            var showCalendar by remember { mutableStateOf(true) }
+            Spacer(Modifier.height(10.dp))
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = showCalendar,
+                    onClick = { showCalendar = true },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Calendar") },
+                )
+                SegmentedButton(
+                    selected = !showCalendar,
+                    onClick = { showCalendar = false },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    icon = { Icon(Icons.Rounded.FormatListBulleted, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("List") },
+                )
             }
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = 28.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                grouped.forEach { (month, recs) ->
-                    stickyHeader(key = "hdr_$month") {
-                        Surface(
-                            color = colors.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = month.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
+            Spacer(Modifier.height(10.dp))
+
+            AnimatedContent(
+                targetState = showCalendar,
+                transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) },
+                label = "registerViewMode",
+                modifier = Modifier.weight(1f),
+            ) { isCalendar ->
+                if (isCalendar) {
+                    AttendanceCalendarView(records = records)
+                } else {
+                    val grouped = remember(records) {
+                        records.groupBy { monthHeaderFor(it.date) }
                     }
-                    itemsIndexed(recs) { idx, rec ->
-                        val statusColor = when {
-                            rec.isPresent -> sem.safe
-                            rec.isOnDuty -> sem.caution
-                            else -> sem.danger
-                        }
-                        Surface(
-                            shape = groupedItemShape(idx, recs.size),
-                            color = colors.surfaceContainerHigh,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = if (idx < recs.lastIndex) 2.dp else 8.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                            ) {
-                                Text(
-                                    text = formatRegisterDate(rec.date),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                    modifier = Modifier.width(88.dp),
-                                )
-                                Text(
-                                    text = formatRegisterTime(rec.dayTime, rec.slot),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                StatusChip(
-                                    label = rec.status.ifBlank { if (rec.isPresent) "Present" else "Absent" },
-                                    containerColor = statusColor.copy(alpha = 0.16f),
-                                    contentColor = statusColor,
-                                )
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 28.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        grouped.forEach { (month, recs) ->
+                            stickyHeader(key = "hdr_$month") {
+                                Surface(
+                                    color = colors.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = month.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                    )
+                                }
+                            }
+                            itemsIndexed(recs) { idx, rec ->
+                                val statusColor = when {
+                                    rec.isPresent -> sem.safe
+                                    rec.isOnDuty -> sem.caution
+                                    else -> sem.danger
+                                }
+                                Surface(
+                                    shape = groupedItemShape(idx, recs.size),
+                                    color = colors.surfaceContainerHigh,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = if (idx < recs.lastIndex) 2.dp else 8.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    ) {
+                                        Text(
+                                            text = formatRegisterDate(rec.date),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                            modifier = Modifier.width(88.dp),
+                                        )
+                                        Text(
+                                            text = formatRegisterTime(rec.dayTime, rec.slot),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        StatusChip(
+                                            label = rec.status.ifBlank { if (rec.isPresent) "Present" else "Absent" },
+                                            containerColor = statusColor.copy(alpha = 0.16f),
+                                            contentColor = statusColor,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AttendanceCalendarView(records: List<AttendanceDetailRecord>) {
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val isNothing = theme.style == DesignStyle.NOTHING_OS
+
+    val byDate = remember(records) {
+        records.mapNotNull { rec ->
+            val d = parseRegisterDate(rec.date) ?: return@mapNotNull null
+            d to rec
+        }.groupBy({ it.first }, { it.second })
+    }
+
+    val months = remember(byDate) {
+        val list = byDate.keys.map { YearMonth.from(it) }.distinct().sorted()
+        if (list.isNotEmpty()) list else listOf(YearMonth.now())
+    }
+
+    var currentMonth by remember(months) { mutableStateOf(months.last()) }
+    var selectedDate by remember(byDate) { mutableStateOf(byDate.keys.maxOrNull()) }
+
+    val monthRecords = remember(byDate, currentMonth) {
+        byDate.filterKeys { YearMonth.from(it) == currentMonth }.values.flatten()
+    }
+    val presentCount = monthRecords.count { it.isPresent }
+    val absentCount = monthRecords.count { !it.isPresent && !it.isOnDuty }
+    val odCount = monthRecords.count { it.isOnDuty }
+
+    val firstOfMonth = currentMonth.atDay(1)
+    val startOffset = (firstOfMonth.dayOfWeek.value - 1).coerceIn(0, 6) // Mon = 0
+    val daysInMonth = currentMonth.lengthOfMonth()
+    val totalCells = ((startOffset + daysInMonth + 6) / 7) * 7
+    val weeks = totalCells / 7
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // Month header + stats pill
+        Surface(
+            shape = theme.shapes.card,
+            color = if (isNothing) Color.Transparent else colors.surfaceContainerHigh,
+            border = if (isNothing) BorderStroke(1.dp, colors.outlineVariant) else null,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    IconButton(
+                        onClick = { currentMonth = currentMonth.minusMonths(1) },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month", tint = colors.onSurface)
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = theme.typography.displayFont,
+                            ),
+                            color = colors.onSurface,
+                        )
+                        if (monthRecords.isNotEmpty()) {
+                            Text(
+                                text = buildString {
+                                    append("${presentCount}P")
+                                    if (absentCount > 0) append(" · ${absentCount}A")
+                                    if (odCount > 0) append(" · ${odCount}OD")
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = theme.typography.monoFont),
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { currentMonth = currentMonth.plusMonths(1) },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month", tint = colors.onSurface)
+                    }
+                }
+
+                // Weekday headers
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf("M", "T", "W", "T", "F", "S", "S").forEach { d ->
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = d,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = theme.typography.monoFont,
+                                ),
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Calendar grid
+                for (w in 0 until weeks) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        for (dow in 0 until 7) {
+                            val cellIndex = w * 7 + dow
+                            val dayNum = cellIndex - startOffset + 1
+                            if (dayNum in 1..daysInMonth) {
+                                val date = currentMonth.atDay(dayNum)
+                                val dayRecs = byDate[date].orEmpty()
+                                val hasRecs = dayRecs.isNotEmpty()
+                                val hasAbsent = dayRecs.any { !it.isPresent && !it.isOnDuty }
+                                val hasOd = dayRecs.any { it.isOnDuty }
+                                val allPresent = hasRecs && dayRecs.all { it.isPresent }
+                                val isSelected = date == selectedDate
+                                val isToday = date == LocalDate.now()
+
+                                val cellBg = when {
+                                    !hasRecs -> Color.Transparent
+                                    isNothing && hasAbsent -> colors.danger
+                                    isNothing && allPresent -> colors.onSurface
+                                    isNothing -> Color.Transparent
+                                    hasAbsent && allPresent.not() && dayRecs.any { it.isPresent } -> colors.cautionContainer
+                                    hasAbsent -> colors.dangerContainer
+                                    hasOd -> colors.cautionContainer
+                                    else -> colors.safeContainer
+                                }
+                                val cellFg = when {
+                                    !hasRecs -> colors.onSurfaceVariant.copy(alpha = 0.55f)
+                                    isNothing && hasAbsent -> colors.onLive
+                                    isNothing && allPresent -> colors.background
+                                    isNothing -> colors.onSurface
+                                    hasAbsent && dayRecs.any { it.isPresent } -> colors.onCautionContainer
+                                    hasAbsent -> colors.onDangerContainer
+                                    hasOd -> colors.onCautionContainer
+                                    else -> colors.onSafeContainer
+                                }
+                                val cellShape = if (isNothing) RoundedCornerShape(10.dp) else CircleShape
+
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .clip(cellShape)
+                                        .background(cellBg)
+                                        .then(
+                                            when {
+                                                isSelected -> Modifier.border(
+                                                    width = 2.dp,
+                                                    color = if (isNothing) colors.live else colors.primary,
+                                                    shape = cellShape,
+                                                )
+                                                isNothing && hasRecs && !hasAbsent && !allPresent -> Modifier.border(
+                                                    width = 1.2.dp,
+                                                    color = colors.onSurface,
+                                                    shape = cellShape,
+                                                )
+                                                isToday -> Modifier.border(
+                                                    width = 1.dp,
+                                                    color = colors.outlineVariant,
+                                                    shape = cellShape,
+                                                )
+                                                else -> Modifier
+                                            },
+                                        )
+                                        .clickable(enabled = hasRecs) { selectedDate = date },
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Text(
+                                            text = dayNum.toString(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (hasRecs || isToday) FontWeight.Bold else FontWeight.Normal,
+                                                fontFamily = theme.typography.monoFont,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = cellFg,
+                                            maxLines = 1,
+                                        )
+                                        if (dayRecs.size > 1) {
+                                            Spacer(Modifier.height(1.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                dayRecs.take(3).forEach { r ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(3.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                when {
+                                                                    r.isPresent -> cellFg
+                                                                    r.isOnDuty -> colors.caution
+                                                                    else -> colors.danger
+                                                                },
+                                                            ),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                            }
+                        }
+                    }
+                }
+
+                // Legend
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                ) {
+                    CalendarLegendDot(if (isNothing) colors.onSurface else colors.safe, "Present")
+                    CalendarLegendDot(colors.danger, "Absent")
+                    CalendarLegendDot(if (isNothing) colors.outlineVariant else colors.caution, "OD / Mixed")
+                }
+            }
+        }
+
+        // Selected day's register rows
+        val dayRecords = selectedDate?.let { byDate[it] }.orEmpty()
+        if (selectedDate != null && dayRecords.isNotEmpty()) {
+            Text(
+                text = selectedDate!!.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.US)).uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = theme.typography.monoFont,
+                    letterSpacing = theme.typography.overlineTracking,
+                ),
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                dayRecords.forEachIndexed { idx, rec ->
+                    val statusColor = when {
+                        rec.isPresent -> colors.safe
+                        rec.isOnDuty -> colors.caution
+                        else -> colors.danger
+                    }
+                    Surface(
+                        shape = groupedItemShape(idx, dayRecords.size),
+                        color = colors.surfaceContainerHigh,
+                        border = if (isNothing) BorderStroke(1.dp, colors.outlineVariant) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = formatRegisterTime(rec.dayTime, rec.slot),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = theme.typography.monoFont,
+                                ),
+                                color = colors.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StatusChip(
+                                label = rec.status.ifBlank { if (rec.isPresent) "Present" else "Absent" },
+                                containerColor = if (isNothing) Color.Transparent else statusColor.copy(alpha = 0.16f),
+                                contentColor = statusColor,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarLegendDot(color: Color, label: String) {
+    val theme = AppTheme.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = theme.typography.monoFont),
+            color = theme.colors.onSurfaceVariant,
+        )
     }
 }
 
