@@ -207,6 +207,9 @@ class TimetableDayModelTest {
         )
         assertTrue(model.glance is GlanceState.Holiday)
         assertEquals("Winter Vacation", (model.glance as GlanceState.Holiday).title)
-        assertTrue(model.items.isEmpty())
+        val classes = model.items.filterIsInstance<ClassBlock>()
+        assertEquals(6, classes.size)
+        assertTrue(classes.all { it.status == BlockStatus.UPCOMING })
+        assertNull(model.nowMarker)
     }
 }

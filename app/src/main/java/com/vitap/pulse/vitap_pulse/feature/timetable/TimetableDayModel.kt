@@ -134,38 +134,33 @@ fun buildDayModel(
     nextDaySummary: Pair<String, String>? = null,
 ): DayModel {
     val holidayEvent = calendarEvents.firstOrNull { it.isHoliday }
+    val isHoliday = holidayEvent != null
     val timeLabel = "${now.hour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
-
-    if (holidayEvent != null) {
-        val cleanTitle = holidayEvent.description
-            .ifBlank { holidayEvent.eventType }
+    val holidayTitle = holidayEvent?.let { ev ->
+        ev.description
+            .ifBlank { ev.eventType }
             .replace(Regex("""^Holiday\s*-\s*General\s*\(Semester\)\s*-\s*""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""^Holiday\s*-\s*""", RegexOption.IGNORE_CASE), "")
             .trim()
             .ifBlank { "Holiday" }
-        return DayModel(
-            items = emptyList(),
-            glance = GlanceState.Holiday(
-                title = cleanTitle,
-                nextDayLabel = nextDaySummary?.first,
-                nextClassTime = nextDaySummary?.second,
-            ),
-            nowMarker = null,
-            classCount = 0,
-            totalPeriods = 0,
-            dayStartTime = null,
-            dayEndTime = null,
-        )
     }
 
     if (periods.isEmpty()) {
         return DayModel(
             items = emptyList(),
-            glance = GlanceState.NoClasses(
-                dayName = dayName,
-                nextDayLabel = nextDaySummary?.first,
-                nextClassTime = nextDaySummary?.second,
-            ),
+            glance = if (isHoliday && holidayTitle != null) {
+                GlanceState.Holiday(
+                    title = holidayTitle,
+                    nextDayLabel = nextDaySummary?.first,
+                    nextClassTime = nextDaySummary?.second,
+                )
+            } else {
+                GlanceState.NoClasses(
+                    dayName = dayName,
+                    nextDayLabel = nextDaySummary?.first,
+                    nextClassTime = nextDaySummary?.second,
+                )
+            },
             nowMarker = null,
             classCount = 0,
             totalPeriods = 0,
@@ -229,9 +224,9 @@ fun buildDayModel(
         }
     }
 
-    // Step 2: Determine status per block when viewing today.
+    // Step 2: Determine status per block when viewing a regular (non-holiday) today.
     var nextIndex = -1
-    if (isToday) {
+    if (isToday && !isHoliday) {
         for (i in merged.indices) {
             val b = merged[i]
             val isLive = nowMin in b.startMinutes until b.endMinutes
@@ -244,7 +239,7 @@ fun buildDayModel(
 
     val blocks = merged.mapIndexed { idx, b ->
         val status = when {
-            !isToday -> BlockStatus.UPCOMING
+            !isToday || isHoliday -> BlockStatus.UPCOMING
             nowMin in b.startMinutes until b.endMinutes -> BlockStatus.LIVE
             nowMin >= b.endMinutes -> BlockStatus.DONE
             idx == nextIndex -> BlockStatus.NEXT
@@ -290,8 +285,8 @@ fun buildDayModel(
         }
     }
 
-    // Step 4: Compute NowMarker (item index + fraction 0..1 inside that item).
-    val nowMarker = if (isToday) {
+    // Step 4: Compute NowMarker (hidden on holidays and non-today tabs).
+    val nowMarker = if (isToday && !isHoliday) {
         val liveIdx = items.indexOfFirst { it is ClassBlock && nowMin in it.startMinutes until it.endMinutes }
         val gapIdx = if (liveIdx == -1) {
             items.indexOfFirst { it is GapBlock && nowMin in it.startMinutes until it.endMinutes }
@@ -310,6 +305,11 @@ fun buildDayModel(
     val nextBlock = blocks.firstOrNull { it.status == BlockStatus.NEXT }
     val doneCount = blocks.count { it.status == BlockStatus.DONE }
     val glance = when {
+        isHoliday && holidayTitle != null -> GlanceState.Holiday(
+            title = holidayTitle,
+            nextDayLabel = nextDaySummary?.first,
+            nextClassTime = nextDaySummary?.second,
+        )
         !isToday -> GlanceState.BeforeFirstClass(
             next = blocks.first(),
             secondsUntil = 0,
