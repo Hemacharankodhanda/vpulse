@@ -87,7 +87,7 @@ class PulseRepository(
         _selectedSemester.value?.let { sem ->
             prefs.getDashboardCache(sem.id)?.let { _dashboard.value = UiState.Data(it) }
             prefs.getCampusCache(sem.id)?.let { cached ->
-                val withFaculty = if (cached.facultyList.isEmpty()) {
+                val withFaculty = if (cached.facultyList.none { it.name.isNotBlank() }) {
                     cached.copy(facultyList = loadStaticFacultyList())
                 } else cached
                 _campus.value = UiState.Data(withFaculty)
