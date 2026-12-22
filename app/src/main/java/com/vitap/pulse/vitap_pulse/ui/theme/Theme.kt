@@ -402,10 +402,19 @@ fun VitapPulseTheme(
     val semantic = SemanticColors.fromColorScheme(colorScheme, darkTheme)
     val typography = if (style == DesignStyle.NOTHING_OS) NothingTypography else PulseTypography
     val shapes = shapesForDesignStyle(style)
+    val reducedMotion = com.vitap.pulse.vitap_pulse.ui.components.rememberReducedMotion()
+    val appTheme = AppTheme.build(
+        style = style,
+        isDark = darkTheme,
+        scheme = colorScheme,
+        semantic = semantic,
+        reducedMotion = reducedMotion,
+    )
 
     CompositionLocalProvider(
         LocalSemanticColors provides semantic,
         LocalDesignStyle provides style,
+        LocalAppTheme provides appTheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -60,8 +61,11 @@ import com.vitap.pulse.vitap_pulse.core.model.TimetableClass
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
 import com.vitap.pulse.vitap_pulse.ui.components.*
+import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 import com.vitap.pulse.vitap_pulse.ui.theme.LocalSemanticColors
 import com.vitap.pulse.vitap_pulse.ui.theme.courseAccentColor
+import com.vitap.pulse.vitap_pulse.ui.navigation.LocalNavBottomPadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -267,9 +271,9 @@ fun TimetableScreen(
                                 start = 16.dp,
                                 end = 20.dp,
                                 top = 4.dp,
-                                bottom = 112.dp,
+                                bottom = LocalNavBottomPadding.current,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             if (isTodayTab) {
@@ -340,6 +344,7 @@ fun TimetableScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .padding(vertical = 3.dp)
                                             .animateItem(),
                                     ) {
                                         TimelineNodeRail(
@@ -474,35 +479,42 @@ private fun TimelineNodeRail(
     showTopLine: Boolean,
     showBottomLine: Boolean,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val pulseTransition = rememberInfiniteTransition(label = "nodePulse")
-    val pulseProgress by pulseTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "pulse",
-    )
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val reducedMotion = theme.motion.reducedMotion
+    val pulseProgress = if (state == NodeState.NOW && !reducedMotion) {
+        val pulseTransition = rememberInfiniteTransition(label = "nodePulse")
+        pulseTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "pulse",
+        ).value
+    } else 0f
+
+    val activeNodeColor = if (theme.style == DesignStyle.NOTHING_OS) colors.live else colors.primary
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .width(24.dp)
-            .height(78.dp),
+            .height(84.dp),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val lineDoneColor = colors.primary
-            val lineLaterColor = colors.outlineVariant.copy(alpha = 0.45f)
+            val lineDoneColor = if (theme.style == DesignStyle.NOTHING_OS) colors.onSurface else colors.primary
+            val lineLaterColor = colors.outlineVariant.copy(alpha = 0.5f)
+            val overlap = 4.dp.toPx()
 
             if (showTopLine) {
                 drawLine(
                     color = if (state == NodeState.DONE || state == NodeState.NOW) lineDoneColor else lineLaterColor,
-                    start = Offset(cx, 0f),
-                    end = Offset(cx, cy - 9.dp.toPx()),
+                    start = Offset(cx, -overlap),
+                    end = Offset(cx, cy - 8.dp.toPx()),
                     strokeWidth = 2.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
@@ -510,8 +522,8 @@ private fun TimelineNodeRail(
             if (showBottomLine) {
                 drawLine(
                     color = if (state == NodeState.DONE) lineDoneColor else lineLaterColor,
-                    start = Offset(cx, cy + 9.dp.toPx()),
-                    end = Offset(cx, size.height),
+                    start = Offset(cx, cy + 8.dp.toPx()),
+                    end = Offset(cx, size.height + overlap),
                     strokeWidth = 2.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
@@ -519,34 +531,36 @@ private fun TimelineNodeRail(
 
             when (state) {
                 NodeState.DONE -> {
-                    drawCircle(color = colors.primary, radius = 6.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = lineDoneColor, radius = 5.5.dp.toPx(), center = Offset(cx, cy))
                 }
                 NodeState.NOW -> {
-                    val rippleRadius = (7.dp + 7.dp * pulseProgress).toPx()
-                    drawCircle(
-                        color = colors.primary.copy(alpha = (1f - pulseProgress) * 0.45f),
-                        radius = rippleRadius,
-                        center = Offset(cx, cy),
-                    )
-                    drawCircle(color = colors.primary, radius = 7.dp.toPx(), center = Offset(cx, cy))
-                    drawCircle(color = colors.onPrimary, radius = 2.5.dp.toPx(), center = Offset(cx, cy))
+                    if (!reducedMotion) {
+                        val rippleRadius = (7.dp + 7.dp * pulseProgress).toPx()
+                        drawCircle(
+                            color = activeNodeColor.copy(alpha = (1f - pulseProgress) * 0.45f),
+                            radius = rippleRadius,
+                            center = Offset(cx, cy),
+                        )
+                    }
+                    drawCircle(color = activeNodeColor, radius = 6.5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = colors.onLive, radius = 2.2.dp.toPx(), center = Offset(cx, cy))
                 }
                 NodeState.NEXT -> {
-                    drawCircle(color = colors.surface, radius = 6.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = colors.surface, radius = 5.5.dp.toPx(), center = Offset(cx, cy))
                     drawCircle(
-                        color = colors.primary,
-                        radius = 6.dp.toPx(),
+                        color = activeNodeColor,
+                        radius = 5.5.dp.toPx(),
                         center = Offset(cx, cy),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.8.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.6.dp.toPx()),
                     )
                 }
                 NodeState.LATER -> {
-                    drawCircle(color = colors.surface, radius = 5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = colors.surface, radius = 4.5.dp.toPx(), center = Offset(cx, cy))
                     drawCircle(
                         color = colors.outlineVariant,
-                        radius = 5.dp.toPx(),
+                        radius = 4.5.dp.toPx(),
                         center = Offset(cx, cy),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()),
                     )
                 }
             }
@@ -632,8 +646,15 @@ private fun DayStrip(
                 val date = startOfWeek.plusDays(i.toLong())
                 val isSelected = i == selectedDayIndex
                 val isToday = i == todayIndex
+                val theme = AppTheme.current
+                val pillTarget = when {
+                    isSelected && theme.style == DesignStyle.NOTHING_OS -> theme.colors.onSurface
+                    isSelected -> colors.primaryContainer
+                    else -> Color.Transparent
+                }
+                val selectedTextColor = if (theme.style == DesignStyle.NOTHING_OS) theme.colors.background else colors.onPrimaryContainer
                 val pillColor by animateColorAsState(
-                    targetValue = if (isSelected) colors.primaryContainer else Color.Transparent,
+                    targetValue = pillTarget,
                     animationSpec = tween(200),
                     label = "dayPillBg",
                 )
@@ -646,7 +667,11 @@ private fun DayStrip(
                         .background(pillColor)
                         .then(
                             if (isToday && !isSelected) {
-                                Modifier.border(1.4.dp, colors.primary.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                                Modifier.border(
+                                    1.2.dp,
+                                    if (theme.style == DesignStyle.NOTHING_OS) theme.colors.outlineVariant else colors.primary.copy(alpha = 0.65f),
+                                    RoundedCornerShape(18.dp),
+                                )
                             } else Modifier,
                         )
                         .pressableScale(0.92f)
@@ -656,13 +681,13 @@ private fun DayStrip(
                     Text(
                         text = dayName.take(3),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        color = if (isSelected) selectedTextColor else colors.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = date.dayOfMonth.toString(),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                        color = if (isSelected) selectedTextColor else colors.onSurface,
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(
@@ -672,9 +697,15 @@ private fun DayStrip(
                         repeat(dots) {
                             Box(
                                 modifier = Modifier
-                                    .size(4.dp)
+                                    .size(if (theme.style == DesignStyle.NOTHING_OS) 3.dp else 4.dp)
                                     .clip(CircleShape)
-                                    .background(if (isSelected) colors.onPrimaryContainer else colors.primary),
+                                    .background(
+                                        when {
+                                            isSelected -> selectedTextColor
+                                            theme.style == DesignStyle.NOTHING_OS -> theme.colors.onSurface.copy(alpha = 0.7f)
+                                            else -> colors.primary
+                                        },
+                                    ),
                             )
                         }
                     }
@@ -805,82 +836,118 @@ private fun TimetableHeroCard(
     ) { _ ->
         when {
             ongoing != null -> {
+                val theme = AppTheme.current
+                val parsed = CourseDisplay.parse(ongoing.courseName, ongoing.courseCode, ongoing.courseType)
                 val secLeft = (ongoing.endMinutes * 60 - nowSec).coerceAtLeast(0)
                 val secElapsed = (nowSec - ongoing.startMinutes * 60).coerceAtLeast(0)
                 val totalSec = ((ongoing.endMinutes - ongoing.startMinutes) * 60).coerceAtLeast(1)
                 val elapsed = (secElapsed.toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
                 val accent = courseAccentColor(ongoing.courseCode, colors, isDark = true)
+                val heroBg = when (theme.style) {
+                    DesignStyle.NOTHING_OS -> theme.colors.onSurface
+                    DesignStyle.ONE_UI -> theme.colors.surfaceContainer
+                    DesignStyle.MATERIAL3 -> colors.primary
+                }
+                val heroFg = when (theme.style) {
+                    DesignStyle.NOTHING_OS -> theme.colors.background
+                    DesignStyle.ONE_UI -> theme.colors.onSurface
+                    DesignStyle.MATERIAL3 -> colors.onPrimary
+                }
                 Surface(
                     onClick = { onTapTarget(ongoing) },
-                    shape = AppShapes.card,
-                    color = colors.primary,
-                    contentColor = colors.onPrimary,
-                    modifier = Modifier.fillMaxWidth().pressableScale(),
+                    shape = theme.shapes.card,
+                    color = heroBg,
+                    contentColor = heroFg,
+                    modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .heroWatermark(colors.onPrimary.copy(alpha = 0.09f))
-                            .padding(20.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                StatusChip(
-                                    label = "LIVE NOW",
-                                    containerColor = colors.onPrimary.copy(alpha = 0.18f),
-                                    contentColor = colors.onPrimary,
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = ongoing.courseName,
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.onPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = buildString {
-                                        append("${ongoing.startTime}–${ongoing.endTime}")
-                                        if (ongoing.faculty.isNotBlank()) append(" · ${ongoing.faculty}")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onPrimary.copy(alpha = 0.85f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (ongoing.formattedRoom.isNotEmpty()) {
-                                Spacer(Modifier.width(12.dp))
-                                RoomTile(
-                                    room = ongoing.formattedRoom,
-                                    containerColor = lerp(colors.primaryContainer, accent, 0.25f),
-                                    contentColor = colors.onPrimaryContainer,
-                                    breathing = true,
-                                    ringColor = colors.onPrimary,
-                                )
-                            }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        if (theme.style == DesignStyle.ONE_UI) {
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .height(148.dp)
+                                    .background(theme.colors.primary),
+                            )
                         }
-                        Spacer(Modifier.height(14.dp))
-                        PulseHeartbeatLine(
-                            progress = elapsed,
-                            color = colors.onPrimary,
-                            trackColor = colors.onPrimary.copy(alpha = 0.24f),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth(),
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(
+                                    if (theme.style == DesignStyle.ONE_UI) Modifier
+                                    else Modifier.heroWatermark(heroFg.copy(alpha = 0.09f)),
+                                )
+                                .padding(20.dp),
                         ) {
-                            RollingNumberText(
-                                text = "${formatSec(secElapsed)} elapsed",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onPrimary.copy(alpha = 0.8f),
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    StatusChip(
+                                        label = "LIVE NOW",
+                                        containerColor = if (theme.style == DesignStyle.NOTHING_OS) theme.colors.live else heroFg.copy(alpha = 0.16f),
+                                        contentColor = if (theme.style == DesignStyle.NOTHING_OS) theme.colors.onLive else heroFg,
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Text(
+                                        text = parsed.name,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = heroFg,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = buildString {
+                                            append("${ongoing.startTime}–${ongoing.endTime}")
+                                            val fac = CourseDisplay.formatFacultySchool(ongoing.faculty)
+                                            if (fac.isNotBlank()) append(" · $fac")
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = heroFg.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (ongoing.formattedRoom.isNotEmpty()) {
+                                    Spacer(Modifier.width(12.dp))
+                                    RoomTile(
+                                        room = ongoing.formattedRoom,
+                                        containerColor = when (theme.style) {
+                                            DesignStyle.NOTHING_OS -> Color.Transparent
+                                            DesignStyle.ONE_UI -> theme.colors.surfaceContainerHigh
+                                            DesignStyle.MATERIAL3 -> lerp(colors.primaryContainer, accent, 0.25f)
+                                        },
+                                        contentColor = when (theme.style) {
+                                            DesignStyle.NOTHING_OS -> heroFg
+                                            DesignStyle.ONE_UI -> theme.colors.onSurface
+                                            DesignStyle.MATERIAL3 -> colors.onPrimaryContainer
+                                        },
+                                        breathing = theme.style == DesignStyle.MATERIAL3,
+                                        ringColor = heroFg,
+                                        outlined = theme.style == DesignStyle.NOTHING_OS,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            PulseHeartbeatLine(
+                                progress = elapsed,
+                                color = if (theme.style == DesignStyle.ONE_UI) theme.colors.primary else heroFg,
+                                trackColor = heroFg.copy(alpha = 0.22f),
                             )
-                            RollingNumberText(
-                                text = "${formatSec(secLeft)} left",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.onPrimary,
-                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                RollingNumberText(
+                                    text = "${formatSec(secElapsed)} elapsed",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = heroFg.copy(alpha = 0.78f),
+                                )
+                                RollingNumberText(
+                                    text = "${formatSec(secLeft)} left",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = heroFg,
+                                )
+                            }
                         }
                     }
                 }
@@ -928,17 +995,32 @@ private fun TimetableHeroCard(
                 }
             }
             nextClass != null -> {
+                val theme = AppTheme.current
+                val parsed = CourseDisplay.parse(nextClass.courseName, nextClass.courseCode, nextClass.courseType)
                 val secUntil = (nextClass.startMinutes * 60 - nowSec).coerceAtLeast(0)
                 val accent = courseAccentColor(nextClass.courseCode, colors, isDark = true)
+                val heroBg = when (theme.style) {
+                    DesignStyle.NOTHING_OS -> theme.colors.onSurface
+                    DesignStyle.ONE_UI -> theme.colors.surfaceContainer
+                    DesignStyle.MATERIAL3 -> colors.primaryContainer
+                }
+                val heroFg = when (theme.style) {
+                    DesignStyle.NOTHING_OS -> theme.colors.background
+                    DesignStyle.ONE_UI -> theme.colors.onSurface
+                    DesignStyle.MATERIAL3 -> colors.onPrimaryContainer
+                }
                 Surface(
                     onClick = { onTapTarget(nextClass) },
-                    shape = AppShapes.card,
-                    color = colors.primaryContainer,
+                    shape = theme.shapes.card,
+                    color = heroBg,
                     modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
                     Column(
                         modifier = Modifier
-                            .heroWatermark(colors.primary.copy(alpha = 0.12f))
+                            .then(
+                                if (theme.style == DesignStyle.ONE_UI) Modifier
+                                else Modifier.heroWatermark(heroFg.copy(alpha = 0.11f)),
+                            )
                             .padding(20.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -946,28 +1028,29 @@ private fun TimetableHeroCard(
                                 Text(
                                     text = "UP NEXT",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.onPrimaryContainer.copy(alpha = 0.8f),
+                                    color = heroFg.copy(alpha = 0.78f),
                                 )
                                 RollingNumberText(
                                     text = formatSec(secUntil),
                                     style = MaterialTheme.typography.displayMedium,
-                                    color = colors.onPrimaryContainer,
+                                    color = heroFg,
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = nextClass.courseName,
+                                    text = parsed.name,
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.onPrimaryContainer,
+                                    color = heroFg,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = buildString {
                                         append("${nextClass.startTime}–${nextClass.endTime}")
-                                        if (nextClass.faculty.isNotBlank()) append(" · ${nextClass.faculty}")
+                                        val fac = CourseDisplay.formatFacultySchool(nextClass.faculty)
+                                        if (fac.isNotBlank()) append(" · $fac")
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onPrimaryContainer.copy(alpha = 0.82f),
+                                    color = heroFg.copy(alpha = 0.8f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -976,16 +1059,25 @@ private fun TimetableHeroCard(
                                 Spacer(Modifier.width(12.dp))
                                 RoomTile(
                                     room = nextClass.formattedRoom,
-                                    containerColor = lerp(colors.primary, accent, 0.2f),
-                                    contentColor = colors.onPrimary,
+                                    containerColor = when (theme.style) {
+                                        DesignStyle.NOTHING_OS -> Color.Transparent
+                                        DesignStyle.ONE_UI -> theme.colors.surfaceContainerHigh
+                                        DesignStyle.MATERIAL3 -> lerp(colors.primary, accent, 0.2f)
+                                    },
+                                    contentColor = when (theme.style) {
+                                        DesignStyle.NOTHING_OS -> heroFg
+                                        DesignStyle.ONE_UI -> theme.colors.onSurface
+                                        DesignStyle.MATERIAL3 -> colors.onPrimary
+                                    },
+                                    outlined = theme.style == DesignStyle.NOTHING_OS,
                                 )
                             }
                         }
                         Spacer(Modifier.height(12.dp))
                         PulseHeartbeatLine(
                             progress = 0.12f,
-                            color = colors.primary,
-                            trackColor = colors.onPrimaryContainer.copy(alpha = 0.18f),
+                            color = if (theme.style == DesignStyle.ONE_UI) theme.colors.primary else heroFg,
+                            trackColor = heroFg.copy(alpha = 0.20f),
                         )
                     }
                 }
@@ -1089,9 +1181,10 @@ private fun RoomTile(
     contentColor: Color,
     breathing: Boolean = false,
     ringColor: Color = containerColor,
+    outlined: Boolean = false,
 ) {
     val parts = room.split("·").map { it.trim() }
-    val badgeShape = AppShapes.expressiveBadge(10, 0.10f)
+    val badgeShape = AppTheme.current.shapes.badge
     BreathingPulseRing(
         active = breathing,
         color = ringColor,
@@ -1102,6 +1195,7 @@ private fun RoomTile(
             shape = badgeShape,
             color = containerColor,
             contentColor = contentColor,
+            border = if (outlined) BorderStroke(1.5.dp, contentColor) else null,
             modifier = Modifier.size(64.dp),
         ) {
             Column(
@@ -1146,34 +1240,65 @@ private fun TimetableClassCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val sem = LocalSemanticColors.current
-    val accent = courseAccentColor(item.courseCode, colors, isDark)
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val parsed = CourseDisplay.parse(item.courseName, item.courseCode, item.courseType)
+    val accent = if (theme.style == DesignStyle.NOTHING_OS) {
+        colors.onSurface
+    } else {
+        courseAccentColor(item.courseCode, MaterialTheme.colorScheme, isDark)
+    }
+    val cardShape = theme.shapes.card
+    val fillColor = when {
+        theme.style == DesignStyle.NOTHING_OS && isOngoing -> colors.onSurface.copy(alpha = 0.06f)
+        theme.style == DesignStyle.NOTHING_OS -> colors.background
+        else -> Color.Transparent
+    }
+
     Surface(
         onClick = onClick,
-        shape = AppShapes.card,
+        shape = cardShape,
         color = when {
             isInHero -> Color.Transparent
-            isOngoing -> colors.primaryContainer
+            theme.style == DesignStyle.NOTHING_OS -> colors.surface
+            isOngoing && theme.style == DesignStyle.MATERIAL3 -> colors.primaryContainer
             isPast -> colors.surfaceContainerLow
             else -> colors.surfaceContainer
         },
         border = when {
-            isInHero -> BorderStroke(1.3.dp, colors.primary.copy(alpha = 0.55f))
-            isUpNext && !isOngoing -> BorderStroke(1.2.dp, sem.safe.copy(alpha = 0.45f))
+            isInHero -> BorderStroke(1.3.dp, if (theme.style == DesignStyle.NOTHING_OS) colors.live else colors.primary.copy(alpha = 0.55f))
+            theme.style == DesignStyle.NOTHING_OS -> BorderStroke(1.dp, colors.outlineVariant)
+            isUpNext && !isOngoing && theme.style == DesignStyle.MATERIAL3 -> BorderStroke(1.2.dp, colors.next.copy(alpha = 0.45f))
             else -> null
         },
-        modifier = modifier.fillMaxWidth().designCardBorder(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Box(
-            modifier = Modifier.drawBehind {
-                if (isOngoing && liveProgress > 0f) {
-                    drawRect(
-                        color = colors.primary.copy(alpha = 0.14f),
-                        size = Size(size.width * liveProgress, size.height),
-                    )
-                }
-            },
+            modifier = Modifier
+                .clip(cardShape)
+                .drawBehind {
+                    if (isOngoing && liveProgress > 0f) {
+                        val fillW = (size.width * liveProgress).coerceAtLeast(1f)
+                        val tint = if (theme.style == DesignStyle.NOTHING_OS) {
+                            colors.onSurface.copy(alpha = 0.06f)
+                        } else {
+                            colors.primary.copy(alpha = 0.14f)
+                        }
+                        val edgeStart = ((fillW - 14.dp.toPx()).coerceAtLeast(0f) / fillW).coerceIn(0f, 1f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to tint,
+                                edgeStart to tint,
+                                1f to Color.Transparent,
+                                startX = 0f,
+                                endX = fillW,
+                            ),
+                            size = Size(fillW, size.height),
+                        )
+                    } else if (fillColor != Color.Transparent) {
+                        drawRect(color = fillColor)
+                    }
+                },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1183,30 +1308,32 @@ private fun TimetableClassCard(
                     Text(
                         text = item.startTime,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (isOngoing && !isInHero) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
+                        color = if (isOngoing && !isInHero && theme.style == DesignStyle.MATERIAL3) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
                     )
                     Text(
                         text = endTimeOverride,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isOngoing && !isInHero) colors.onPrimaryContainer.copy(alpha = 0.75f) else colors.onSurfaceVariant,
+                        color = if (isOngoing && !isInHero && theme.style == DesignStyle.MATERIAL3) colors.onPrimaryContainer.copy(alpha = 0.75f) else colors.onSurfaceVariant,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (isPast) accent.copy(alpha = 0.45f) else accent),
-                )
-                Spacer(Modifier.width(10.dp))
+                if (theme.style != DesignStyle.NOTHING_OS) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (isPast) accent.copy(alpha = 0.45f) else accent),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = item.courseCode,
+                            text = parsed.code,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isOngoing && !isInHero) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                            color = if (isOngoing && !isInHero && theme.style == DesignStyle.MATERIAL3) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
                         )
                         if (periodCount > 1) {
                             StatusChip(
@@ -1215,24 +1342,33 @@ private fun TimetableClassCard(
                                 contentColor = colors.onSecondaryContainer,
                             )
                         }
-                        if (isInHero) {
-                            StatusChip(
-                                label = "In hero",
-                                containerColor = colors.primaryContainer,
-                                contentColor = colors.onPrimaryContainer,
-                            )
-                        } else if (isUpNext) {
-                            StatusChip(
-                                label = "Up next",
-                                containerColor = sem.safeContainer,
-                                contentColor = sem.onSafeContainer,
-                            )
+                        if (isUpNext && !isInHero) {
+                            if (theme.style == DesignStyle.NOTHING_OS) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.dp, colors.onSurface),
+                                ) {
+                                    Text(
+                                        text = "NEXT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurface,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            } else {
+                                StatusChip(
+                                    label = "Up next",
+                                    containerColor = colors.safeContainer,
+                                    contentColor = colors.onSafeContainer,
+                                )
+                            }
                         }
                     }
                     Text(
-                        text = item.courseName,
+                        text = parsed.name,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isOngoing && !isInHero) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
+                        color = if (isOngoing && !isInHero && theme.style == DesignStyle.MATERIAL3) colors.onPrimaryContainer else if (isPast) colors.onSurfaceVariant else colors.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1241,8 +1377,8 @@ private fun TimetableClassCard(
                     Spacer(Modifier.width(8.dp))
                     StatusChip(
                         label = item.formattedRoom,
-                        containerColor = if (isOngoing) colors.primary else colors.surfaceContainerHighest,
-                        contentColor = if (isOngoing) colors.onPrimary else colors.onSurfaceVariant,
+                        containerColor = if (isOngoing && theme.style == DesignStyle.MATERIAL3) colors.primary else colors.surfaceContainerHighest,
+                        contentColor = if (isOngoing && theme.style == DesignStyle.MATERIAL3) colors.onPrimary else colors.onSurfaceVariant,
                     )
                 }
             }

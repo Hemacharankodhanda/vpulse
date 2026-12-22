@@ -21,25 +21,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vitap.pulse.vitap_pulse.R
 import com.vitap.pulse.vitap_pulse.core.calendar.DeviceCalendarSync
 import com.vitap.pulse.vitap_pulse.core.model.AcademicCalendarDay
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
 import com.vitap.pulse.vitap_pulse.ui.components.AppShapes
-import com.vitap.pulse.vitap_pulse.ui.components.Clover4
-import com.vitap.pulse.vitap_pulse.ui.components.Scallop12Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
-import com.vitap.pulse.vitap_pulse.ui.components.SquircleIconShape
-import com.vitap.pulse.vitap_pulse.ui.components.SunnyBurstShape
 import com.vitap.pulse.vitap_pulse.ui.components.connectedHorizontalShape
 import com.vitap.pulse.vitap_pulse.ui.components.designCardBorder
 import com.vitap.pulse.vitap_pulse.ui.components.heroWatermark
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
+import com.vitap.pulse.vitap_pulse.ui.navigation.LocalNavBottomPadding
+import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
 import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
-import com.vitap.pulse.vitap_pulse.ui.theme.LocalDesignStyle
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -64,6 +63,7 @@ fun ServicesScreen(
     onOpenDownloads: () -> Unit,
     onOpenService: (CampusServiceType) -> Unit,
 ) {
+    val designStyle = AppTheme.current.style
     val colors = MaterialTheme.colorScheme
     val campusState by repo.campus.collectAsState()
     val dashboardState by repo.dashboard.collectAsState()
@@ -148,7 +148,12 @@ fun ServicesScreen(
         )
 
         LazyColumn(
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 110.dp),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 4.dp,
+                bottom = LocalNavBottomPadding.current,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -168,7 +173,7 @@ fun ServicesScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(SquircleIconShape)
+                                .clip(AppTheme.current.shapes.iconContainer)
                                 .background(colors.primary),
                         ) {
                             Icon(
@@ -235,6 +240,7 @@ fun ServicesScreen(
                 )
             }
 
+            if (designStyle != DesignStyle.ONE_UI) {
             item(key = "academics_wide") {
                 WideServiceTile(
                     title = "Academics",
@@ -243,30 +249,40 @@ fun ServicesScreen(
                     onClick = onOpenAcademics,
                 )
             }
+            }
 
             item(key = "study_grid") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    BentoServiceTile(
-                        title = "Course Page",
-                        subtitle = "Materials & slides",
-                        icon = Icons.Rounded.MenuBook,
-                        shape = connectedHorizontalShape(0, 2),
-                        iconShape = Scallop12Shape,
-                        onClick = onOpenCoursePage,
-                        modifier = Modifier.weight(1f),
+                val downloadsSubtitle = pluralStringResource(R.plurals.offline_files_count, downloads.size, downloads.size)
+                if (AppTheme.current.style == DesignStyle.ONE_UI) {
+                    OneUiServiceGroup(
+                        rows = listOf(
+                            Triple("Academics", "Grades, CGPA, marks & exam schedule", Icons.Rounded.School to onOpenAcademics),
+                            Triple("Course Page", "Materials & slides", Icons.Rounded.MenuBook to onOpenCoursePage),
+                            Triple("Downloads", downloadsSubtitle, Icons.Rounded.FolderCopy to onOpenDownloads),
+                        ),
                     )
-                    BentoServiceTile(
-                        title = "Downloads",
-                        subtitle = "${downloads.size} offline files",
-                        icon = Icons.Rounded.FolderCopy,
-                        shape = connectedHorizontalShape(1, 2),
-                        iconShape = Clover4,
-                        onClick = onOpenDownloads,
-                        modifier = Modifier.weight(1f),
-                    )
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        BentoServiceTile(
+                            title = "Course Page",
+                            subtitle = "Materials & slides",
+                            icon = Icons.Rounded.MenuBook,
+                            shape = connectedHorizontalShape(0, 2),
+                            onClick = onOpenCoursePage,
+                            modifier = Modifier.weight(1f),
+                        )
+                        BentoServiceTile(
+                            title = "Downloads",
+                            subtitle = downloadsSubtitle,
+                            icon = Icons.Rounded.FolderCopy,
+                            shape = connectedHorizontalShape(1, 2),
+                            onClick = onOpenDownloads,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 
@@ -280,51 +296,75 @@ fun ServicesScreen(
             }
 
             item(key = "campus_row_1") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    BentoServiceTile(
-                        title = "Outings",
-                        subtitle = "${campusData?.outings?.size ?: 0} passes",
-                        icon = Icons.Rounded.DirectionsBus,
-                        shape = connectedHorizontalShape(0, 2),
-                        iconShape = SquircleIconShape,
-                        onClick = { onOpenService(CampusServiceType.OUTINGS) },
-                        modifier = Modifier.weight(1f),
+                val outingCount = campusData?.outings?.size ?: 0
+                val outingSub = pluralStringResource(R.plurals.passes_count, outingCount, outingCount)
+                val bioSub = campusData?.biometrics?.firstOrNull()?.let { "Last: ${it.inTime}" } ?: "No logs today"
+                val feeCount = campusData?.pendingFees?.size ?: 0
+                val feeSub = pluralStringResource(R.plurals.pending_count, feeCount, feeCount)
+                val dueCount = campusData?.assignments?.count { !it.isSubmitted } ?: 0
+                val dueSub = pluralStringResource(R.plurals.due_count, dueCount, dueCount)
+                val mentorSub = campusData?.mentor?.name?.ifBlank { "Proctor details" } ?: "Proctor details"
+
+                if (AppTheme.current.style == DesignStyle.ONE_UI) {
+                    OneUiServiceGroup(
+                        rows = listOf(
+                            Triple("Outings", outingSub, Icons.Rounded.DirectionsBus to { onOpenService(CampusServiceType.OUTINGS) }),
+                            Triple("Biometric", bioSub, Icons.Rounded.Fingerprint to { onOpenService(CampusServiceType.BIOMETRIC) }),
+                            Triple("Finance", feeSub, Icons.Rounded.AccountBalanceWallet to { onOpenService(CampusServiceType.FINANCE) }),
+                            Triple("Tasks", dueSub, Icons.Rounded.Assignment to { onOpenService(CampusServiceType.TASKS) }),
+                            Triple("Faculty", "Directory & cabins", Icons.Rounded.Groups to { onOpenService(CampusServiceType.FACULTY) }),
+                            Triple("Mentor", mentorSub, Icons.Rounded.PersonPin to { onOpenService(CampusServiceType.MENTOR) }),
+                            Triple("Calendar", calendarSubtitle, Icons.Rounded.EventNote to { onOpenService(CampusServiceType.CALENDAR) }),
+                        ),
                     )
-                    BentoServiceTile(
-                        title = "Biometric",
-                        subtitle = campusData?.biometrics?.firstOrNull()?.let { "Last: ${it.inTime}" } ?: "No logs today",
-                        icon = Icons.Rounded.Fingerprint,
-                        shape = connectedHorizontalShape(1, 2),
-                        iconShape = SunnyBurstShape,
-                        onClick = { onOpenService(CampusServiceType.BIOMETRIC) },
-                        modifier = Modifier.weight(1f),
-                    )
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        BentoServiceTile(
+                            title = "Outings",
+                            subtitle = outingSub,
+                            icon = Icons.Rounded.DirectionsBus,
+                            shape = connectedHorizontalShape(0, 2),
+                            onClick = { onOpenService(CampusServiceType.OUTINGS) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        BentoServiceTile(
+                            title = "Biometric",
+                            subtitle = bioSub,
+                            icon = Icons.Rounded.Fingerprint,
+                            shape = connectedHorizontalShape(1, 2),
+                            onClick = { onOpenService(CampusServiceType.BIOMETRIC) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
 
+            if (designStyle != DesignStyle.ONE_UI) {
             item(key = "campus_row_2") {
+                val feeCount = campusData?.pendingFees?.size ?: 0
+                val feeSub = pluralStringResource(R.plurals.pending_count, feeCount, feeCount)
+                val dueCount = campusData?.assignments?.count { !it.isSubmitted } ?: 0
+                val dueSub = pluralStringResource(R.plurals.due_count, dueCount, dueCount)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BentoServiceTile(
                         title = "Finance",
-                        subtitle = "${campusData?.pendingFees?.size ?: 0} pending",
+                        subtitle = feeSub,
                         icon = Icons.Rounded.AccountBalanceWallet,
                         shape = connectedHorizontalShape(0, 2),
-                        iconShape = Clover4,
                         onClick = { onOpenService(CampusServiceType.FINANCE) },
                         modifier = Modifier.weight(1f),
                     )
                     BentoServiceTile(
                         title = "Tasks",
-                        subtitle = "${campusData?.assignments?.count { !it.isSubmitted } ?: 0} due",
+                        subtitle = dueSub,
                         icon = Icons.Rounded.Assignment,
                         shape = connectedHorizontalShape(1, 2),
-                        iconShape = Scallop12Shape,
                         onClick = { onOpenService(CampusServiceType.TASKS) },
                         modifier = Modifier.weight(1f),
                     )
@@ -341,7 +381,6 @@ fun ServicesScreen(
                         subtitle = "Directory & cabins",
                         icon = Icons.Rounded.Groups,
                         shape = connectedHorizontalShape(0, 2),
-                        iconShape = SunnyBurstShape,
                         onClick = { onOpenService(CampusServiceType.FACULTY) },
                         modifier = Modifier.weight(1f),
                     )
@@ -350,7 +389,6 @@ fun ServicesScreen(
                         subtitle = campusData?.mentor?.name?.ifBlank { "Proctor details" } ?: "Proctor details",
                         icon = Icons.Rounded.PersonPin,
                         shape = connectedHorizontalShape(1, 2),
-                        iconShape = SquircleIconShape,
                         onClick = { onOpenService(CampusServiceType.MENTOR) },
                         modifier = Modifier.weight(1f),
                     )
@@ -365,6 +403,75 @@ fun ServicesScreen(
                     onClick = { onOpenService(CampusServiceType.CALENDAR) },
                 )
             }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OneUiServiceGroup(
+    rows: List<Triple<String, String, Pair<ImageVector, () -> Unit>>>,
+) {
+    val theme = AppTheme.current
+    Surface(
+        shape = theme.shapes.group,
+        color = theme.colors.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            rows.forEachIndexed { idx, (title, subtitle, actionPair) ->
+                val (icon, onClick) = actionPair
+                Surface(
+                    onClick = onClick,
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 60.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(theme.shapes.iconContainer)
+                                .background(theme.colors.secondaryContainer),
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                tint = theme.colors.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = theme.colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = theme.colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                if (idx < rows.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                        color = theme.colors.outlineVariant.copy(alpha = 0.35f),
+                    )
+                }
+            }
         }
     }
 }
@@ -376,21 +483,15 @@ private fun WideServiceTile(
     icon: ImageVector,
     onClick: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val style = LocalDesignStyle.current
-    val resolvedIconShape = when (style) {
-        DesignStyle.NOTHING_OS -> CircleShape
-        DesignStyle.ONE_UI -> RoundedCornerShape(16.dp)
-        DesignStyle.MATERIAL3 -> SquircleIconShape
-    }
+    val theme = AppTheme.current
+    val colors = theme.colors
     Surface(
         onClick = onClick,
-        shape = AppShapes.group,
+        shape = theme.shapes.group,
         color = colors.surfaceContainer,
-        border = BorderStroke(
-            width = if (style == DesignStyle.NOTHING_OS) 1.dp else 0.75.dp,
-            color = colors.outlineVariant.copy(alpha = if (style == DesignStyle.NOTHING_OS) 1f else 0.45f),
-        ),
+        border = if (theme.borders.useOutlinesOnTiles || !theme.isDark) {
+            BorderStroke(theme.borders.cardWidth.coerceAtLeast(0.75.dp), theme.borders.cardColor)
+        } else null,
         modifier = Modifier.fillMaxWidth().pressableScale(),
     ) {
         Row(
@@ -400,8 +501,8 @@ private fun WideServiceTile(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(resolvedIconShape)
+                    .size(44.dp)
+                    .clip(theme.shapes.iconContainer)
                     .background(colors.secondaryContainer),
             ) {
                 Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer)
@@ -429,34 +530,27 @@ private fun BentoServiceTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(22.dp),
-    iconShape: Shape = SquircleIconShape,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val style = LocalDesignStyle.current
-    val resolvedIconShape = when (style) {
-        DesignStyle.NOTHING_OS -> CircleShape
-        DesignStyle.ONE_UI -> RoundedCornerShape(16.dp)
-        DesignStyle.MATERIAL3 -> iconShape
-    }
+    val theme = AppTheme.current
+    val colors = theme.colors
     Surface(
         onClick = onClick,
         shape = shape,
         color = colors.surfaceContainer,
-        border = BorderStroke(
-            width = if (style == DesignStyle.NOTHING_OS) 1.dp else 0.75.dp,
-            color = colors.outlineVariant.copy(alpha = if (style == DesignStyle.NOTHING_OS) 1f else 0.45f),
-        ),
+        border = if (theme.borders.useOutlinesOnTiles || !theme.isDark) {
+            BorderStroke(theme.borders.cardWidth.coerceAtLeast(0.75.dp), theme.borders.cardColor)
+        } else null,
         modifier = modifier.pressableScale(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(resolvedIconShape)
+                    .size(44.dp)
+                    .clip(theme.shapes.iconContainer)
                     .background(colors.secondaryContainer),
             ) {
-                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(24.dp))
+                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.height(14.dp))
             Text(text = title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

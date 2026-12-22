@@ -44,10 +44,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
+import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
 import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 import com.vitap.pulse.vitap_pulse.ui.theme.LocalDesignStyle
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+val LocalNavBottomPadding = compositionLocalOf { 112.dp }
 
 enum class PulseTab(val label: String) {
     TIMETABLE("Timetable"),
@@ -82,8 +85,12 @@ fun PulseShell(
         }
     }
 
+    val navBottomInsets = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val theme = AppTheme.current
+    val navBottomPadding = theme.nav.height + theme.nav.bottomMargin + navBottomInsets + 16.dp
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = theme.colors.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier.nestedScroll(navScrollConnection),
         bottomBar = {
@@ -99,26 +106,28 @@ fun PulseShell(
             }
         },
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
-        ) {
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    val forward = targetState.ordinal > initialState.ordinal
-                    val slideOffset = { width: Int -> if (forward) width / 8 else -width / 8 }
-                    val exitOffset = { width: Int -> if (forward) -width / 10 else width / 10 }
-                    (slideInHorizontally(tween(240), slideOffset) + fadeIn(tween(220)))
-                        .togetherWith(slideOutHorizontally(tween(200), exitOffset) + fadeOut(tween(180)))
-                },
-                label = "sharedAxisTabTransition",
-            ) { tab ->
-                when (tab) {
-                    PulseTab.TIMETABLE -> timetableContent()
-                    PulseTab.ATTENDANCE -> attendanceContent()
-                    PulseTab.SERVICES -> servicesContent()
+        CompositionLocalProvider(LocalNavBottomPadding provides navBottomPadding) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding()),
+            ) {
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        val forward = targetState.ordinal > initialState.ordinal
+                        val slideOffset = { width: Int -> if (forward) width / 8 else -width / 8 }
+                        val exitOffset = { width: Int -> if (forward) -width / 10 else width / 10 }
+                        (slideInHorizontally(tween(240), slideOffset) + fadeIn(tween(220)))
+                            .togetherWith(slideOutHorizontally(tween(200), exitOffset) + fadeOut(tween(180)))
+                    },
+                    label = "sharedAxisTabTransition",
+                ) { tab ->
+                    when (tab) {
+                        PulseTab.TIMETABLE -> timetableContent()
+                        PulseTab.ATTENDANCE -> attendanceContent()
+                        PulseTab.SERVICES -> servicesContent()
+                    }
                 }
             }
         }
@@ -193,8 +202,10 @@ private fun SlidingPillFloatingNavBar(
     selectedTab: PulseTab,
     onSelectTab: (PulseTab) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val style = LocalDesignStyle.current
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val style = theme.style
+    val nav = theme.nav
     val tabs = PulseTab.entries
     val targetIdx = selectedTab.ordinal.toFloat()
 
@@ -210,32 +221,19 @@ private fun SlidingPillFloatingNavBar(
     var trackWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
-    val outerModifier = when (style) {
-        DesignStyle.ONE_UI -> Modifier
+    val outerModifier = if (nav.isDocked) {
+        Modifier
+            .fillMaxWidth()
+            .background(colors.surfaceContainer)
+            .navigationBarsPadding()
+    } else {
+        Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-        DesignStyle.NOTHING_OS -> Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 10.dp)
-        DesignStyle.MATERIAL3 -> Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 10.dp)
+            .padding(horizontal = nav.sideMargin, vertical = nav.bottomMargin)
     }
 
-    val barShape = when (style) {
-        DesignStyle.ONE_UI -> RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-        DesignStyle.NOTHING_OS -> RoundedCornerShape(18.dp)
-        DesignStyle.MATERIAL3 -> RoundedCornerShape(50)
-    }
-
-    val barColor = when (style) {
-        DesignStyle.ONE_UI -> colors.surfaceContainer
-        DesignStyle.NOTHING_OS -> colors.surfaceContainer
-        DesignStyle.MATERIAL3 -> colors.surfaceContainerHigh
-    }
-
+    val barColor = if (style == DesignStyle.MATERIAL3) colors.surfaceContainerHigh else colors.surfaceContainer
     val barBorder = when (style) {
         DesignStyle.ONE_UI -> BorderStroke(0.6.dp, colors.outlineVariant.copy(alpha = 0.5f))
         DesignStyle.NOTHING_OS -> BorderStroke(1.dp, colors.outlineVariant)
@@ -247,7 +245,7 @@ private fun SlidingPillFloatingNavBar(
         modifier = outerModifier,
     ) {
         Surface(
-            shape = barShape,
+            shape = nav.shape,
             color = barColor,
             tonalElevation = if (style == DesignStyle.MATERIAL3) 6.dp else 0.dp,
             shadowElevation = if (style == DesignStyle.MATERIAL3) 10.dp else 0.dp,
@@ -256,8 +254,8 @@ private fun SlidingPillFloatingNavBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (style == DesignStyle.ONE_UI) 64.dp else 62.dp)
-                    .padding(if (style == DesignStyle.ONE_UI) 6.dp else 5.dp)
+                    .height(nav.height)
+                    .padding(horizontal = nav.innerHorizontalPadding, vertical = 8.dp)
                     .onSizeChanged { trackWidthPx = it.width },
             ) {
                 if (trackWidthPx > 0 && style != DesignStyle.NOTHING_OS) {
@@ -321,17 +319,18 @@ private fun SlidingPillFloatingNavBar(
                             Text(
                                 text = if (style == DesignStyle.NOTHING_OS) tab.label.uppercase() else tab.label,
                                 fontSize = if (style == DesignStyle.NOTHING_OS) 10.sp else 11.sp,
+                                letterSpacing = theme.typography.navLabelTracking,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = tint,
                                 maxLines = 1,
                             )
-                            if (style == DesignStyle.NOTHING_OS && selected) {
+                            if (nav.showRedDot && selected) {
                                 Spacer(Modifier.height(3.dp))
                                 Box(
                                     modifier = Modifier
                                         .size(4.dp)
                                         .clip(RoundedCornerShape(50))
-                                        .background(colors.secondary),
+                                        .background(colors.live),
                                 )
                             }
                         }

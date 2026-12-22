@@ -1,0 +1,367 @@
+package com.vitap.pulse.vitap_pulse.ui.theme
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.vitap.pulse.vitap_pulse.ui.components.ScallopShape
+
+@Immutable
+data class AppThemeColors(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val secondary: Color,
+    val secondaryContainer: Color,
+    val onSecondaryContainer: Color,
+    val background: Color,
+    val surface: Color,
+    val surfaceContainerLow: Color,
+    val surfaceContainer: Color,
+    val surfaceContainerHigh: Color,
+    val surfaceContainerHighest: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val outlineVariant: Color,
+    val safe: Color,
+    val safeContainer: Color,
+    val onSafeContainer: Color,
+    val caution: Color,
+    val cautionContainer: Color,
+    val onCautionContainer: Color,
+    val danger: Color,
+    val dangerContainer: Color,
+    val onDangerContainer: Color,
+    val live: Color,
+    val onLive: Color,
+    val next: Color,
+    val onNext: Color,
+)
+
+@Immutable
+data class AppThemeShapes(
+    val card: Shape,
+    val group: Shape,
+    val chip: Shape,
+    val badge: Shape,
+    val button: Shape,
+    val sheet: Shape,
+    val dialog: Shape,
+    val iconContainer: Shape,
+)
+
+@Immutable
+data class AppThemeTypography(
+    val displayFont: FontFamily,
+    val bodyFont: FontFamily,
+    val monoFont: FontFamily,
+    val overlineTracking: TextUnit,
+    val navLabelTracking: TextUnit,
+    val bodyTracking: TextUnit,
+)
+
+@Immutable
+data class AppThemeBorders(
+    val cardWidth: Dp,
+    val cardColor: Color,
+    val highlightedWidth: Dp,
+    val highlightedColor: Color,
+    val useOutlinesOnTiles: Boolean,
+)
+
+@Immutable
+data class AppThemeNav(
+    val isDocked: Boolean,
+    val sideMargin: Dp,
+    val innerHorizontalPadding: Dp,
+    val height: Dp,
+    val bottomMargin: Dp,
+    val shape: Shape,
+    val showRedDot: Boolean,
+)
+
+@Immutable
+data class AppThemeMotion(
+    val reducedMotion: Boolean,
+) {
+    fun <T> pressSpring() = spring<T>(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+
+    fun <T> pillSpring() = spring<T>(
+        dampingRatio = 0.85f,
+        stiffness = 650f,
+    )
+}
+
+@Immutable
+data class AppTheme(
+    val style: DesignStyle,
+    val isDark: Boolean,
+    val colors: AppThemeColors,
+    val shapes: AppThemeShapes,
+    val typography: AppThemeTypography,
+    val borders: AppThemeBorders,
+    val nav: AppThemeNav,
+    val motion: AppThemeMotion,
+) {
+    companion object {
+        val current: AppTheme
+            @Composable
+            @ReadOnlyComposable
+            get() = LocalAppTheme.current
+
+        fun build(
+            style: DesignStyle,
+            isDark: Boolean,
+            scheme: ColorScheme,
+            semantic: SemanticColors,
+            reducedMotion: Boolean,
+        ): AppTheme {
+            val colors = when (style) {
+                DesignStyle.NOTHING_OS -> {
+                    val nothingRed = Color(0xFFD71921)
+                    val white = if (isDark) Color(0xFFFFFFFF) else Color(0xFF111111)
+                    val onWhite = if (isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
+                    AppThemeColors(
+                        primary = scheme.primary,
+                        onPrimary = scheme.onPrimary,
+                        primaryContainer = scheme.primaryContainer,
+                        onPrimaryContainer = scheme.onPrimaryContainer,
+                        secondary = nothingRed,
+                        secondaryContainer = scheme.secondaryContainer,
+                        onSecondaryContainer = scheme.onSecondaryContainer,
+                        background = scheme.background,
+                        surface = scheme.surface,
+                        surfaceContainerLow = scheme.surfaceContainerLow,
+                        surfaceContainer = scheme.surfaceContainer,
+                        surfaceContainerHigh = scheme.surfaceContainerHigh,
+                        surfaceContainerHighest = scheme.surfaceContainerHighest,
+                        onSurface = scheme.onSurface,
+                        onSurfaceVariant = scheme.onSurfaceVariant,
+                        outlineVariant = if (isDark) Color(0xFF2A2A2E) else scheme.outlineVariant,
+                        // Nothing OS: safe = white, caution = white outlined + red tick, danger = Nothing Red
+                        safe = white,
+                        safeContainer = if (isDark) Color(0xFF1F1F22) else Color(0xFFEAEAEF),
+                        onSafeContainer = white,
+                        caution = white,
+                        cautionContainer = if (isDark) Color(0xFF1F1F22) else Color(0xFFEAEAEF),
+                        onCautionContainer = white,
+                        danger = nothingRed,
+                        dangerContainer = if (isDark) Color(0xFF3A0A0D) else Color(0xFFFFDAD8),
+                        onDangerContainer = if (isDark) Color(0xFFFFDAD8) else Color(0xFF410002),
+                        live = nothingRed,
+                        onLive = Color.White,
+                        next = white,
+                        onNext = onWhite,
+                    )
+                }
+                DesignStyle.ONE_UI -> AppThemeColors(
+                    primary = scheme.primary,
+                    onPrimary = scheme.onPrimary,
+                    primaryContainer = scheme.primaryContainer,
+                    onPrimaryContainer = scheme.onPrimaryContainer,
+                    secondary = scheme.secondary,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    background = scheme.background,
+                    surface = scheme.surface,
+                    surfaceContainerLow = scheme.surfaceContainerLow,
+                    surfaceContainer = scheme.surfaceContainer,
+                    surfaceContainerHigh = scheme.surfaceContainerHigh,
+                    surfaceContainerHighest = scheme.surfaceContainerHighest,
+                    onSurface = scheme.onSurface,
+                    onSurfaceVariant = scheme.onSurfaceVariant,
+                    outlineVariant = scheme.outlineVariant,
+                    safe = semantic.safe,
+                    safeContainer = semantic.safeContainer,
+                    onSafeContainer = semantic.onSafeContainer,
+                    caution = semantic.caution,
+                    cautionContainer = semantic.cautionContainer,
+                    onCautionContainer = semantic.onCautionContainer,
+                    danger = semantic.danger,
+                    dangerContainer = semantic.dangerContainer,
+                    onDangerContainer = semantic.onDangerContainer,
+                    live = scheme.primary,
+                    onLive = scheme.onPrimary,
+                    next = scheme.primary,
+                    onNext = scheme.onPrimary,
+                )
+                DesignStyle.MATERIAL3 -> AppThemeColors(
+                    primary = scheme.primary,
+                    onPrimary = scheme.onPrimary,
+                    primaryContainer = scheme.primaryContainer,
+                    onPrimaryContainer = scheme.onPrimaryContainer,
+                    secondary = scheme.secondary,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    background = scheme.background,
+                    surface = scheme.surface,
+                    surfaceContainerLow = scheme.surfaceContainerLow,
+                    surfaceContainer = scheme.surfaceContainer,
+                    surfaceContainerHigh = scheme.surfaceContainerHigh,
+                    surfaceContainerHighest = scheme.surfaceContainerHighest,
+                    onSurface = scheme.onSurface,
+                    onSurfaceVariant = scheme.onSurfaceVariant,
+                    outlineVariant = scheme.outlineVariant,
+                    safe = semantic.safe,
+                    safeContainer = semantic.safeContainer,
+                    onSafeContainer = semantic.onSafeContainer,
+                    caution = semantic.caution,
+                    cautionContainer = semantic.cautionContainer,
+                    onCautionContainer = semantic.onCautionContainer,
+                    danger = semantic.danger,
+                    dangerContainer = semantic.dangerContainer,
+                    onDangerContainer = semantic.onDangerContainer,
+                    live = scheme.primary,
+                    onLive = scheme.onPrimary,
+                    next = semantic.safe,
+                    onNext = semantic.onSafeContainer,
+                )
+            }
+
+            val shapes = when (style) {
+                DesignStyle.MATERIAL3 -> AppThemeShapes(
+                    card = RoundedCornerShape(28.dp),
+                    group = RoundedCornerShape(26.dp),
+                    chip = RoundedCornerShape(50),
+                    badge = ScallopShape(lobes = 10, depthFraction = 0.11f),
+                    button = RoundedCornerShape(50),
+                    sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                    dialog = RoundedCornerShape(28.dp),
+                    iconContainer = ScallopShape(lobes = 9, depthFraction = 0.10f),
+                )
+                DesignStyle.ONE_UI -> AppThemeShapes(
+                    card = RoundedCornerShape(26.dp),
+                    group = RoundedCornerShape(26.dp),
+                    chip = RoundedCornerShape(50),
+                    badge = CircleShape,
+                    button = RoundedCornerShape(50),
+                    sheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                    dialog = RoundedCornerShape(28.dp),
+                    iconContainer = RoundedCornerShape(13.dp),
+                )
+                DesignStyle.NOTHING_OS -> AppThemeShapes(
+                    card = RoundedCornerShape(18.dp),
+                    group = RoundedCornerShape(18.dp),
+                    chip = RoundedCornerShape(50),
+                    badge = CircleShape,
+                    button = RoundedCornerShape(50),
+                    sheet = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                    dialog = RoundedCornerShape(18.dp),
+                    iconContainer = RoundedCornerShape(12.dp),
+                )
+            }
+
+            val typography = when (style) {
+                DesignStyle.NOTHING_OS -> AppThemeTypography(
+                    displayFont = FontFamily.Monospace,
+                    bodyFont = FontFamily.SansSerif,
+                    monoFont = FontFamily.Monospace,
+                    overlineTracking = 1.4.sp,
+                    navLabelTracking = 1.0.sp,
+                    bodyTracking = 0.sp,
+                )
+                DesignStyle.ONE_UI -> AppThemeTypography(
+                    displayFont = FontFamily.SansSerif,
+                    bodyFont = FontFamily.SansSerif,
+                    monoFont = FontFamily.SansSerif,
+                    overlineTracking = 0.8.sp,
+                    navLabelTracking = 0.sp,
+                    bodyTracking = 0.sp,
+                )
+                DesignStyle.MATERIAL3 -> AppThemeTypography(
+                    displayFont = FontFamily.SansSerif,
+                    bodyFont = FontFamily.SansSerif,
+                    monoFont = FontFamily.SansSerif,
+                    overlineTracking = 1.1.sp,
+                    navLabelTracking = 0.sp,
+                    bodyTracking = 0.sp,
+                )
+            }
+
+            val borders = when (style) {
+                DesignStyle.NOTHING_OS -> AppThemeBorders(
+                    cardWidth = 1.dp,
+                    cardColor = colors.outlineVariant,
+                    highlightedWidth = 1.4.dp,
+                    highlightedColor = colors.live,
+                    useOutlinesOnTiles = true,
+                )
+                DesignStyle.ONE_UI -> AppThemeBorders(
+                    cardWidth = if (isDark) 0.dp else 0.75.dp,
+                    cardColor = colors.outlineVariant.copy(alpha = 0.45f),
+                    highlightedWidth = 1.2.dp,
+                    highlightedColor = colors.primary,
+                    useOutlinesOnTiles = false,
+                )
+                DesignStyle.MATERIAL3 -> AppThemeBorders(
+                    cardWidth = if (isDark) 0.dp else 0.75.dp,
+                    cardColor = colors.outlineVariant.copy(alpha = 0.45f),
+                    highlightedWidth = 1.2.dp,
+                    highlightedColor = colors.primary.copy(alpha = 0.55f),
+                    useOutlinesOnTiles = false,
+                )
+            }
+
+            val nav = when (style) {
+                DesignStyle.ONE_UI -> AppThemeNav(
+                    isDocked = true,
+                    sideMargin = 0.dp,
+                    innerHorizontalPadding = 12.dp,
+                    height = 64.dp,
+                    bottomMargin = 0.dp,
+                    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                    showRedDot = false,
+                )
+                DesignStyle.NOTHING_OS -> AppThemeNav(
+                    isDocked = false,
+                    sideMargin = 16.dp,
+                    innerHorizontalPadding = 8.dp,
+                    height = 62.dp,
+                    bottomMargin = 10.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    showRedDot = true,
+                )
+                DesignStyle.MATERIAL3 -> AppThemeNav(
+                    isDocked = false,
+                    sideMargin = 16.dp,
+                    innerHorizontalPadding = 8.dp,
+                    height = 62.dp,
+                    bottomMargin = 10.dp,
+                    shape = RoundedCornerShape(50),
+                    showRedDot = false,
+                )
+            }
+
+            return AppTheme(
+                style = style,
+                isDark = isDark,
+                colors = colors,
+                shapes = shapes,
+                typography = typography,
+                borders = borders,
+                nav = nav,
+                motion = AppThemeMotion(reducedMotion = reducedMotion),
+            )
+        }
+    }
+}
+
+val LocalAppTheme = staticCompositionLocalOf<AppTheme> {
+    error("LocalAppTheme not provided")
+}

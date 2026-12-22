@@ -9,8 +9,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,7 +28,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.pluralStringResource
+import com.vitap.pulse.vitap_pulse.R
+import com.vitap.pulse.vitap_pulse.ui.components.CourseDisplay
+import com.vitap.pulse.vitap_pulse.ui.navigation.LocalNavBottomPadding
+import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
+import com.vitap.pulse.vitap_pulse.ui.theme.SemanticTone
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -160,7 +170,12 @@ fun AttendanceScreen(repo: PulseRepository) {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 110.dp),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 8.dp,
+                        bottom = LocalNavBottomPadding.current,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -253,13 +268,17 @@ private fun AttendanceSummaryCard(
     closestCourse: AttendanceItem?,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val sem = LocalSemanticColors.current
-    val tone = sem.forAttendance(overallPct)
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val tone = when {
+        overallPct < 75.0 -> SemanticTone(colors.danger, colors.dangerContainer, colors.onDangerContainer)
+        overallPct < 80.0 -> SemanticTone(colors.caution, colors.cautionContainer, colors.onCautionContainer)
+        else -> SemanticTone(colors.safe, colors.safeContainer, colors.onSafeContainer)
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth().designCardBorder(),
-        shape = AppShapes.card,
+        shape = theme.shapes.card,
         color = colors.surfaceContainerHigh,
     ) {
         Column(
@@ -272,8 +291,14 @@ private fun AttendanceSummaryCard(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(58.dp)
-                        .clip(AppShapes.expressiveBadge(12, 0.10f))
-                        .background(tone.container),
+                        .clip(theme.shapes.badge)
+                        .then(
+                            if (theme.style == DesignStyle.MATERIAL3) {
+                                Modifier.background(tone.container)
+                            } else {
+                                Modifier.border(1.8.dp, tone.color, theme.shapes.badge)
+                            },
+                        ),
                 ) {
                     RollingNumberText(
                         text = "${overallPct.roundToInt()}%",
@@ -281,7 +306,7 @@ private fun AttendanceSummaryCard(
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = tone.onContainer,
+                        color = if (theme.style == DesignStyle.MATERIAL3) tone.onContainer else tone.color,
                     )
                 }
                 Spacer(Modifier.width(14.dp))
@@ -292,12 +317,13 @@ private fun AttendanceSummaryCard(
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.weight(1f),
                         )
-                        StatusChip(label = "$courseCount ${if (courseCount == 1) "course" else "courses"}")
+                        StatusChip(label = pluralStringResource(R.plurals.courses_count, courseCount, courseCount))
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (closestCourse != null) {
-                            "Closest to limit: ${closestCourse.courseName}, ${closestCourse.attendancePercentage.roundToInt()}%"
+                            val short = CourseDisplay.shortName(closestCourse.courseName, closestCourse.courseCode)
+                            "Closest to limit: $short · ${closestCourse.attendancePercentage.roundToInt()}%"
                         } else {
                             "All courses safe"
                         },
@@ -330,15 +356,21 @@ private fun CourseAttendanceCard(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val sem = LocalSemanticColors.current
+    val theme = AppTheme.current
+    val colors = theme.colors
     var whatIfExpanded by remember { mutableStateOf(false) }
     val projectedAttended = item.attendedClasses + attendOffset
     val projectedTotal = item.totalClasses + attendOffset + missOffset
     val projectedPct = item.projectPercentage(attendOffset, missOffset)
     val hasSim = missOffset > 0 || attendOffset > 0
     val hasNoClasses = projectedTotal <= 0
-    val tone = sem.forAttendance(projectedPct)
+    val isCaution = !hasNoClasses && projectedPct >= 75.0 && projectedPct < 80.0
+    val isDanger = !hasNoClasses && projectedPct < 75.0
+    val tone = when {
+        isDanger -> SemanticTone(colors.danger, colors.dangerContainer, colors.onDangerContainer)
+        isCaution -> SemanticTone(colors.caution, colors.cautionContainer, colors.onCautionContainer)
+        else -> SemanticTone(colors.safe, colors.safeContainer, colors.onSafeContainer)
+    }
 
     val simulatedItem = item.copy(attendedClasses = projectedAttended, totalClasses = projectedTotal)
     val bunkBudget = if (hasNoClasses) 0 else simulatedItem.marginToBunk()
@@ -346,18 +378,12 @@ private fun CourseAttendanceCard(
     val overflowPips = (bunkBudget - 8).coerceAtLeast(0)
     val sliderMax = maxOf(10, item.marginToBunk() + 4)
 
-    val style = com.vitap.pulse.vitap_pulse.ui.theme.LocalDesignStyle.current
-    val badgeShape = when {
-        hasNoClasses -> CircleShape
-        style == com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle.ONE_UI -> RoundedCornerShape(18.dp)
-        style == com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle.NOTHING_OS -> CircleShape
-        projectedPct < 75.0 -> Scallop8Shape
-        bunkBudget == 0 -> SunnyBurstShape
-        else -> Scallop12Shape
-    }
+    val badgeShape = if (hasNoClasses) CircleShape else theme.shapes.badge
     var rotationTarget by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(projectedPct.roundToInt()) {
-        if (!hasNoClasses) rotationTarget += 30f
+        if (!hasNoClasses && theme.style == DesignStyle.MATERIAL3 && !theme.motion.reducedMotion) {
+            rotationTarget += 30f
+        }
     }
     val badgeRotation by animateFloatAsState(
         targetValue = rotationTarget,
@@ -379,7 +405,17 @@ private fun CourseAttendanceCard(
                         .size(58.dp)
                         .graphicsLayer { rotationZ = badgeRotation }
                         .clip(badgeShape)
-                        .background(if (hasNoClasses) colors.surfaceContainerHighest else tone.container),
+                        .then(
+                            when {
+                                hasNoClasses -> Modifier.background(colors.surfaceContainerHighest)
+                                theme.style == DesignStyle.MATERIAL3 -> Modifier.background(tone.container)
+                                else -> Modifier.border(
+                                    width = 1.8.dp,
+                                    color = tone.color,
+                                    shape = badgeShape,
+                                )
+                            },
+                        ),
                 ) {
                     Box(modifier = Modifier.graphicsLayer { rotationZ = -badgeRotation }) {
                         if (hasNoClasses) {
@@ -390,18 +426,30 @@ private fun CourseAttendanceCard(
                                 modifier = Modifier.size(20.dp),
                             )
                         } else {
-                            RollingNumberText(
-                                text = "${projectedPct.roundToInt()}%",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = tone.onContainer,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RollingNumberText(
+                                    text = "${projectedPct.roundToInt()}%",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (theme.style == DesignStyle.MATERIAL3) tone.onContainer else tone.color,
+                                )
+                                if (theme.style == DesignStyle.NOTHING_OS && isCaution) {
+                                    Spacer(Modifier.width(2.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.danger),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
                 Spacer(Modifier.width(14.dp))
+                val parsed = CourseDisplay.parse(item.courseName, item.courseCode, item.courseType)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.courseName,
+                        text = parsed.name,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -410,7 +458,7 @@ private fun CourseAttendanceCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = listOfNotNull(
-                                item.courseCode,
+                                parsed.code,
                                 item.courseSlot.takeIf { it.isNotBlank() },
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
@@ -492,23 +540,29 @@ private fun CourseAttendanceCard(
                             }
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "Can skip $bunkBudget more",
+                                text = "Can skip $bunkBudget",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = tone.color,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        } else if (projectedPct >= 75.0) {
+                        } else if (isCaution) {
                             StatusChip(
-                                label = "At the limit · can't skip",
-                                containerColor = sem.cautionContainer,
-                                contentColor = sem.onCautionContainer,
+                                label = "At the limit · 0 skips left",
+                                containerColor = colors.cautionContainer,
+                                contentColor = colors.onCautionContainer,
+                            )
+                        } else if (!isDanger) {
+                            StatusChip(
+                                label = "0 skips left",
+                                containerColor = colors.surfaceContainerHigh,
+                                contentColor = colors.onSurfaceVariant,
                             )
                         } else {
                             StatusChip(
                                 label = "Attend ${simulatedItem.classesNeededToReach()} more to reach 75%",
-                                containerColor = sem.dangerContainer,
-                                contentColor = sem.onDangerContainer,
+                                containerColor = colors.dangerContainer,
+                                contentColor = colors.onDangerContainer,
                             )
                         }
                     }

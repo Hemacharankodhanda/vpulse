@@ -3,4 +3,29 @@
     <string name="app_name">VIT-AP Pulse</string>
     <string name="shortcut_timetable">Timetable</string>
     <string name="shortcut_attendance">Attendance</string>
+
+    <plurals name="offline_files_count">
+        <item quantity="one">%d offline file</item>
+        <item quantity="other">%d offline files</item>
+    </plurals>
+    <plurals name="passes_count">
+        <item quantity="one">%d pass</item>
+        <item quantity="other">%d passes</item>
+    </plurals>
+    <plurals name="pending_count">
+        <item quantity="one">%d pending</item>
+        <item quantity="other">%d pending</item>
+    </plurals>
+    <plurals name="due_count">
+        <item quantity="one">%d due</item>
+        <item quantity="other">%d due</item>
+    </plurals>
+    <plurals name="classes_count">
+        <item quantity="one">%d class</item>
+        <item quantity="other">%d classes</item>
+    </plurals>
+    <plurals name="courses_count">
+        <item quantity="one">%d course</item>
+        <item quantity="other">%d courses</item>
+    </plurals>
 </resources>
