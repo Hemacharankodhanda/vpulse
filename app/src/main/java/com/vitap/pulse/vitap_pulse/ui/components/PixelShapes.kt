@@ -472,49 +472,43 @@ fun PulseHeartbeatLine(
                 }
             }
             DesignStyle.MATERIAL3 -> {
-                val strokePx = strokeWidth.toPx()
-                val spikeHalfW = 12.dp.toPx()
-                val amp = (size.height * 0.40f) * spikeScale
-                val center = (size.width * sweepFraction).coerceIn(
-                    spikeHalfW + 2.dp.toPx(),
-                    (size.width - spikeHalfW - 2.dp.toPx()).coerceAtLeast(spikeHalfW + 2.dp.toPx()),
-                )
-                val pre = (center - spikeHalfW).coerceAtLeast(0f)
-                val post = (center + spikeHalfW).coerceAtMost(size.width)
+                val activeH = 8.dp.toPx()
+                val trackH = 5.dp.toPx()
+                val tipX = (size.width * sweepFraction).coerceIn(6.dp.toPx(), (size.width - 6.dp.toPx()).coerceAtLeast(6.dp.toPx()))
+                val gap = 7.dp.toPx()
 
-                // Inactive track ONLY after the ECG spike (never cuts through the spike)
-                val trackStart = (post + 3.dp.toPx()).coerceAtMost(size.width)
-                if (trackStart < size.width) {
+                // Active rounded pill segment
+                val activeEnd = (tipX - gap).coerceAtLeast(0f)
+                if (activeEnd > 2.dp.toPx()) {
                     drawLine(
-                        color = trackColor,
-                        start = Offset(trackStart, cy),
-                        end = Offset(size.width, cy),
-                        strokeWidth = strokePx * 0.85f,
+                        color = color,
+                        start = Offset(0f, cy),
+                        end = Offset(activeEnd, cy),
+                        strokeWidth = activeH,
                         cap = StrokeCap.Round,
                     )
                 }
 
-                // Active baseline + crisp ECG P-Q-R-S-T spike
-                val ecg = Path().apply {
-                    moveTo(0f, cy)
-                    lineTo(pre, cy)
-                    lineTo(pre + spikeHalfW * 0.35f, cy + amp * 0.30f)
-                    lineTo(center, cy - amp)
-                    lineTo(center + spikeHalfW * 0.38f, cy + amp * 0.55f)
-                    lineTo(post, cy)
+                // Remaining rounded track segment
+                val trackStart = (tipX + gap).coerceAtMost(size.width)
+                if (trackStart < size.width - 2.dp.toPx()) {
+                    drawLine(
+                        color = trackColor,
+                        start = Offset(trackStart, cy),
+                        end = Offset(size.width, cy),
+                        strokeWidth = trackH,
+                        cap = StrokeCap.Round,
+                    )
                 }
 
-                drawPath(
-                    path = ecg,
+                // Expressive vertical pulse crest at the live position
+                val crestHalfH = (6.5.dp.toPx() * spikeScale).coerceAtMost(size.height * 0.45f)
+                drawLine(
                     color = color,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                )
-
-                // Clean terminal dot at the leading edge of the pulse
-                drawCircle(
-                    color = color,
-                    radius = strokePx * 1.15f,
-                    center = Offset(post, cy),
+                    start = Offset(tipX, cy - crestHalfH),
+                    end = Offset(tipX, cy + crestHalfH),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round,
                 )
             }
         }
