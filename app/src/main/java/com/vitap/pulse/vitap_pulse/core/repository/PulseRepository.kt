@@ -213,6 +213,7 @@ class PulseRepository(
             _dashboard.value = UiState.Data(data)
             updateTimetableWidget(data.timetable)
         }.onFailure { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
             if (_dashboard.value !is UiState.Data) {
                 _dashboard.value = UiState.Error(err.message ?: "Failed to load dashboard")
             }
@@ -290,6 +291,7 @@ class PulseRepository(
             prefs.saveCampusCache(sem.id, data)
             _campus.value = UiState.Data(data)
         }.onFailure { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
             if (_campus.value !is UiState.Data) {
                 _campus.value = UiState.Error(err.message ?: "Failed to load campus services")
             }
@@ -548,6 +550,8 @@ class PulseRepository(
         _campus.value = UiState.Loading
         _coursePage.value = CoursePageState()
     }
+
+    fun getStaticFaculty(): List<FacultyMember> = loadStaticFacultyList()
 
     @Serializable
     private data class StaticFacultyAsset(

@@ -52,6 +52,10 @@ fun CampusServiceDetailScreen(
     val campusState by repo.campus.collectAsState()
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(Unit) {
+        repo.refreshCampus()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -76,26 +80,33 @@ fun CampusServiceDetailScreen(
             },
         )
 
-        when (val state = campusState) {
-            UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-            is UiState.Error -> Box(Modifier.padding(20.dp)) {
-                ErrorCard(
-                    message = state.message,
-                    onRetry = { scope.launch { repo.refreshCampus(force = true) } },
-                )
-            }
-            is UiState.Data -> {
-                val data = state.value
-                when (serviceType) {
-                    CampusServiceType.OUTINGS -> OutingsContent(repo, data.outings)
-                    CampusServiceType.BIOMETRIC -> BiometricContent(repo, data.biometrics)
-                    CampusServiceType.FINANCE -> FinanceContent(data.pendingFees, data.feeReceipts)
-                    CampusServiceType.TASKS -> TasksContent(data.assignments)
-                    CampusServiceType.FACULTY -> FacultyContent(repo, data.facultyList)
-                    CampusServiceType.MENTOR -> MentorContent(data.mentor)
-                    CampusServiceType.CALENDAR -> CalendarContent(data.calendarDays)
+        if (serviceType == CampusServiceType.FACULTY) {
+            val facultyList = (campusState as? UiState.Data)?.value?.facultyList
+                ?.takeIf { list -> list.any { it.name.isNotBlank() } }
+                ?: remember { repo.getStaticFaculty() }
+            FacultyContent(repo, facultyList)
+        } else {
+            when (val state = campusState) {
+                UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                is UiState.Error -> Box(Modifier.padding(20.dp)) {
+                    ErrorCard(
+                        message = state.message,
+                        onRetry = { scope.launch { repo.refreshCampus(force = true) } },
+                    )
+                }
+                is UiState.Data -> {
+                    val data = state.value
+                    when (serviceType) {
+                        CampusServiceType.OUTINGS -> OutingsContent(repo, data.outings)
+                        CampusServiceType.BIOMETRIC -> BiometricContent(repo, data.biometrics)
+                        CampusServiceType.FINANCE -> FinanceContent(data.pendingFees, data.feeReceipts)
+                        CampusServiceType.TASKS -> TasksContent(data.assignments)
+                        CampusServiceType.FACULTY -> FacultyContent(repo, data.facultyList)
+                        CampusServiceType.MENTOR -> MentorContent(data.mentor)
+                        CampusServiceType.CALENDAR -> CalendarContent(data.calendarDays)
+                    }
                 }
             }
         }
