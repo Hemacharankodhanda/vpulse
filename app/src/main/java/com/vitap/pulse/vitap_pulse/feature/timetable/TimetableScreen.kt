@@ -970,8 +970,7 @@ private fun NothingRoomDotTexture(dotColor: Color, modifier: Modifier = Modifier
 }
 
 /**
- * Signature PULSE line: flat baseline + single ECG spike at progress point + head dot.
- * Animates in once on state change; respects reduce-motion.
+ * Clean, minimal rounded progress bar for the Glance card across all themes.
  */
 @Composable
 fun PulseLine(
@@ -985,59 +984,41 @@ fun PulseLine(
     modifier: Modifier = Modifier,
 ) {
     val theme = AppTheme.current
-    val reducedMotion = theme.motion.reducedMotion
-    val spikeReveal = remember(stateKey) { Animatable(if (reducedMotion) 1f else 0f) }
-    LaunchedEffect(stateKey, reducedMotion) {
-        if (reducedMotion) spikeReveal.snapTo(1f)
-        else spikeReveal.animateTo(1f, tween(durationMillis = 360, easing = FastOutSlowInEasing))
+    val clamped = progress.coerceIn(0f, 1f)
+    val animProgress = remember(stateKey) { Animatable(if (theme.motion.reducedMotion) clamped else 0f) }
+    LaunchedEffect(clamped, theme.motion.reducedMotion) {
+        if (theme.motion.reducedMotion) animProgress.snapTo(clamped)
+        else animProgress.animateTo(clamped, tween(durationMillis = 280, easing = FastOutSlowInEasing))
     }
 
-    val clamped = progress.coerceIn(0f, 1f)
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(18.dp)
+                .height(8.dp)
                 .graphicsLayer { },
         ) {
             val cy = size.height / 2f
-            val strokePx = 2.4.dp.toPx()
-            val spikeHalfW = 10.dp.toPx()
-            val amp = size.height * 0.38f * spikeReveal.value
-            val center = (size.width * clamped).coerceIn(
-                spikeHalfW + 2.dp.toPx(),
-                (size.width - spikeHalfW - 2.dp.toPx()).coerceAtLeast(spikeHalfW + 2.dp.toPx()),
+            val h = 4.dp.toPx()
+            drawLine(
+                color = remainingColor,
+                start = Offset(0f, cy),
+                end = Offset(size.width, cy),
+                strokeWidth = h,
+                cap = StrokeCap.Round,
             )
-            val pre = (center - spikeHalfW).coerceAtLeast(0f)
-            val post = (center + spikeHalfW).coerceAtMost(size.width)
-
-            val trackStart = (post + 3.dp.toPx()).coerceAtMost(size.width)
-            if (trackStart < size.width) {
+            val endX = size.width * animProgress.value
+            if (endX > 0f) {
                 drawLine(
-                    color = remainingColor,
-                    start = Offset(trackStart, cy),
-                    end = Offset(size.width, cy),
-                    strokeWidth = 2.dp.toPx(),
+                    color = elapsedColor,
+                    start = Offset(0f, cy),
+                    end = Offset(endX, cy),
+                    strokeWidth = h,
                     cap = StrokeCap.Round,
                 )
             }
-
-            val ecg = Path().apply {
-                moveTo(0f, cy)
-                lineTo(pre, cy)
-                lineTo(pre + spikeHalfW * 0.32f, cy + amp * 0.28f)
-                lineTo(center, cy - amp)
-                lineTo(center + spikeHalfW * 0.38f, cy + amp * 0.52f)
-                lineTo(post, cy)
-            }
-            drawPath(
-                path = ecg,
-                color = elapsedColor,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-            drawCircle(color = elapsedColor, radius = 3.dp.toPx(), center = Offset(post, cy))
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth(),
@@ -1478,16 +1459,6 @@ private fun TimelineClassRow(
                 }
             }
         }
-
-        // Proportional NOW marker pill + dashed line across
-        if (nowMarker != null) {
-            NowMarkerOverlay(
-                timeLabel = nowMarker.timeLabel,
-                fraction = nowMarker.fraction,
-                accentColor = activeNodeColor,
-                onAccentColor = if (isNothing) colors.onLive else colors.onPrimary,
-            )
-        }
     }
 }
 
@@ -1512,22 +1483,15 @@ private fun CompressedGapRow(
                     .width(TIMETABLE_RAIL_WIDTH)
                     .fillMaxHeight(),
             ) {
+                val cx = size.width / 2f
                 drawLine(
-                    color = if (railFilled) accent else colors.outlineVariant.copy(alpha = 0.55f),
-                    start = Offset(size.width / 2f, -2.dp.toPx()),
-                    end = Offset(size.width / 2f, size.height + 2.dp.toPx()),
+                    color = if (railFilled || nowMarker != null) accent else colors.outlineVariant.copy(alpha = 0.55f),
+                    start = Offset(cx, -2.dp.toPx()),
+                    end = Offset(cx, size.height + 2.dp.toPx()),
                     strokeWidth = 2.dp.toPx(),
                 )
             }
             Spacer(Modifier.weight(1f))
-        }
-        if (nowMarker != null) {
-            NowMarkerOverlay(
-                timeLabel = nowMarker.timeLabel,
-                fraction = nowMarker.fraction,
-                accentColor = accent,
-                onAccentColor = if (theme.style == DesignStyle.NOTHING_OS) colors.onLive else colors.onPrimary,
-            )
         }
     }
 }
@@ -1543,47 +1507,49 @@ private fun ExpandedGapRow(
     val isNothing = theme.style == DesignStyle.NOTHING_OS
     val accent = if (isNothing) colors.live else colors.primary
 
-    Box(
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .height(GAP_ROW_HEIGHT),
     ) {
+        Spacer(Modifier.width(TIMETABLE_TIME_WIDTH))
+        Canvas(
+            modifier = Modifier
+                .width(TIMETABLE_RAIL_WIDTH)
+                .fillMaxHeight(),
+        ) {
+            val cx = size.width / 2f
+            if (nowMarker != null) {
+                val cy = size.height / 2f
+                drawLine(
+                    color = accent,
+                    start = Offset(cx, -2.dp.toPx()),
+                    end = Offset(cx, cy),
+                    strokeWidth = 2.dp.toPx(),
+                )
+                drawLine(
+                    color = colors.outlineVariant.copy(alpha = 0.55f),
+                    start = Offset(cx, cy),
+                    end = Offset(cx, size.height + 2.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
+                )
+                drawCircle(color = accent, radius = 4.dp.toPx(), center = Offset(cx, cy))
+            } else {
+                drawLine(
+                    color = if (railFilled) accent else colors.outlineVariant.copy(alpha = 0.55f),
+                    start = Offset(cx, -2.dp.toPx()),
+                    end = Offset(cx, size.height + 2.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    pathEffect = if (railFilled) null else PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
+                )
+            }
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Spacer(Modifier.width(TIMETABLE_TIME_WIDTH))
-            Canvas(
-                modifier = Modifier
-                    .width(TIMETABLE_RAIL_WIDTH)
-                    .fillMaxHeight(),
-            ) {
-                val cx = size.width / 2f
-                val splitY = nowMarker?.let { size.height * it.fraction }
-                if (splitY != null) {
-                    drawLine(
-                        color = accent,
-                        start = Offset(cx, -2.dp.toPx()),
-                        end = Offset(cx, splitY),
-                        strokeWidth = 2.dp.toPx(),
-                    )
-                    drawLine(
-                        color = colors.outlineVariant.copy(alpha = 0.55f),
-                        start = Offset(cx, splitY),
-                        end = Offset(cx, size.height + 2.dp.toPx()),
-                        strokeWidth = 2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                    )
-                } else {
-                    drawLine(
-                        color = if (railFilled) accent else colors.outlineVariant.copy(alpha = 0.55f),
-                        start = Offset(cx, -2.dp.toPx()),
-                        end = Offset(cx, size.height + 2.dp.toPx()),
-                        strokeWidth = 2.dp.toPx(),
-                        pathEffect = if (railFilled) null else PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
-                    )
-                }
-            }
             Surface(
                 shape = if (isNothing) RoundedCornerShape(6.dp) else theme.shapes.chip,
                 color = if (isNothing) Color.Transparent else colors.chipSurface,
@@ -1610,14 +1576,24 @@ private fun ExpandedGapRow(
                     )
                 }
             }
-        }
-        if (nowMarker != null) {
-            NowMarkerOverlay(
-                timeLabel = nowMarker.timeLabel,
-                fraction = nowMarker.fraction,
-                accentColor = accent,
-                onAccentColor = if (isNothing) colors.onLive else colors.onPrimary,
-            )
+            if (nowMarker != null) {
+                Surface(
+                    shape = theme.shapes.chip,
+                    color = accent,
+                    contentColor = if (isNothing) colors.onLive else colors.onPrimary,
+                ) {
+                    Text(
+                        text = nowMarker.timeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = theme.typography.monoFont,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -1705,57 +1681,6 @@ private fun TimelineRailSegment(
                     style = Stroke(width = 1.6.dp.toPx()),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun BoxScope.NowMarkerOverlay(
-    timeLabel: String,
-    fraction: Float,
-    accentColor: Color,
-    onAccentColor: Color,
-) {
-    val theme = AppTheme.current
-    val yBias = (fraction.coerceIn(0f, 1f) * 2f) - 1f
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .align(Alignment.CenterStart)
-            .fillMaxWidth()
-            .offset(y = (yBias * 14f).dp),
-    ) {
-        Surface(
-            shape = theme.shapes.chip,
-            color = accentColor,
-            contentColor = onAccentColor,
-            modifier = Modifier.width(TIMETABLE_TIME_WIDTH + 4.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 1.dp)) {
-                Text(
-                    text = timeLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFamily = theme.typography.monoFont,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    maxLines = 1,
-                )
-            }
-        }
-        Canvas(
-            modifier = Modifier
-                .weight(1f)
-                .height(2.dp),
-        ) {
-            drawLine(
-                color = accentColor.copy(alpha = 0.75f),
-                start = Offset(0f, size.height / 2f),
-                end = Offset(size.width, size.height / 2f),
-                strokeWidth = 1.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
-            )
         }
     }
 }
