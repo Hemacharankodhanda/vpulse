@@ -2,6 +2,7 @@ package com.vitap.pulse.vitap_pulse.feature.campus
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,13 +31,9 @@ import androidx.compose.ui.unit.sp
 import com.vitap.pulse.vitap_pulse.core.model.*
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
-import com.vitap.pulse.vitap_pulse.ui.components.EmptyStateCard
-import com.vitap.pulse.vitap_pulse.ui.components.ErrorCard
-import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
-import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
-import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
-import com.vitap.pulse.vitap_pulse.ui.components.groupedItemShape
-import com.vitap.pulse.vitap_pulse.ui.theme.LocalSemanticColors
+import com.vitap.pulse.vitap_pulse.ui.components.*
+import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -49,6 +46,8 @@ fun CampusServiceDetailScreen(
     serviceType: CampusServiceType,
     onBack: () -> Unit,
 ) {
+    val theme = AppTheme.current
+    val colors = theme.colors
     val campusState by repo.campus.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -59,6 +58,7 @@ fun CampusServiceDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.background)
             .statusBarsPadding(),
     ) {
         ScreenHeader(
@@ -87,10 +87,8 @@ fun CampusServiceDetailScreen(
             FacultyContent(repo, facultyList)
         } else {
             when (val state = campusState) {
-                UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                is UiState.Error -> Box(Modifier.padding(20.dp)) {
+                UiState.Loading -> SkeletonCardList(count = 5, cardHeight = 82.dp)
+                is UiState.Error -> Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 12.dp)) {
                     ErrorCard(
                         message = state.message,
                         onRetry = { scope.launch { repo.refreshCampus(force = true) } },
@@ -116,19 +114,25 @@ fun CampusServiceDetailScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
+    val theme = AppTheme.current
+    val colors = theme.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var downloadingId by remember { mutableStateOf<String?>(null) }
     var showApplySheet by remember { mutableStateOf(false) }
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
+                .padding(horizontal = theme.spacing.screenHorizontal, vertical = 4.dp),
             horizontalArrangement = Arrangement.End,
         ) {
-            FilledTonalButton(onClick = { showApplySheet = true }) {
+            FilledTonalButton(
+                onClick = { showApplySheet = true },
+                shape = theme.shapes.button,
+            ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Apply Outing")
@@ -136,29 +140,42 @@ private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
         }
 
         if (outings.isEmpty()) {
-            Box(Modifier.padding(20.dp)) {
+            Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
                 EmptyStateCard(Icons.Rounded.DirectionsBus, "No outing passes", "Tap Apply Outing to submit a request.")
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(
+                    start = theme.spacing.screenHorizontal,
+                    end = theme.spacing.screenHorizontal,
+                    top = 8.dp,
+                    bottom = bottomInset,
+                ),
+                verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
             ) {
                 itemsIndexed(outings, key = { idx, it -> "${idx}_${it.type}_${it.id}" }) { _, pass ->
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = theme.shapes.group,
+                        color = colors.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth().designCardBorder(),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(theme.spacing.cardPadding),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(pass.placeOfVisit.ifBlank { pass.type }, style = MaterialTheme.typography.titleSmall)
-                                Text("${pass.fromDate} → ${pass.toDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = pass.placeOfVisit.ifBlank { pass.type },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.onSurface,
+                                )
+                                Text(
+                                    text = "${pass.fromDate} → ${pass.toDate}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont),
+                                    color = colors.onSurfaceVariant,
+                                )
                                 if (pass.status.isNotEmpty()) {
-                                    Spacer(Modifier.height(4.dp))
+                                    Spacer(Modifier.height(6.dp))
                                     StatusChip(label = pass.status)
                                 }
                             }
@@ -186,7 +203,11 @@ private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
     }
 
     if (showApplySheet) {
-        ModalBottomSheet(onDismissRequest = { showApplySheet = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showApplySheet = false },
+            shape = theme.shapes.sheet,
+            containerColor = colors.surfaceContainerLow,
+        ) {
             var isWeekend by remember { mutableStateOf(true) }
             var place by remember { mutableStateOf("") }
             var purpose by remember { mutableStateOf("") }
@@ -202,30 +223,29 @@ private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = theme.spacing.sheetHorizontal)
+                    .padding(bottom = theme.spacing.sheetBottom),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Apply Outing", style = MaterialTheme.typography.titleLarge)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = isWeekend,
-                        onClick = { isWeekend = true },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        label = { Text("Weekend") },
-                    )
-                    SegmentedButton(
-                        selected = !isWeekend,
-                        onClick = { isWeekend = false },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        label = { Text("General") },
-                    )
-                }
+                Text(
+                    text = "Apply Outing",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = theme.typography.displayFont,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = colors.onSurface,
+                )
+                AppSegmentedControl(
+                    options = listOf("Weekend", "General"),
+                    selectedIndex = if (isWeekend) 0 else 1,
+                    onSelect = { isWeekend = it == 0 },
+                )
                 OutlinedTextField(
                     value = place,
                     onValueChange = { place = it },
                     label = { Text("Place of visit") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -233,16 +253,25 @@ private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
                     onValueChange = { purpose = it },
                     label = { Text("Purpose") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { showOutPicker = true }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { showOutPicker = true },
+                        shape = theme.shapes.button,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(outDate.format(dateFormatter))
                     }
                     if (!isWeekend) {
-                        OutlinedButton(onClick = { showInPicker = true }, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { showInPicker = true },
+                            shape = theme.shapes.button,
+                            modifier = Modifier.weight(1f),
+                        ) {
                             Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(inDate.format(dateFormatter))
@@ -255,11 +284,17 @@ private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
                         onValueChange = { contact = it },
                         label = { Text("Contact number") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Button(
                     enabled = !submitting && place.isNotBlank() && purpose.isNotBlank(),
+                    shape = theme.shapes.button,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (theme.style == DesignStyle.NOTHING_OS) colors.onSurface else colors.primary,
+                        contentColor = if (theme.style == DesignStyle.NOTHING_OS) colors.surface else colors.onPrimary,
+                    ),
                     onClick = {
                         submitting = true
                         scope.launch {
@@ -294,9 +329,9 @@ private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
                 ) {
-                    Text(if (submitting) "Submitting..." else "Submit Request")
+                    Text(if (submitting) "Submitting..." else "Submit Request", fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -339,10 +374,13 @@ private fun OutingsContent(repo: PulseRepository, outings: List<OutingPass>) {
 
 @Composable
 private fun BiometricContent(repo: PulseRepository, todayLogs: List<BiometricLog>) {
+    val theme = AppTheme.current
+    val colors = theme.colors
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var logs by remember(todayLogs) { mutableStateOf(todayLogs) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
 
     fun loadDate(date: LocalDate) {
         selectedDate = date
@@ -362,15 +400,21 @@ private fun BiometricContent(repo: PulseRepository, todayLogs: List<BiometricLog
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = theme.spacing.screenHorizontal, vertical = 4.dp),
         ) {
-            FilledTonalIconButton(onClick = { loadDate(selectedDate.minusDays(1)) }) {
-                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous day")
-            }
-            Spacer(Modifier.width(10.dp))
+            RoundedIconButton(
+                icon = Icons.Rounded.ChevronLeft,
+                contentDescription = "Previous day",
+                onClick = { loadDate(selectedDate.minusDays(1)) },
+            )
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = selectedDate.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.US)),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = theme.typography.monoFont,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.onSurface,
                 modifier = Modifier.weight(1f),
             )
             if (selectedDate != LocalDate.now()) {
@@ -380,31 +424,56 @@ private fun BiometricContent(repo: PulseRepository, todayLogs: List<BiometricLog
             }
         }
         if (loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            SkeletonCardList(count = 4, cardHeight = 68.dp)
         } else if (logs.isEmpty()) {
-            Box(Modifier.padding(20.dp)) {
+            Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
                 EmptyStateCard(Icons.Rounded.Fingerprint, "No biometric logs", "No punch records found for this date.")
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(
+                    start = theme.spacing.screenHorizontal,
+                    end = theme.spacing.screenHorizontal,
+                    top = 8.dp,
+                    bottom = bottomInset,
+                ),
             ) {
-                items(logs) { log ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(14.dp),
-                        ) {
-                            Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(log.inTime, style = MaterialTheme.typography.titleSmall)
-                                Text(log.location, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                item(key = "bio_group") {
+                    AppInsetGroup {
+                        logs.forEachIndexed { idx, log ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = theme.spacing.groupRowPaddingH,
+                                        vertical = theme.spacing.groupRowPaddingV,
+                                    ),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(theme.shapes.iconContainer)
+                                        .background(colors.secondaryContainer),
+                                ) {
+                                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(19.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = log.inTime,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontFamily = theme.typography.monoFont,
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = colors.onSurface,
+                                    )
+                                    Text(log.location, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                }
+                            }
+                            if (idx < logs.lastIndex) {
+                                AppInsetDivider(insetStart = 66.dp, modifier = Modifier.padding(end = 16.dp))
                             }
                         }
                     }
@@ -416,42 +485,92 @@ private fun BiometricContent(repo: PulseRepository, todayLogs: List<BiometricLog
 
 @Composable
 private fun FinanceContent(pending: List<PendingFee>, receipts: List<FeeReceipt>) {
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
     LazyColumn(
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(
+            start = theme.spacing.screenHorizontal,
+            end = theme.spacing.screenHorizontal,
+            top = 6.dp,
+            bottom = bottomInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
     ) {
         item {
-            Text("PENDING FEES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            AppSectionLabel(text = "Pending Fees")
         }
         if (pending.isEmpty()) {
             item {
                 EmptyStateCard(Icons.Rounded.CheckCircle, "No pending fees", "All university dues are cleared.")
             }
         } else {
-            items(pending) { fee ->
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(fee.feesHeads, style = MaterialTheme.typography.titleSmall)
-                            Text("Due: ${fee.endDate}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item {
+                AppInsetGroup {
+                    pending.forEachIndexed { idx, fee ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = theme.spacing.groupRowPaddingH, vertical = theme.spacing.groupRowPaddingV),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(fee.feesHeads, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.onSurface)
+                                Text("Due: ${fee.endDate}", style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont), color = colors.onSurfaceVariant)
+                            }
+                            Text(
+                                text = "₹${fee.amount.toInt()}",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = theme.typography.monoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = colors.danger,
+                            )
                         }
-                        Text("₹${fee.amount.toInt()}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                        if (idx < pending.lastIndex) {
+                            AppInsetDivider(insetStart = 16.dp, modifier = Modifier.padding(end = 16.dp))
+                        }
                     }
                 }
             }
         }
         item {
             Spacer(Modifier.height(6.dp))
-            Text("RECEIPTS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            AppSectionLabel(text = "Receipts")
         }
-        items(receipts) { r ->
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Receipt #${r.receiptNo}", style = MaterialTheme.typography.titleSmall)
-                        Text(r.date, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (receipts.isEmpty()) {
+            item {
+                EmptyStateCard(Icons.Rounded.ReceiptLong, "No payment receipts", "Past fee receipts will appear here.")
+            }
+        } else {
+            item {
+                AppInsetGroup {
+                    receipts.forEachIndexed { idx, r ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = theme.spacing.groupRowPaddingH, vertical = theme.spacing.groupRowPaddingV),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Receipt #${r.receiptNo}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.onSurface)
+                                Text(r.date, style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont), color = colors.onSurfaceVariant)
+                            }
+                            Text(
+                                text = "₹${r.amount.toInt()}",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = theme.typography.monoFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = colors.onSurface,
+                            )
+                        }
+                        if (idx < receipts.lastIndex) {
+                            AppInsetDivider(insetStart = 16.dp, modifier = Modifier.padding(end = 16.dp))
+                        }
                     }
-                    Text("₹${r.amount.toInt()}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                 }
             }
         }
@@ -460,23 +579,52 @@ private fun FinanceContent(pending: List<PendingFee>, receipts: List<FeeReceipt>
 
 @Composable
 private fun TasksContent(assignments: List<AssignmentItem>) {
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
     if (assignments.isEmpty()) {
-        Box(Modifier.padding(20.dp)) {
+        Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
             EmptyStateCard(Icons.Rounded.Assignment, "No assignments", "No digital assignments found.")
         }
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(
+            start = theme.spacing.screenHorizontal,
+            end = theme.spacing.screenHorizontal,
+            top = 6.dp,
+            bottom = bottomInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
     ) {
         items(assignments) { a ->
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(a.courseTitle, style = MaterialTheme.typography.titleSmall)
-                    Text("${a.courseCode} · ${a.assignmentTitle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val parsed = CourseDisplay.parse(a.courseTitle, a.courseCode)
+            Surface(
+                shape = theme.shapes.group,
+                color = colors.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().designCardBorder(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(theme.spacing.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = parsed.name,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = "${parsed.code} · ${a.assignmentTitle}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
                     if (a.dueDate.isNotEmpty() || a.submissionStatus.isNotEmpty()) {
-                        Text("${a.dueDate} · ${a.submissionStatus}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(4.dp))
+                        StatusChip(
+                            label = listOf(a.dueDate, a.submissionStatus).filter { it.isNotEmpty() }.joinToString(" · "),
+                            containerColor = if (a.isSubmitted) colors.safeContainer else colors.cautionContainer,
+                            contentColor = if (a.isSubmitted) colors.onSafeContainer else colors.onCautionContainer,
+                        )
                     }
                 }
             }
@@ -487,10 +635,13 @@ private fun TasksContent(assignments: List<AssignmentItem>) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMember>) {
+    val theme = AppTheme.current
+    val colors = theme.colors
     var query by remember { mutableStateOf("") }
     var selectedSchool by remember { mutableStateOf("All") }
     var selectedFaculty by remember { mutableStateOf<FacultyMember?>(null) }
     var detailedFaculty by remember { mutableStateOf<FacultyMember?>(null) }
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
 
     val schools = remember(facultyList) {
         listOf("All") + facultyList.mapNotNull { it.school.takeIf { s -> s.isNotBlank() } }.distinct().sorted()
@@ -518,14 +669,14 @@ private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMembe
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = theme.spacing.screenHorizontal),
         )
         Spacer(Modifier.height(8.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = theme.spacing.screenHorizontal),
         ) {
             schools.forEach { school ->
                 FilterChip(
@@ -536,23 +687,41 @@ private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMembe
             }
         }
         LazyColumn(
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(
+                start = theme.spacing.screenHorizontal,
+                end = theme.spacing.screenHorizontal,
+                top = 8.dp,
+                bottom = bottomInset,
+            ),
+            verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
         ) {
             itemsIndexed(filtered.take(80), key = { idx, f -> "${idx}_${f.id}_${f.name}" }) { _, f ->
                 Surface(
                     onClick = { selectedFaculty = f },
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = theme.shapes.group,
+                    color = colors.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().designCardBorder(),
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(f.name, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            listOf(f.designation, f.school, f.cabin).filter { it.isNotBlank() }.joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = f.name,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                text = listOf(f.designation, f.school, f.cabin).filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -560,27 +729,72 @@ private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMembe
     }
 
     detailedFaculty?.let { f ->
-        ModalBottomSheet(onDismissRequest = {
-            selectedFaculty = null
-            detailedFaculty = null
-        }) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                selectedFaculty = null
+                detailedFaculty = null
+            },
+            shape = theme.shapes.sheet,
+            containerColor = colors.surfaceContainerLow,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = theme.spacing.sheetHorizontal)
+                    .padding(bottom = theme.spacing.sheetBottom),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(f.name, style = MaterialTheme.typography.titleLarge)
-                if (f.designation.isNotBlank()) Text(f.designation, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                if (f.school.isNotBlank()) Text("School: ${f.school}", style = MaterialTheme.typography.bodySmall)
-                if (f.cabin.isNotBlank()) Text("Cabin: ${f.cabin}", style = MaterialTheme.typography.bodySmall)
-                if (f.email.isNotBlank()) Text("Email: ${f.email}", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = f.name,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = theme.typography.displayFont,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = colors.onSurface,
+                )
+                if (f.designation.isNotBlank()) {
+                    Text(f.designation, style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+                }
+                val infoPairs = listOfNotNull(
+                    f.school.takeIf { it.isNotBlank() }?.let { "School" to it },
+                    f.cabin.takeIf { it.isNotBlank() }?.let { "Cabin" to it },
+                    f.email.takeIf { it.isNotBlank() }?.let { "Email" to it },
+                )
+                if (infoPairs.isNotEmpty()) {
+                    AppInsetGroup {
+                        infoPairs.forEachIndexed { idx, (k, v) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Text(k, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.width(68.dp))
+                                Text(v, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.weight(1f))
+                            }
+                            if (idx < infoPairs.lastIndex) {
+                                AppInsetDivider(insetStart = 16.dp, modifier = Modifier.padding(end = 16.dp))
+                            }
+                        }
+                    }
+                }
                 if (f.officeHours.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text("OPEN HOURS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    f.officeHours.forEach { oh ->
-                        Text("${oh.day}: ${oh.timings}", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(2.dp))
+                    AppSectionLabel(text = "Open Hours")
+                    AppInsetGroup {
+                        f.officeHours.forEachIndexed { idx, oh ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            ) {
+                                Text(oh.day, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.onSurface, modifier = Modifier.width(96.dp))
+                                Text(oh.timings, style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont), color = colors.onSurfaceVariant)
+                            }
+                            if (idx < f.officeHours.lastIndex) {
+                                AppInsetDivider(insetStart = 16.dp, modifier = Modifier.padding(end = 16.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -590,26 +804,70 @@ private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMembe
 
 @Composable
 private fun MentorContent(mentor: MentorInfo?) {
+    val theme = AppTheme.current
+    val colors = theme.colors
     if (mentor == null || mentor.name.isBlank()) {
-        Box(Modifier.padding(20.dp)) {
+        Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
             EmptyStateCard(Icons.Rounded.PersonPin, "No mentor assigned", "Mentor details are not available in VTOP yet.")
         }
         return
     }
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(20.dp),
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
+    val detailRows = listOfNotNull(
+        mentor.school.takeIf { it.isNotBlank() }?.let { "School" to it },
+        mentor.cabin.takeIf { it.isNotBlank() }?.let { "Cabin" to it },
+        mentor.email.takeIf { it.isNotBlank() }?.let { "Email" to it },
+        mentor.phone.takeIf { it.isNotBlank() }?.let { "Phone" to it },
+    )
+    LazyColumn(
+        contentPadding = PaddingValues(
+            start = theme.spacing.screenHorizontal,
+            end = theme.spacing.screenHorizontal,
+            top = 6.dp,
+            bottom = bottomInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
     ) {
-        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(mentor.name, style = MaterialTheme.typography.titleLarge)
-            if (mentor.designation.isNotBlank()) Text(mentor.designation, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            if (mentor.school.isNotBlank()) Text("School: ${mentor.school}", style = MaterialTheme.typography.bodySmall)
-            if (mentor.cabin.isNotBlank()) Text("Cabin: ${mentor.cabin}", style = MaterialTheme.typography.bodySmall)
-            if (mentor.email.isNotBlank()) Text("Email: ${mentor.email}", style = MaterialTheme.typography.bodySmall)
-            if (mentor.phone.isNotBlank()) Text("Phone: ${mentor.phone}", style = MaterialTheme.typography.bodySmall)
+        item {
+            Surface(
+                shape = theme.shapes.card,
+                color = colors.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().designCardBorder(),
+            ) {
+                Column(modifier = Modifier.padding(theme.spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = mentor.name,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = theme.typography.displayFont,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = colors.onSurface,
+                    )
+                    if (mentor.designation.isNotBlank()) {
+                        Text(mentor.designation, style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+                    }
+                }
+            }
+        }
+        if (detailRows.isNotEmpty()) {
+            item {
+                AppInsetGroup {
+                    detailRows.forEachIndexed { idx, (lbl, valStr) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, modifier = Modifier.width(72.dp))
+                            Text(valStr, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.weight(1f))
+                        }
+                        if (idx < detailRows.lastIndex) {
+                            AppInsetDivider(insetStart = 16.dp, modifier = Modifier.padding(end = 16.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -627,13 +885,15 @@ private data class CalendarDisplayEntry(
 
 @Composable
 private fun CalendarContent(days: List<AcademicCalendarDay>) {
-    val colors = MaterialTheme.colorScheme
+    val theme = AppTheme.current
+    val colors = theme.colors
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
     var filter by remember { mutableStateOf("All") }
     val expandedGroups = remember { mutableStateMapOf<String, Boolean>() }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
 
     val parsedMap = remember(days) {
         days.mapNotNull { d -> parseCalDate(d.date)?.let { it to d } }
@@ -654,15 +914,20 @@ private fun CalendarContent(days: List<AcademicCalendarDay>) {
 
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(
+            start = theme.spacing.screenHorizontal,
+            end = theme.spacing.screenHorizontal,
+            top = 6.dp,
+            bottom = bottomInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "month_grid") {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = theme.shapes.card,
                 color = colors.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().designCardBorder(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -752,8 +1017,8 @@ private fun CalendarContent(days: List<AcademicCalendarDay>) {
                                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                                             modifier = Modifier.height(5.dp),
                                         ) {
-                                            if (hasExam) DotCircle(if (isToday) colors.onPrimary else lerp(colors.error, colors.errorContainer, 0.35f))
-                                            if (hasHoliday) DotCircle(if (isToday) colors.onPrimary else colors.tertiary)
+                                            if (hasExam) DotCircle(if (isToday) colors.onPrimary else lerp(colors.danger, colors.dangerContainer, 0.35f))
+                                            if (hasHoliday) DotCircle(if (isToday) colors.onPrimary else MaterialTheme.colorScheme.tertiary)
                                             if (hasEvent) DotCircle(if (isToday) colors.onPrimary else colors.secondary)
                                         }
                                     }
@@ -789,8 +1054,8 @@ private fun CalendarContent(days: List<AcademicCalendarDay>) {
             items(entries.size, key = { idx -> "${idx}_${entries[idx].title}" }) { idx ->
                 val entry = entries[idx]
                 val dotColor = when {
-                    entry.isHoliday -> colors.tertiary
-                    entry.isExamDay -> lerp(colors.error, colors.errorContainer, 0.35f)
+                    entry.isHoliday -> MaterialTheme.colorScheme.tertiary
+                    entry.isExamDay -> lerp(colors.danger, colors.dangerContainer, 0.35f)
                     entry.isInstructional -> colors.onSurfaceVariant
                     else -> colors.secondary
                 }
@@ -814,8 +1079,9 @@ private fun CalendarContent(days: List<AcademicCalendarDay>) {
 
                 Surface(
                     onClick = { if (isGroup) expandedGroups[groupKey] = !isExpanded },
-                    shape = groupedItemShape(idx, entries.size),
+                    shape = if (theme.style == DesignStyle.NOTHING_OS) theme.shapes.group else groupedItemShape(idx, entries.size),
                     color = if (isHighlighted) colors.primaryContainer.copy(alpha = 0.5f) else colors.surfaceContainer,
+                    border = if (theme.borders.cardWidth > 0.dp) BorderStroke(theme.borders.cardWidth, theme.borders.cardColor) else null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {

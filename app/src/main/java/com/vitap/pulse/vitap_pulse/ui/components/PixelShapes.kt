@@ -211,32 +211,32 @@ fun Modifier.heroCookie(color: Color): Modifier = drawWithCache {
 }
 
 /**
- * Style-aware hero watermark:
- * - Material 3: Scalloped 9-lobe cookie
- * - One UI: Soft minimal corner arc
- * - Nothing OS: Dot-matrix LED grid
+ * Minimalist style-aware hero watermark:
+ * - Material 3: Subtle tonal edge hint (barely there, zero clutter)
+ * - One UI: Clean surface with zero decorative clutter
+ * - Nothing OS: Ultra-subtle dot-matrix micro-texture in top-right quadrant
  */
 fun Modifier.heroWatermark(color: Color): Modifier = composed {
     when (LocalDesignStyle.current) {
-        DesignStyle.MATERIAL3 -> heroCookie(color)
-        DesignStyle.ONE_UI -> drawWithCache {
-            val radius = 110.dp.toPx()
-            val cx = size.width - 24.dp.toPx()
-            val cy = -18.dp.toPx()
+        DesignStyle.MATERIAL3 -> drawWithCache {
+            val radius = 92.dp.toPx()
+            val cx = size.width - 14.dp.toPx()
+            val cy = -24.dp.toPx()
             onDrawBehind {
-                drawCircle(color = color.copy(alpha = color.alpha * 0.55f), radius = radius, center = Offset(cx, cy))
+                drawCircle(color = color.copy(alpha = (color.alpha * 0.45f).coerceAtMost(0.08f)), radius = radius, center = Offset(cx, cy))
             }
         }
+        DesignStyle.ONE_UI -> this
         DesignStyle.NOTHING_OS -> drawWithCache {
-            val step = 12.dp.toPx()
-            val dotR = 1.6.dp.toPx()
+            val step = 10.dp.toPx()
+            val dotR = 1.25.dp.toPx()
             onDrawBehind {
-                val startX = (size.width * 0.48f)
-                var y = 10.dp.toPx()
-                while (y < size.height * 0.8f) {
+                val startX = (size.width * 0.56f)
+                var y = 12.dp.toPx()
+                while (y < size.height * 0.55f) {
                     var x = startX
-                    while (x < size.width - 10.dp.toPx()) {
-                        drawCircle(color = color, radius = dotR, center = Offset(x, y))
+                    while (x < size.width - 12.dp.toPx()) {
+                        drawCircle(color = color.copy(alpha = (color.alpha * 0.7f).coerceAtMost(0.11f)), radius = dotR, center = Offset(x, y))
                         x += step
                     }
                     y += step
@@ -247,29 +247,16 @@ fun Modifier.heroWatermark(color: Color): Modifier = composed {
 }
 
 /**
- * Style-aware card border (Nothing OS uses crisp 1dp industrial borders).
+ * Style-aware card border read directly from AppTheme.borders.
  */
 fun Modifier.designCardBorder(highlighted: Boolean = false): Modifier = composed {
-    val style = LocalDesignStyle.current
-    val colors = MaterialTheme.colorScheme
-    val isLight = colors.background.luminance() > 0.5f
-    when {
-        style == DesignStyle.NOTHING_OS -> border(
-            width = if (highlighted) 1.4.dp else 1.dp,
-            color = if (highlighted) colors.secondary else colors.outlineVariant,
-            shape = AppShapes.card,
-        )
-        highlighted -> border(
-            width = 1.2.dp,
-            color = colors.primary.copy(alpha = 0.55f),
-            shape = AppShapes.card,
-        )
-        isLight -> border(
-            width = 0.75.dp,
-            color = colors.outlineVariant.copy(alpha = 0.5f),
-            shape = AppShapes.card,
-        )
-        else -> this
+    val theme = com.vitap.pulse.vitap_pulse.ui.theme.AppTheme.current
+    val width = if (highlighted) theme.borders.highlightedWidth else theme.borders.cardWidth
+    val color = if (highlighted) theme.borders.highlightedColor else theme.borders.cardColor
+    if (width > 0.dp) {
+        border(width = width, color = color, shape = theme.shapes.card)
+    } else {
+        this
     }
 }
 

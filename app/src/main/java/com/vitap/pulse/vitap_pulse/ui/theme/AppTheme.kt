@@ -98,6 +98,19 @@ data class AppThemeNav(
 )
 
 @Immutable
+data class AppThemeSpacing(
+    val screenHorizontal: Dp,
+    val sectionGap: Dp,
+    val itemGap: Dp,
+    val cardPadding: Dp,
+    val groupRowPaddingH: Dp,
+    val groupRowPaddingV: Dp,
+    val dividerInsetStart: Dp,
+    val sheetHorizontal: Dp,
+    val sheetBottom: Dp,
+)
+
+@Immutable
 data class AppThemeMotion(
     val reducedMotion: Boolean,
 ) {
@@ -110,6 +123,8 @@ data class AppThemeMotion(
         dampingRatio = 0.85f,
         stiffness = 650f,
     )
+
+    fun duration(ms: Int): Int = if (reducedMotion) 0 else ms
 }
 
 fun AppTheme.courseSpineColor(courseCode: String): Color {
@@ -146,6 +161,7 @@ data class AppTheme(
     val typography: AppThemeTypography,
     val borders: AppThemeBorders,
     val nav: AppThemeNav,
+    val spacing: AppThemeSpacing,
     val motion: AppThemeMotion,
 ) {
     companion object {
@@ -389,6 +405,42 @@ data class AppTheme(
                 )
             }
 
+            val spacing = when (style) {
+                DesignStyle.ONE_UI -> AppThemeSpacing(
+                    screenHorizontal = 20.dp,
+                    sectionGap = 22.dp,
+                    itemGap = 10.dp,
+                    cardPadding = 18.dp,
+                    groupRowPaddingH = 18.dp,
+                    groupRowPaddingV = 15.dp,
+                    dividerInsetStart = 70.dp,
+                    sheetHorizontal = 20.dp,
+                    sheetBottom = 28.dp,
+                )
+                DesignStyle.NOTHING_OS -> AppThemeSpacing(
+                    screenHorizontal = 20.dp,
+                    sectionGap = 20.dp,
+                    itemGap = 10.dp,
+                    cardPadding = 16.dp,
+                    groupRowPaddingH = 16.dp,
+                    groupRowPaddingV = 14.dp,
+                    dividerInsetStart = 68.dp,
+                    sheetHorizontal = 20.dp,
+                    sheetBottom = 28.dp,
+                )
+                DesignStyle.MATERIAL3 -> AppThemeSpacing(
+                    screenHorizontal = 20.dp,
+                    sectionGap = 20.dp,
+                    itemGap = 10.dp,
+                    cardPadding = 18.dp,
+                    groupRowPaddingH = 16.dp,
+                    groupRowPaddingV = 14.dp,
+                    dividerInsetStart = 68.dp,
+                    sheetHorizontal = 20.dp,
+                    sheetBottom = 28.dp,
+                )
+            }
+
             return AppTheme(
                 style = style,
                 isDark = isDark,
@@ -397,6 +449,7 @@ data class AppTheme(
                 typography = typography,
                 borders = borders,
                 nav = nav,
+                spacing = spacing,
                 motion = AppThemeMotion(reducedMotion = reducedMotion),
             )
         }

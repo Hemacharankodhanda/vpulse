@@ -1,5 +1,6 @@
 package com.vitap.pulse.vitap_pulse.feature.auth
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -7,7 +8,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
@@ -23,7 +26,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.vitap.pulse.vitap_pulse.core.model.SemesterInfo
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
+import com.vitap.pulse.vitap_pulse.ui.components.PulseLogoMark
+import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
+import com.vitap.pulse.vitap_pulse.ui.components.designCardBorder
+import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 import kotlinx.coroutines.launch
 
 @Composable
@@ -31,7 +39,8 @@ fun LoginScreen(
     repo: PulseRepository,
     onLoginSuccess: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val theme = AppTheme.current
+    val colors = theme.colors
     val scope = rememberCoroutineScope()
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -64,20 +73,35 @@ fun LoginScreen(
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = "VIT-AP PULSE",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.primary,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (theme.style != DesignStyle.ONE_UI) {
+                    PulseLogoMark(
+                        color = if (theme.style == DesignStyle.NOTHING_OS) colors.live else colors.primary,
+                        size = 15.dp,
+                    )
+                    Spacer(Modifier.width(7.dp))
+                }
+                Text(
+                    text = if (theme.style == DesignStyle.NOTHING_OS) "// VIT-AP PULSE" else "VIT-AP PULSE",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = theme.typography.monoFont,
+                        letterSpacing = theme.typography.overlineTracking,
+                    ),
+                    color = if (theme.style == DesignStyle.NOTHING_OS) colors.live else colors.primary,
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Sign in with VTOP",
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.onBackground,
+                text = if (theme.style == DesignStyle.NOTHING_OS) "SIGN IN" else "Sign in with VTOP",
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontFamily = theme.typography.displayFont,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.onSurface,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Credentials are stored encrypted on this device and used only to sync your VTOP data.",
+                text = "Credentials are encrypted on this device and used only to sync VTOP.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
@@ -119,14 +143,14 @@ fun LoginScreen(
             if (errorMessage != null) {
                 Spacer(Modifier.height(14.dp))
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.errorContainer,
+                    shape = theme.shapes.group,
+                    color = colors.dangerContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = errorMessage!!,
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.onErrorContainer,
+                        color = colors.onDangerContainer,
                         modifier = Modifier.padding(14.dp),
                     )
                 }
@@ -137,7 +161,11 @@ fun LoginScreen(
             Button(
                 onClick = { submit() },
                 enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
-                shape = RoundedCornerShape(50),
+                shape = theme.shapes.button,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (theme.style == DesignStyle.NOTHING_OS) colors.onSurface else colors.primary,
+                    contentColor = if (theme.style == DesignStyle.NOTHING_OS) colors.surface else colors.onPrimary,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
@@ -146,12 +174,12 @@ fun LoginScreen(
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
                         strokeWidth = 2.2.dp,
-                        color = colors.onPrimary,
+                        color = if (theme.style == DesignStyle.NOTHING_OS) colors.surface else colors.onPrimary,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text("Signing in & solving CAPTCHA...")
                 } else {
-                    Text("Sign in")
+                    Text("Sign in", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -165,7 +193,8 @@ fun SemesterSelectionScreen(
     onSelectSemester: (SemesterInfo) -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val theme = AppTheme.current
+    val colors = theme.colors
     Scaffold(containerColor = colors.background) { innerPadding ->
         Column(
             modifier = Modifier
@@ -177,23 +206,39 @@ fun SemesterSelectionScreen(
                 title = "Select Semester",
                 leading = onBack?.let { back ->
                     {
-                        FilledTonalIconButton(onClick = back) {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Back")
-                        }
+                        RoundedIconButton(
+                            icon = Icons.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            onClick = back,
+                        )
                     }
                 },
             )
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(
+                    horizontal = theme.spacing.screenHorizontal,
+                    vertical = 12.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
             ) {
                 items(semesters, key = { it.id }) { sem ->
                     val isSelected = sem.id == selectedSemester?.id
+                    val isNothing = theme.style == DesignStyle.NOTHING_OS
                     Surface(
                         onClick = { onSelectSemester(sem) },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) colors.primaryContainer else colors.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = theme.shapes.group,
+                        color = when {
+                            isSelected && isNothing -> colors.onSurface
+                            isSelected -> colors.primaryContainer
+                            else -> colors.surfaceContainer
+                        },
+                        border = when {
+                            !isSelected && theme.borders.cardWidth > 0.dp ->
+                                BorderStroke(theme.borders.cardWidth, theme.borders.cardColor)
+                            isSelected && isNothing -> BorderStroke(1.dp, colors.onSurface)
+                            else -> null
+                        },
+                        modifier = Modifier.fillMaxWidth().designCardBorder(highlighted = isSelected && !isNothing),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -202,19 +247,31 @@ fun SemesterSelectionScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = sem.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = when {
+                                        isSelected && isNothing -> colors.surface
+                                        isSelected -> colors.onPrimaryContainer
+                                        else -> colors.onSurface
+                                    },
                                 )
                                 Text(
                                     text = sem.id,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isSelected) colors.onPrimaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont),
+                                    color = when {
+                                        isSelected && isNothing -> colors.surface.copy(alpha = 0.78f)
+                                        isSelected -> colors.onPrimaryContainer.copy(alpha = 0.8f)
+                                        else -> colors.onSurfaceVariant
+                                    },
                                 )
                             }
                             Icon(
-                                Icons.Rounded.ChevronRight,
+                                if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.ChevronRight,
                                 contentDescription = null,
-                                tint = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                tint = when {
+                                    isSelected && isNothing -> colors.surface
+                                    isSelected -> colors.onPrimaryContainer
+                                    else -> colors.onSurfaceVariant
+                                },
                             )
                         }
                     }

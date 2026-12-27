@@ -163,15 +163,21 @@ fun TimetableScreen(
         when (val state = dashboardState) {
             UiState.Loading -> {
                 Column(
-                    modifier = Modifier.padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    SkeletonBox(modifier = Modifier.fillMaxWidth().height(110.dp), cornerRadius = 24.dp)
-                    SkeletonCardList(count = 3, cardHeight = 68.dp)
+                    SkeletonBox(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = theme.spacing.screenHorizontal)
+                            .height(108.dp),
+                        cornerRadius = if (style == DesignStyle.NOTHING_OS) 16.dp else 24.dp,
+                    )
+                    SkeletonCardList(count = 4, cardHeight = 68.dp)
                 }
             }
             is UiState.Error -> {
-                Box(Modifier.padding(20.dp)) {
+                Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 12.dp)) {
                     ErrorCard(
                         message = state.message,
                         onRetry = { scope.launch { repo.refreshDashboard(force = true) } },
@@ -344,13 +350,22 @@ fun TimetableScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.75f)
-                    .padding(horizontal = 20.dp),
+                    .fillMaxHeight(0.76f)
+                    .padding(horizontal = theme.spacing.screenHorizontal),
             ) {
+                Text(
+                    text = if (style == DesignStyle.NOTHING_OS) "SEARCH TIMETABLE" else "Search Timetable",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = theme.typography.displayFont,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = colors.onSurface,
+                )
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search course, faculty, slot, room...") },
+                    placeholder = { Text("Course, faculty, slot, room...") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     shape = theme.shapes.group,
@@ -652,12 +667,12 @@ private fun CompactGlanceCard(
             when (glance) {
                 is GlanceState.InClass -> {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        if (isNothing) {
-                            NothingRoomDotTexture(
-                                dotColor = colors.onSurface.copy(alpha = 0.12f),
-                                modifier = Modifier.matchParentSize(),
-                            )
-                        }
+                    if (isNothing) {
+                        NothingRoomDotTexture(
+                            dotColor = colors.onSurface.copy(alpha = 0.08f),
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -722,12 +737,12 @@ private fun CompactGlanceCard(
                 }
                 is GlanceState.Break -> {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        if (isNothing) {
-                            NothingRoomDotTexture(
-                                dotColor = colors.onSurface.copy(alpha = 0.12f),
-                                modifier = Modifier.matchParentSize(),
-                            )
-                        }
+                    if (isNothing) {
+                        NothingRoomDotTexture(
+                            dotColor = colors.onSurface.copy(alpha = 0.08f),
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -778,12 +793,12 @@ private fun CompactGlanceCard(
                 }
                 is GlanceState.BeforeFirstClass -> {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        if (isNothing) {
-                            NothingRoomDotTexture(
-                                dotColor = colors.onSurface.copy(alpha = 0.12f),
-                                modifier = Modifier.matchParentSize(),
-                            )
-                        }
+                    if (isNothing) {
+                        NothingRoomDotTexture(
+                            dotColor = colors.onSurface.copy(alpha = 0.08f),
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1113,7 +1128,7 @@ private fun DayTimelinePane(
                     .verticalScroll(scrollState)
                     .padding(
                         start = 12.dp,
-                        end = 16.dp,
+                        end = theme.spacing.screenHorizontal,
                         top = 4.dp,
                         bottom = navBottom + 24.dp,
                     ),

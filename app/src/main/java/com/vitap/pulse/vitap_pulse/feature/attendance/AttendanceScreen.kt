@@ -72,6 +72,8 @@ private enum class AttendanceSort(val label: String) {
 fun AttendanceScreen(repo: PulseRepository) {
     val dashboardState by repo.dashboard.collectAsState()
     val simState by repo.attendanceSim.collectAsState()
+    val theme = AppTheme.current
+    val colors = theme.colors
     val scope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableStateOf(AttendanceTab.THEORY) }
@@ -83,6 +85,7 @@ fun AttendanceScreen(repo: PulseRepository) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.background)
             .statusBarsPadding(),
     ) {
         ScreenHeader(
@@ -108,7 +111,7 @@ fun AttendanceScreen(repo: PulseRepository) {
                 SkeletonCardList(count = 5, cardHeight = 118.dp)
             }
             is UiState.Error -> {
-                Box(Modifier.padding(20.dp)) {
+                Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 12.dp)) {
                     ErrorCard(
                         message = state.message,
                         onRetry = { scope.launch { repo.refreshDashboard(force = true) } },
@@ -130,29 +133,19 @@ fun AttendanceScreen(repo: PulseRepository) {
                         overallPct = overallPct,
                         courseCount = all.size,
                         closestCourse = closest,
-                        modifier = Modifier.padding(horizontal = 20.dp),
+                        modifier = Modifier.padding(horizontal = theme.spacing.screenHorizontal),
                     )
                     Spacer(Modifier.height(12.dp))
                 }
 
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                ) {
-                    SegmentedButton(
-                        selected = selectedTab == AttendanceTab.THEORY,
-                        onClick = { selectedTab = AttendanceTab.THEORY },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        label = { Text("Theory") },
-                    )
-                    SegmentedButton(
-                        selected = selectedTab == AttendanceTab.LAB,
-                        onClick = { selectedTab = AttendanceTab.LAB },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        label = { Text("Lab") },
-                    )
-                }
+                AppSegmentedControl(
+                    options = listOf("Theory", "Lab"),
+                    selectedIndex = if (selectedTab == AttendanceTab.THEORY) 0 else 1,
+                    onSelect = { idx ->
+                        selectedTab = if (idx == 0) AttendanceTab.THEORY else AttendanceTab.LAB
+                    },
+                    modifier = Modifier.padding(horizontal = theme.spacing.screenHorizontal),
+                )
 
                 val filtered = all
                     .filter { if (selectedTab == AttendanceTab.THEORY) it.isTheory else it.isLab }
@@ -177,30 +170,44 @@ fun AttendanceScreen(repo: PulseRepository) {
                 ) {
                 LazyColumn(
                     contentPadding = PaddingValues(
-                        start = 20.dp,
-                        end = 20.dp,
-                        top = 8.dp,
+                        start = theme.spacing.screenHorizontal,
+                        end = theme.spacing.screenHorizontal,
+                        top = 10.dp,
                         bottom = LocalNavBottomPadding.current,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     item(key = "header_sort") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         ) {
-                            Text(
-                                text = if (selectedTab == AttendanceTab.THEORY) "THEORY COURSES" else "LABORATORY COURSES",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            AppSectionLabel(
+                                text = if (selectedTab == AttendanceTab.THEORY) "Theory Courses" else "Laboratory Courses",
                                 modifier = Modifier.weight(1f),
                             )
                             Box {
-                                TextButton(onClick = { showSortMenu = true }) {
-                                    Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(sortOrder.label)
+                                Surface(
+                                    onClick = { showSortMenu = true },
+                                    shape = theme.shapes.chip,
+                                    color = colors.surfaceContainer,
+                                    border = if (theme.borders.cardWidth > 0.dp) BorderStroke(theme.borders.cardWidth, theme.borders.cardColor) else null,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.onSurfaceVariant)
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = sortOrder.label,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = if (theme.style == DesignStyle.NOTHING_OS) theme.typography.monoFont else theme.typography.bodyFont,
+                                            ),
+                                            color = colors.onSurface,
+                                        )
+                                    }
                                 }
                                 DropdownMenu(
                                     expanded = showSortMenu,
@@ -256,7 +263,11 @@ fun AttendanceScreen(repo: PulseRepository) {
     }
 
     detailCourse?.let { course ->
-        ModalBottomSheet(onDismissRequest = { detailCourse = null }) {
+        ModalBottomSheet(
+            onDismissRequest = { detailCourse = null },
+            shape = theme.shapes.sheet,
+            containerColor = colors.surfaceContainerLow,
+        ) {
             AttendanceDetailSheet(
                 repo = repo,
                 course = course,
@@ -285,18 +296,17 @@ private fun AttendanceSummaryCard(
     Surface(
         modifier = modifier.fillMaxWidth().designCardBorder(),
         shape = theme.shapes.card,
-        color = colors.surfaceContainerHigh,
+        color = colors.surfaceContainer,
     ) {
         Column(
-            modifier = Modifier
-                .heroWatermark(tone.color.copy(alpha = 0.09f))
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+            modifier = Modifier.padding(theme.spacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(56.dp)
                         .clip(theme.shapes.badge)
                         .then(
                             if (theme.style == DesignStyle.MATERIAL3) {
@@ -309,6 +319,7 @@ private fun AttendanceSummaryCard(
                     RollingNumberText(
                         text = "${overallPct.roundToInt()}%",
                         style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = theme.typography.displayFont,
                             fontWeight = FontWeight.ExtraBold,
                             fontFeatureSettings = "tnum",
                         ),
@@ -320,12 +331,13 @@ private fun AttendanceSummaryCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "Overall Attendance",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         StatusChip(label = pluralStringResource(R.plurals.courses_count, courseCount, courseCount))
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(3.dp))
                     Text(
                         text = if (closestCourse != null) {
                             val short = CourseDisplay.shortName(closestCourse.courseName, closestCourse.courseCode)
@@ -340,12 +352,11 @@ private fun AttendanceSummaryCard(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            PulseHeartbeatLine(
+            AttendanceProgressBar(
                 progress = (overallPct / 100.0).toFloat().coerceIn(0f, 1f),
                 color = tone.color,
                 trackColor = colors.surfaceContainerHighest,
-                height = 16.dp,
+                thresholdColor = colors.onSurface,
             )
         }
     }
@@ -399,11 +410,11 @@ private fun CourseAttendanceCard(
 
     Surface(
         onClick = onClick,
-        shape = AppShapes.card,
+        shape = theme.shapes.card,
         color = colors.surfaceContainer,
         modifier = modifier.fillMaxWidth().designCardBorder(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(theme.spacing.cardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -636,13 +647,17 @@ private fun AttendanceDetailSheet(
     missOffset: Int,
     attendOffset: Int,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val sem = LocalSemanticColors.current
+    val theme = AppTheme.current
+    val colors = theme.colors
     val projectedAttended = course.attendedClasses + attendOffset
     val projectedTotal = course.totalClasses + attendOffset + missOffset
     val projectedPct = course.projectPercentage(attendOffset, missOffset)
     val hasSim = missOffset > 0 || attendOffset > 0
-    val tone = sem.forAttendance(projectedPct)
+    val tone = when {
+        projectedPct < 75.0 -> SemanticTone(colors.danger, colors.dangerContainer, colors.onDangerContainer)
+        projectedPct < 80.0 -> SemanticTone(colors.caution, colors.cautionContainer, colors.onCautionContainer)
+        else -> SemanticTone(colors.safe, colors.safeContainer, colors.onSafeContainer)
+    }
     val animatedTone by animateColorAsState(targetValue = tone.color, label = "toneAnim")
 
     var records by remember { mutableStateOf<List<AttendanceDetailRecord>>(emptyList()) }
@@ -656,19 +671,35 @@ private fun AttendanceDetailSheet(
         loadingRecords = false
     }
 
+    val parsedCourse = remember(course.courseName, course.courseCode, course.courseType) {
+        CourseDisplay.parse(course.courseName, course.courseCode, course.courseType)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fillMaxHeight(0.85f)
-            .padding(horizontal = 20.dp),
+            .fillMaxHeight(0.86f)
+            .padding(horizontal = theme.spacing.sheetHorizontal),
     ) {
-        Text(text = course.courseName, style = MaterialTheme.typography.titleLarge)
         Text(
-            text = "${course.courseCode} · Slot ${course.courseSlot} · ${course.faculty}",
+            text = parsedCourse.name,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = theme.typography.displayFont,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = colors.onSurface,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = listOfNotNull(
+                parsedCourse.code,
+                course.courseSlot.takeIf { it.isNotBlank() }?.let { "Slot $it" },
+                CourseDisplay.formatFacultySchool(course.faculty).takeIf { it.isNotBlank() },
+            ).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         if (projectedTotal <= 0) {
             Text(
@@ -684,7 +715,12 @@ private fun AttendanceDetailSheet(
                     } else {
                         "${"%.1f".format(projectedPct)}%"
                     },
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold, fontSize = 34.sp),
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFamily = theme.typography.displayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 32.sp,
+                        fontFeatureSettings = "tnum",
+                    ),
                     color = animatedTone,
                 )
                 Spacer(Modifier.width(12.dp))
@@ -702,8 +738,8 @@ private fun AttendanceDetailSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 val missed = (projectedTotal - projectedAttended).coerceAtLeast(0)
                 listOf(
                     "Attended" to "$projectedAttended",
@@ -711,15 +747,24 @@ private fun AttendanceDetailSheet(
                     "Total" to "$projectedTotal",
                 ).forEachIndexed { idx, (lbl, valStr) ->
                     Surface(
-                        shape = connectedHorizontalShape(idx, 3),
+                        shape = if (theme.style == DesignStyle.NOTHING_OS) RoundedCornerShape(12.dp) else connectedHorizontalShape(idx, 3),
                         color = colors.surfaceContainerHigh,
+                        border = if (theme.borders.cardWidth > 0.dp) BorderStroke(theme.borders.cardWidth, theme.borders.cardColor) else null,
                         modifier = Modifier.weight(1f),
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(vertical = 10.dp),
                         ) {
-                            Text(valStr, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(
+                                valStr,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = theme.typography.monoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = colors.onSurface,
+                            )
                             Text(lbl, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         }
                     }
@@ -749,40 +794,34 @@ private fun AttendanceDetailSheet(
         }
 
         Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))
+        AppInsetDivider()
 
         if (loadingRecords) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            SkeletonCardList(count = 4, cardHeight = 52.dp)
         } else if (records.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No register records found", color = colors.onSurfaceVariant)
+            Box(Modifier.fillMaxSize().padding(top = 20.dp), contentAlignment = Alignment.TopCenter) {
+                EmptyStateCard(
+                    icon = Icons.Rounded.EventNote,
+                    title = "No register records",
+                    description = "Class-by-class logs will appear once faculty posts attendance.",
+                )
             }
         } else {
             var showCalendar by remember { mutableStateOf(true) }
-            Spacer(Modifier.height(10.dp))
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = showCalendar,
-                    onClick = { showCalendar = true },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Calendar") },
-                )
-                SegmentedButton(
-                    selected = !showCalendar,
-                    onClick = { showCalendar = false },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    icon = { Icon(Icons.Rounded.FormatListBulleted, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("List") },
-                )
-            }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            AppSegmentedControl(
+                options = listOf("Calendar", "List"),
+                selectedIndex = if (showCalendar) 0 else 1,
+                onSelect = { showCalendar = it == 0 },
+            )
+            Spacer(Modifier.height(12.dp))
 
             AnimatedContent(
                 targetState = showCalendar,
-                transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) },
+                transitionSpec = {
+                    val dur = theme.motion.duration(180)
+                    fadeIn(tween(dur)).togetherWith(fadeOut(tween(dur)))
+                },
                 label = "registerViewMode",
                 modifier = Modifier.weight(1f),
             ) { isCalendar ->
@@ -793,7 +832,7 @@ private fun AttendanceDetailSheet(
                         records.groupBy { monthHeaderFor(it.date) }
                     }
                     LazyColumn(
-                        contentPadding = PaddingValues(bottom = 28.dp),
+                        contentPadding = PaddingValues(bottom = theme.spacing.sheetBottom),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         grouped.forEach { (month, recs) ->
@@ -803,8 +842,12 @@ private fun AttendanceDetailSheet(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
-                                        text = month.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        text = if (theme.style == DesignStyle.NOTHING_OS) "// ${month.uppercase()}" else month.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = theme.typography.monoFont,
+                                            letterSpacing = theme.typography.overlineTracking,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
                                         color = colors.onSurfaceVariant,
                                         modifier = Modifier.padding(vertical = 8.dp),
                                     )
@@ -812,27 +855,32 @@ private fun AttendanceDetailSheet(
                             }
                             itemsIndexed(recs) { idx, rec ->
                                 val statusColor = when {
-                                    rec.isPresent -> sem.safe
-                                    rec.isOnDuty -> sem.caution
-                                    else -> sem.danger
+                                    rec.isPresent -> colors.safe
+                                    rec.isOnDuty -> colors.caution
+                                    else -> colors.danger
                                 }
                                 Surface(
-                                    shape = groupedItemShape(idx, recs.size),
+                                    shape = if (theme.style == DesignStyle.NOTHING_OS) RoundedCornerShape(12.dp) else groupedItemShape(idx, recs.size),
                                     color = colors.surfaceContainerHigh,
+                                    border = if (theme.borders.cardWidth > 0.dp) BorderStroke(theme.borders.cardWidth, theme.borders.cardColor) else null,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(bottom = if (idx < recs.lastIndex) 2.dp else 8.dp),
+                                        .padding(bottom = if (idx < recs.lastIndex) 3.dp else 10.dp),
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            .padding(horizontal = 14.dp, vertical = 11.dp),
                                     ) {
                                         Text(
                                             text = formatRegisterDate(rec.date),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                            modifier = Modifier.width(88.dp),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = theme.typography.monoFont,
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = colors.onSurface,
+                                            modifier = Modifier.width(92.dp),
                                         )
                                         Text(
                                             text = formatRegisterTime(rec.dayTime, rec.slot),
@@ -842,8 +890,9 @@ private fun AttendanceDetailSheet(
                                         )
                                         StatusChip(
                                             label = rec.status.ifBlank { if (rec.isPresent) "Present" else "Absent" },
-                                            containerColor = statusColor.copy(alpha = 0.16f),
+                                            containerColor = if (theme.style == DesignStyle.NOTHING_OS) Color.Transparent else statusColor.copy(alpha = 0.16f),
                                             contentColor = statusColor,
+                                            border = if (theme.style == DesignStyle.NOTHING_OS) BorderStroke(1.dp, statusColor) else null,
                                         )
                                     }
                                 }
@@ -1166,34 +1215,46 @@ private fun StepperBox(
     onInc: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val theme = AppTheme.current
+    val colors = theme.colors
+    val btnShape = if (theme.style == DesignStyle.NOTHING_OS) RoundedCornerShape(10.dp) else CircleShape
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = theme.shapes.group,
         color = colors.surfaceContainerHigh,
+        border = if (theme.borders.cardWidth > 0.dp) BorderStroke(theme.borders.cardWidth, theme.borders.cardColor) else null,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
         ) {
-            FilledTonalIconButton(onClick = onDec, modifier = Modifier.size(34.dp)) {
+            FilledTonalIconButton(
+                onClick = onDec,
+                shape = btnShape,
+                modifier = Modifier.size(36.dp),
+            ) {
                 Icon(Icons.Rounded.Remove, contentDescription = "Decrease", modifier = Modifier.size(16.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 RollingNumberText(
                     text = count.toString(),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = theme.typography.monoFont,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
                     color = colors.onSurface,
                 )
                 Text(text = label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
             FilledIconButton(
                 onClick = onInc,
-                modifier = Modifier.size(34.dp),
+                shape = btnShape,
+                modifier = Modifier.size(36.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary,
+                    containerColor = if (theme.style == DesignStyle.NOTHING_OS) colors.onSurface else colors.primary,
+                    contentColor = if (theme.style == DesignStyle.NOTHING_OS) colors.surface else colors.onPrimary,
                 ),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Increase", modifier = Modifier.size(18.dp))

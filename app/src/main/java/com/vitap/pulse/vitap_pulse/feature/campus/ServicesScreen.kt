@@ -30,11 +30,14 @@ import com.vitap.pulse.vitap_pulse.core.calendar.DeviceCalendarSync
 import com.vitap.pulse.vitap_pulse.core.model.AcademicCalendarDay
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
+import com.vitap.pulse.vitap_pulse.ui.components.AppInsetDivider
+import com.vitap.pulse.vitap_pulse.ui.components.AppInsetGroup
+import com.vitap.pulse.vitap_pulse.ui.components.AppSectionLabel
 import com.vitap.pulse.vitap_pulse.ui.components.AppShapes
+import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.connectedHorizontalShape
 import com.vitap.pulse.vitap_pulse.ui.components.designCardBorder
-import com.vitap.pulse.vitap_pulse.ui.components.heroWatermark
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
 import com.vitap.pulse.vitap_pulse.ui.navigation.LocalNavBottomPadding
 import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
@@ -65,8 +68,9 @@ fun ServicesScreen(
     onOpenProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
 ) {
-    val designStyle = AppTheme.current.style
-    val colors = MaterialTheme.colorScheme
+    val theme = AppTheme.current
+    val designStyle = theme.style
+    val colors = theme.colors
     val campusState by repo.campus.collectAsState()
     val dashboardState by repo.dashboard.collectAsState()
     val selectedSemester by repo.selectedSemester.collectAsState()
@@ -137,72 +141,90 @@ fun ServicesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.background)
             .statusBarsPadding(),
     ) {
         ScreenHeader(
             overline = "CAMPUS HUB",
             title = "More",
             action = {
-                FilledTonalIconButton(onClick = { scope.launch { repo.refreshCampus(force = true) } }) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh services")
-                }
+                RoundedIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh services",
+                    onClick = { scope.launch { repo.refreshCampus(force = true) } },
+                )
             },
         )
 
         LazyColumn(
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
+                start = theme.spacing.screenHorizontal,
+                end = theme.spacing.screenHorizontal,
                 top = 4.dp,
                 bottom = LocalNavBottomPadding.current,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "sync_banner") {
+                val isNothing = designStyle == DesignStyle.NOTHING_OS
+                val bannerBg = when {
+                    designStyle == DesignStyle.MATERIAL3 -> colors.surfaceContainerHigh
+                    else -> colors.surfaceContainer
+                }
+                val iconBg = when {
+                    isNothing -> colors.surfaceContainerHigh
+                    designStyle == DesignStyle.ONE_UI -> colors.primaryContainer
+                    else -> colors.primaryContainer
+                }
+                val iconTint = when {
+                    isNothing -> colors.onSurface
+                    else -> colors.onPrimaryContainer
+                }
                 Surface(
-                    shape = AppShapes.card,
-                    color = colors.primaryContainer,
+                    shape = theme.shapes.card,
+                    color = bannerBg,
                     modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .heroWatermark(colors.primary.copy(alpha = 0.12f))
-                            .padding(18.dp),
+                        modifier = Modifier.padding(theme.spacing.cardPadding),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(AppTheme.current.shapes.iconContainer)
-                                .background(colors.primary),
+                                .size(44.dp)
+                                .clip(theme.shapes.iconContainer)
+                                .background(iconBg),
                         ) {
                             Icon(
                                 Icons.Rounded.CalendarMonth,
                                 contentDescription = null,
-                                tint = colors.onPrimary,
-                                modifier = Modifier.size(24.dp),
+                                tint = iconTint,
+                                modifier = Modifier.size(21.dp),
                             )
                         }
-                        Spacer(Modifier.width(14.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Google Calendar Sync",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.onPrimaryContainer,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = syncStatusText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = colors.onPrimaryContainer.copy(alpha = 0.85f),
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Spacer(Modifier.width(10.dp))
                         Button(
                             enabled = !isSyncingCalendar,
+                            shape = theme.shapes.button,
                             onClick = {
                                 if (DeviceCalendarSync.hasCalendarPermission(context)) {
                                     performCalendarSync()
@@ -216,8 +238,8 @@ fun ServicesScreen(
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.primary,
-                                contentColor = colors.onPrimary,
+                                containerColor = if (isNothing) colors.onSurface else colors.primary,
+                                contentColor = if (isNothing) colors.surface else colors.onPrimary,
                             ),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
@@ -227,6 +249,7 @@ fun ServicesScreen(
                                     syncStatusText == "Not synced" -> "Sync now"
                                     else -> "Sync"
                                 },
+                                maxLines = 1,
                             )
                         }
                     }
@@ -235,11 +258,7 @@ fun ServicesScreen(
 
             item(key = "study_label") {
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "STUDY & FILES",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
-                )
+                AppSectionLabel(text = "Study & Files")
             }
 
             if (designStyle != DesignStyle.ONE_UI) {
@@ -290,11 +309,7 @@ fun ServicesScreen(
 
             item(key = "campus_label") {
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "CAMPUS LIFE",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
-                )
+                AppSectionLabel(text = "Campus Life")
             }
 
             item(key = "campus_row_1") {
@@ -409,11 +424,7 @@ fun ServicesScreen(
 
             item(key = "account_label") {
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "ACCOUNT & APPEARANCE",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.onSurfaceVariant,
-                )
+                AppSectionLabel(text = "Account & Appearance")
             }
 
             item(key = "profile_appearance_row") {
@@ -457,64 +468,65 @@ private fun OneUiServiceGroup(
     rows: List<Triple<String, String, Pair<ImageVector, () -> Unit>>>,
 ) {
     val theme = AppTheme.current
-    Surface(
-        shape = theme.shapes.group,
-        color = theme.colors.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            rows.forEachIndexed { idx, (title, subtitle, actionPair) ->
-                val (icon, onClick) = actionPair
-                Surface(
-                    onClick = onClick,
-                    color = androidx.compose.ui.graphics.Color.Transparent,
-                    modifier = Modifier.fillMaxWidth(),
+    AppInsetGroup {
+        rows.forEachIndexed { idx, (title, subtitle, actionPair) ->
+            val (icon, onClick) = actionPair
+            Surface(
+                onClick = onClick,
+                color = androidx.compose.ui.graphics.Color.Transparent,
+                modifier = Modifier.fillMaxWidth().pressableScale(0.99f),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 60.dp)
+                        .padding(
+                            horizontal = theme.spacing.groupRowPaddingH,
+                            vertical = theme.spacing.groupRowPaddingV,
+                        ),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 60.dp)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .size(40.dp)
+                            .clip(theme.shapes.iconContainer)
+                            .background(theme.colors.secondaryContainer),
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(theme.shapes.iconContainer)
-                                .background(theme.colors.secondaryContainer),
-                        ) {
-                            Icon(
-                                icon,
-                                contentDescription = null,
-                                tint = theme.colors.onSecondaryContainer,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = title, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = theme.colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                         Icon(
-                            Icons.Rounded.ChevronRight,
+                            icon,
                             contentDescription = null,
-                            tint = theme.colors.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
+                            tint = theme.colors.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                }
-                if (idx < rows.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
-                        color = theme.colors.outlineVariant.copy(alpha = 0.35f),
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = theme.colors.onSurface,
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = theme.colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = theme.colors.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
+            }
+            if (idx < rows.lastIndex) {
+                AppInsetDivider(
+                    insetStart = theme.spacing.dividerInsetStart,
+                    modifier = Modifier.padding(end = 16.dp),
+                )
             }
         }
     }
@@ -529,6 +541,7 @@ private fun WideServiceTile(
 ) {
     val theme = AppTheme.current
     val colors = theme.colors
+    val isNothing = theme.style == DesignStyle.NOTHING_OS
     Surface(
         onClick = onClick,
         shape = theme.shapes.group,
@@ -540,20 +553,29 @@ private fun WideServiceTile(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(theme.spacing.cardPadding),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(theme.shapes.iconContainer)
-                    .background(colors.secondaryContainer),
+                    .background(if (isNothing) colors.surfaceContainerHigh else colors.secondaryContainer),
             ) {
-                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer)
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (isNothing) colors.onSurface else colors.onSecondaryContainer,
+                    modifier = Modifier.size(21.dp),
+                )
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.onSurface,
+                )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -562,6 +584,12 @@ private fun WideServiceTile(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Icon(
+                Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -577,6 +605,7 @@ private fun BentoServiceTile(
 ) {
     val theme = AppTheme.current
     val colors = theme.colors
+    val isNothing = theme.style == DesignStyle.NOTHING_OS
     Surface(
         onClick = onClick,
         shape = shape,
@@ -586,18 +615,29 @@ private fun BentoServiceTile(
         } else null,
         modifier = modifier.pressableScale(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(theme.spacing.cardPadding)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(theme.shapes.iconContainer)
-                    .background(colors.secondaryContainer),
+                    .background(if (isNothing) colors.surfaceContainerHigh else colors.secondaryContainer),
             ) {
-                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(22.dp))
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (isNothing) colors.onSurface else colors.onSecondaryContainer,
+                    modifier = Modifier.size(21.dp),
+                )
             }
             Spacer(Modifier.height(14.dp))
-            Text(text = title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,

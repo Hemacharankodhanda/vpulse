@@ -1,10 +1,14 @@
 package com.vitap.pulse.vitap_pulse.feature.profile
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -13,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -21,12 +26,15 @@ import com.vitap.pulse.vitap_pulse.core.model.MentorDetails
 import com.vitap.pulse.vitap_pulse.core.model.StudentProfile
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.core.repository.UiState
-import com.vitap.pulse.vitap_pulse.ui.components.AppShapes
+import com.vitap.pulse.vitap_pulse.ui.components.AppInsetDivider
+import com.vitap.pulse.vitap_pulse.ui.components.AppInsetGroup
+import com.vitap.pulse.vitap_pulse.ui.components.AppSectionLabel
+import com.vitap.pulse.vitap_pulse.ui.components.AppSegmentedControl
+import com.vitap.pulse.vitap_pulse.ui.components.EmptyStateCard
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
 import com.vitap.pulse.vitap_pulse.ui.components.designCardBorder
-import com.vitap.pulse.vitap_pulse.ui.components.heroWatermark
 import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
 import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 import kotlinx.coroutines.launch
@@ -43,6 +51,7 @@ fun ProfileScreen(
     onChangeSemester: () -> Unit,
     onSignedOut: () -> Unit,
 ) {
+    val theme = AppTheme.current
     val dashboardState by repo.dashboard.collectAsState()
     val selectedSemester by repo.selectedSemester.collectAsState()
     val profile = (dashboardState as? UiState.Data)?.value?.profile
@@ -52,6 +61,7 @@ fun ProfileScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(theme.colors.background)
             .statusBarsPadding(),
     ) {
         ScreenHeader(
@@ -66,22 +76,14 @@ fun ProfileScreen(
             },
         )
 
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-        ) {
-            ProfilePageTab.entries.forEachIndexed { idx, tab ->
-                SegmentedButton(
-                    selected = pagerState.currentPage == idx,
-                    onClick = { scope.launch { pagerState.animateScrollToPage(idx) } },
-                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = ProfilePageTab.entries.size),
-                    label = { Text(tab.label) },
-                )
-            }
-        }
+        AppSegmentedControl(
+            options = ProfilePageTab.entries.map { it.label },
+            selectedIndex = pagerState.currentPage,
+            onSelect = { idx -> scope.launch { pagerState.animateScrollToPage(idx) } },
+            modifier = Modifier.padding(horizontal = theme.spacing.screenHorizontal),
+        )
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         HorizontalPager(
             state = pagerState,
@@ -128,54 +130,64 @@ private fun ProfileInfoTab(
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(theme.spacing.screenHorizontal),
+        verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "student_card") {
+            val isNothing = theme.style == DesignStyle.NOTHING_OS
             Surface(
                 shape = theme.shapes.card,
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = theme.colors.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().designCardBorder(),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .heroWatermark(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                        .padding(20.dp),
+                    modifier = Modifier.padding(theme.spacing.cardPadding),
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(68.dp)
+                            .size(62.dp)
                             .clip(theme.shapes.badge)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(if (isNothing) theme.colors.surfaceContainerHigh else theme.colors.primaryContainer)
+                            .then(
+                                if (isNothing) Modifier.border(1.dp, theme.colors.outlineVariant, theme.shapes.badge)
+                                else Modifier,
+                            ),
                     ) {
                         Text(
                             text = initials,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = theme.typography.displayFont,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = if (isNothing) theme.colors.onSurface else theme.colors.onPrimaryContainer,
                         )
                     }
                     Spacer(Modifier.width(16.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = studentName,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = theme.typography.displayFont,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = theme.colors.onSurface,
                         )
                         if (!profile?.registrationNumber.isNullOrBlank()) {
                             StatusChip(
                                 label = profile?.registrationNumber.orEmpty(),
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                containerColor = if (isNothing) Color.Transparent else theme.colors.secondaryContainer,
+                                contentColor = if (isNothing) theme.colors.onSurface else theme.colors.onSecondaryContainer,
+                                border = if (isNothing) BorderStroke(1.dp, theme.colors.outlineVariant) else null,
                             )
                         }
                         if (!profile?.email.isNullOrBlank()) {
                             Text(
                                 text = profile?.email.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                color = theme.colors.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -187,20 +199,11 @@ private fun ProfileInfoTab(
 
         if (detailRows.isNotEmpty()) {
             item(key = "details_group") {
-                Surface(
-                    shape = theme.shapes.group,
-                    color = theme.colors.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().designCardBorder(),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        detailRows.forEachIndexed { idx, (icon, label, value) ->
-                            ProfileDetailRow(icon = icon, label = label, value = value)
-                            if (idx < detailRows.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 56.dp, end = 16.dp),
-                                    color = theme.colors.outlineVariant.copy(alpha = 0.35f),
-                                )
-                            }
+                AppInsetGroup {
+                    detailRows.forEachIndexed { idx, (icon, label, value) ->
+                        ProfileDetailRow(icon = icon, label = label, value = value)
+                        if (idx < detailRows.lastIndex) {
+                            AppInsetDivider(insetStart = 56.dp, modifier = Modifier.padding(end = 16.dp))
                         }
                     }
                 }
@@ -210,18 +213,18 @@ private fun ProfileInfoTab(
         item(key = "semester") {
             Surface(
                 onClick = onChangeSemester,
-                shape = theme.shapes.card,
+                shape = theme.shapes.group,
                 color = theme.colors.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().designCardBorder(),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(theme.spacing.cardPadding),
                 ) {
-                    Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = theme.colors.primary)
-                    Spacer(Modifier.width(12.dp))
+                    Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = theme.colors.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(16.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Active Semester", style = MaterialTheme.typography.titleSmall)
+                        Text("Active Semester", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = theme.colors.onSurface)
                         Text(
                             text = semesterName ?: "Select semester",
                             style = MaterialTheme.typography.bodySmall,
@@ -234,20 +237,21 @@ private fun ProfileInfoTab(
         }
 
         item(key = "sign_out") {
+            Spacer(Modifier.height(4.dp))
             Button(
                 onClick = onSignOut,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = theme.colors.dangerContainer,
+                    contentColor = theme.colors.onDangerContainer,
                 ),
-                shape = RoundedCornerShape(50),
+                shape = theme.shapes.button,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
             ) {
-                Icon(Icons.Rounded.Logout, contentDescription = null)
+                Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Sign Out")
+                Text("Sign Out", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -258,13 +262,14 @@ private fun MentorInfoTab(mentor: MentorDetails?) {
     val theme = AppTheme.current
     if (mentor == null || mentor.facultyName.isBlank()) {
         Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize().padding(24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = theme.spacing.screenHorizontal, vertical = 24.dp),
         ) {
-            Text(
-                text = "No mentor details synced yet",
-                style = MaterialTheme.typography.bodyMedium,
-                color = theme.colors.onSurfaceVariant,
+            EmptyStateCard(
+                icon = Icons.Rounded.PersonPin,
+                title = "No mentor details yet",
+                description = "Mentor information will appear once synced from VTOP.",
             )
         }
         return
@@ -280,24 +285,24 @@ private fun MentorInfoTab(mentor: MentorDetails?) {
     }
 
     LazyColumn(
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(theme.spacing.screenHorizontal),
+        verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "mentor_hero") {
             Surface(
                 shape = theme.shapes.card,
-                color = theme.colors.surfaceContainerHigh,
+                color = theme.colors.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().designCardBorder(),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(theme.spacing.cardPadding),
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(50.dp)
                             .clip(theme.shapes.iconContainer)
                             .background(theme.colors.primaryContainer),
                     ) {
@@ -305,7 +310,7 @@ private fun MentorInfoTab(mentor: MentorDetails?) {
                     }
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text(mentor.facultyName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(mentor.facultyName, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = theme.colors.onSurface)
                         if (mentor.facultyDesignation.isNotBlank()) {
                             Text(
                                 mentor.facultyDesignation,
@@ -319,20 +324,11 @@ private fun MentorInfoTab(mentor: MentorDetails?) {
         }
         if (rows.isNotEmpty()) {
             item(key = "mentor_rows") {
-                Surface(
-                    shape = theme.shapes.group,
-                    color = theme.colors.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().designCardBorder(),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        rows.forEachIndexed { idx, (icon, label, value) ->
-                            ProfileDetailRow(icon = icon, label = label, value = value)
-                            if (idx < rows.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 56.dp, end = 16.dp),
-                                    color = theme.colors.outlineVariant.copy(alpha = 0.35f),
-                                )
-                            }
+                AppInsetGroup {
+                    rows.forEachIndexed { idx, (icon, label, value) ->
+                        ProfileDetailRow(icon = icon, label = label, value = value)
+                        if (idx < rows.lastIndex) {
+                            AppInsetDivider(insetStart = 56.dp, modifier = Modifier.padding(end = 16.dp))
                         }
                     }
                 }
@@ -355,7 +351,7 @@ private fun ProfileDetailRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Icon(icon, contentDescription = null, tint = theme.colors.primary, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(20.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = theme.colors.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.bodyMedium, color = theme.colors.onSurface)
@@ -375,6 +371,7 @@ fun AppearanceScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(theme.colors.background)
             .statusBarsPadding(),
     ) {
         ScreenHeader(
@@ -390,55 +387,97 @@ fun AppearanceScreen(
         )
 
         LazyColumn(
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(theme.spacing.screenHorizontal),
+            verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
             modifier = Modifier.fillMaxSize(),
         ) {
+            item(key = "style_label") {
+                AppSectionLabel(text = "Design Language")
+            }
+
             item(key = "design_style") {
-                Surface(
-                    shape = theme.shapes.card,
-                    color = theme.colors.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().designCardBorder(),
-                ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Design Style", style = MaterialTheme.typography.titleMedium)
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            DesignStyle.entries.forEachIndexed { idx, style ->
-                                SegmentedButton(
-                                    selected = designStyle == style.id,
-                                    onClick = { repo.setDesignStyle(style.id) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = DesignStyle.entries.size),
-                                    label = { Text(style.label, maxLines = 1) },
+                AppInsetGroup {
+                    DesignStyle.entries.forEachIndexed { idx, style ->
+                        val selected = designStyle == style.id
+                        val accentSwatch = when (style) {
+                            DesignStyle.MATERIAL3 -> Color(0xFFA8C8FF)
+                            DesignStyle.ONE_UI -> Color(0xFF3E91FF)
+                            DesignStyle.NOTHING_OS -> Color(0xFFD71921)
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { repo.setDesignStyle(style.id) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(
+                                        when (style) {
+                                            DesignStyle.MATERIAL3 -> RoundedCornerShape(14.dp)
+                                            DesignStyle.ONE_UI -> CircleShape
+                                            DesignStyle.NOTHING_OS -> RoundedCornerShape(10.dp)
+                                        },
+                                    )
+                                    .background(accentSwatch.copy(alpha = 0.18f))
+                                    .border(1.2.dp, accentSwatch, when (style) {
+                                        DesignStyle.MATERIAL3 -> RoundedCornerShape(14.dp)
+                                        DesignStyle.ONE_UI -> CircleShape
+                                        DesignStyle.NOTHING_OS -> RoundedCornerShape(10.dp)
+                                    }),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(accentSwatch),
                                 )
                             }
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = style.label,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = theme.colors.onSurface,
+                                )
+                                Text(
+                                    text = style.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = theme.colors.onSurfaceVariant,
+                                )
+                            }
+                            RadioButton(
+                                selected = selected,
+                                onClick = { repo.setDesignStyle(style.id) },
+                            )
                         }
-                        Text(
-                            text = DesignStyle.fromId(designStyle).subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = theme.colors.onSurfaceVariant,
-                        )
+                        if (idx < DesignStyle.entries.lastIndex) {
+                            AppInsetDivider(insetStart = 68.dp, modifier = Modifier.padding(end = 16.dp))
+                        }
                     }
                 }
             }
 
+            item(key = "mode_label") {
+                Spacer(Modifier.height(6.dp))
+                AppSectionLabel(text = "Color Brightness")
+            }
+
             item(key = "color_mode") {
                 Surface(
-                    shape = theme.shapes.card,
+                    shape = theme.shapes.group,
                     color = theme.colors.surfaceContainer,
                     modifier = Modifier.fillMaxWidth().designCardBorder(),
                 ) {
-                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Color Mode", style = MaterialTheme.typography.titleMedium)
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            listOf("System" to 0, "Dark" to 1, "Light" to 2).forEachIndexed { idx, (label, mode) ->
-                                SegmentedButton(
-                                    selected = themeMode == mode,
-                                    onClick = { repo.setThemeMode(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
-                                    label = { Text(label) },
-                                )
-                            }
-                        }
+                    Column(modifier = Modifier.padding(theme.spacing.cardPadding)) {
+                        AppSegmentedControl(
+                            options = listOf("System", "Dark", "Light"),
+                            selectedIndex = themeMode.coerceIn(0, 2),
+                            onSelect = { repo.setThemeMode(it) },
+                        )
                     }
                 }
             }

@@ -115,11 +115,13 @@ fun PulseShell(
                 AnimatedContent(
                     targetState = selectedTab,
                     transitionSpec = {
+                        val dur = theme.motion.duration(220)
+                        val exitDur = theme.motion.duration(180)
                         val forward = targetState.ordinal > initialState.ordinal
                         val slideOffset = { width: Int -> if (forward) width / 8 else -width / 8 }
                         val exitOffset = { width: Int -> if (forward) -width / 10 else width / 10 }
-                        (slideInHorizontally(tween(240), slideOffset) + fadeIn(tween(220)))
-                            .togetherWith(slideOutHorizontally(tween(200), exitOffset) + fadeOut(tween(180)))
+                        (slideInHorizontally(tween(dur), slideOffset) + fadeIn(tween(dur)))
+                            .togetherWith(slideOutHorizontally(tween(exitDur), exitOffset) + fadeOut(tween(exitDur)))
                     },
                     label = "sharedAxisTabTransition",
                 ) { tab ->
@@ -136,12 +138,15 @@ fun PulseShell(
     if (otpRequired) {
         AlertDialog(
             onDismissRequest = { repo.vtop.cancelOtp() },
+            shape = theme.shapes.dialog,
+            containerColor = theme.colors.surfaceContainer,
             title = { Text("VTOP 2FA Verification") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Enter the security OTP sent to your registered VIT-AP email.",
                         style = MaterialTheme.typography.bodySmall,
+                        color = theme.colors.onSurfaceVariant,
                     )
                     OutlinedTextField(
                         value = otpCode,
@@ -149,11 +154,12 @@ fun PulseShell(
                         label = { Text("Security OTP") },
                         singleLine = true,
                         isError = otpError != null,
+                        shape = RoundedCornerShape(14.dp),
                     )
                     if (otpError != null) {
                         Text(
                             text = otpError!!,
-                            color = MaterialTheme.colorScheme.error,
+                            color = theme.colors.danger,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }

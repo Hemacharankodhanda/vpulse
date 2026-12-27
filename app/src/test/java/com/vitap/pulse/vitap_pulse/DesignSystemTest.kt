@@ -52,5 +52,9 @@ class DesignSystemTest {
         assertTrue(nothing.nav.showRedDot)
         assertEquals(Color(0xFFD71921), nothing.colors.danger)
         assertTrue(nothing.motion.reducedMotion)
+        assertEquals(0, nothing.motion.duration(220))
+        assertEquals(220, m3.motion.duration(220))
+        assertEquals(m3.spacing.screenHorizontal, oneUi.spacing.screenHorizontal)
+        assertEquals(oneUi.spacing.screenHorizontal, nothing.spacing.screenHorizontal)
     }
 }

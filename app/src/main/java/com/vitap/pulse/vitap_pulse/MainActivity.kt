@@ -108,16 +108,19 @@ class MainActivity : ComponentActivity() {
                         if (destination != AppDestination.Shell) {
                             BackHandler { destination = AppDestination.Shell }
                         }
+                        val reducedMotion = com.vitap.pulse.vitap_pulse.ui.theme.AppTheme.current.motion.reducedMotion
                         AnimatedContent(
                             targetState = destination,
                             transitionSpec = {
+                                val dur = if (reducedMotion) 0 else 230
+                                val exitDur = if (reducedMotion) 0 else 190
                                 val enteringSub = targetState != AppDestination.Shell
                                 if (enteringSub) {
-                                    (slideInHorizontally(tween(240)) { it / 6 } + fadeIn(tween(220)))
-                                        .togetherWith(slideOutHorizontally(tween(200)) { -it / 10 } + fadeOut(tween(180)))
+                                    (slideInHorizontally(tween(dur)) { it / 6 } + fadeIn(tween(dur)))
+                                        .togetherWith(slideOutHorizontally(tween(exitDur)) { -it / 10 } + fadeOut(tween(exitDur)))
                                 } else {
-                                    (slideInHorizontally(tween(240)) { -it / 6 } + fadeIn(tween(220)))
-                                        .togetherWith(slideOutHorizontally(tween(200)) { it / 6 } + fadeOut(tween(180)))
+                                    (slideInHorizontally(tween(dur)) { -it / 6 } + fadeIn(tween(dur)))
+                                        .togetherWith(slideOutHorizontally(tween(exitDur)) { it / 6 } + fadeOut(tween(exitDur)))
                                 }
                             },
                             label = "rootNavTransition",

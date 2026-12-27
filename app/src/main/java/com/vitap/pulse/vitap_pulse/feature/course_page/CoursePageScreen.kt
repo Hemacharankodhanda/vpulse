@@ -29,20 +29,19 @@ import com.vitap.pulse.vitap_pulse.core.model.CourseMaterialItem
 import com.vitap.pulse.vitap_pulse.core.model.CoursePageCourse
 import com.vitap.pulse.vitap_pulse.core.model.CourseTeacherSlot
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
-import com.vitap.pulse.vitap_pulse.ui.components.Clover4
+import com.vitap.pulse.vitap_pulse.ui.components.AppInsetDivider
+import com.vitap.pulse.vitap_pulse.ui.components.AttendanceProgressBar
 import com.vitap.pulse.vitap_pulse.ui.components.EmptyStateCard
-import com.vitap.pulse.vitap_pulse.ui.components.PixelWavyProgress
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
-import com.vitap.pulse.vitap_pulse.ui.components.Scallop12Shape
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.SkeletonCardList
-import com.vitap.pulse.vitap_pulse.ui.components.SquircleIconShape
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
-import com.vitap.pulse.vitap_pulse.ui.components.courseBadgeShape
+import com.vitap.pulse.vitap_pulse.ui.components.designCardBorder
 import com.vitap.pulse.vitap_pulse.ui.components.groupedItemShape
-import com.vitap.pulse.vitap_pulse.ui.components.heroCookie
 import com.vitap.pulse.vitap_pulse.ui.components.pressableScale
-import com.vitap.pulse.vitap_pulse.ui.theme.courseAccentColor
+import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
+import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
+import com.vitap.pulse.vitap_pulse.ui.theme.courseSpineColor
 import kotlinx.coroutines.launch
 
 private data class GroupedCourse(
@@ -58,13 +57,9 @@ fun CoursePageScreen(
     onBack: () -> Unit,
     onOpenDownloads: () -> Unit,
 ) {
+    val theme = AppTheme.current
+    val colors = theme.colors
     val state by repo.coursePage.collectAsState()
-    val themeMode by repo.themeMode.collectAsState()
-    val isDark = when (themeMode) {
-        1 -> true
-        2 -> false
-        else -> isSystemInDarkTheme()
-    }
     val scope = rememberCoroutineScope()
     val expandedCodes = remember { mutableStateMapOf<String, Boolean>() }
     var selectedMaterialsArgs by remember { mutableStateOf<Triple<CoursePageCourse, CourseTeacherSlot, Boolean>?>(null) }
@@ -99,6 +94,7 @@ fun CoursePageScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.background)
             .statusBarsPadding(),
     ) {
         ScreenHeader(
@@ -116,8 +112,8 @@ fun CoursePageScreen(
                     icon = Icons.Rounded.FolderCopy,
                     contentDescription = "Downloads",
                     onClick = onOpenDownloads,
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    containerColor = colors.secondaryContainer,
+                    contentColor = colors.onSecondaryContainer,
                 )
             },
         )
@@ -125,7 +121,7 @@ fun CoursePageScreen(
         if (state.isLoadingCourses) {
             SkeletonCardList(count = 6, cardHeight = 86.dp)
         } else if (grouped.isEmpty()) {
-            Box(Modifier.padding(20.dp)) {
+            Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
                 EmptyStateCard(
                     icon = Icons.Rounded.MenuBook,
                     title = "No courses found",
@@ -135,67 +131,77 @@ fun CoursePageScreen(
         } else {
             val semester = repo.selectedSemester.collectAsState().value
             val context = LocalContext.current
+            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
             PullToRefreshBox(
                 isRefreshing = state.isLoadingCourses,
                 onRefresh = { scope.launch { repo.loadCoursePageCourses() } },
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(
+                        start = theme.spacing.screenHorizontal,
+                        end = theme.spacing.screenHorizontal,
+                        top = 6.dp,
+                        bottom = bottomInset,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     item(key = "batch_hero") {
+                        val isNothing = theme.style == DesignStyle.NOTHING_OS
+                        val heroBg = if (isNothing || theme.style == DesignStyle.ONE_UI) colors.surfaceContainer else colors.primaryContainer
+                        val heroFg = if (isNothing || theme.style == DesignStyle.ONE_UI) colors.onSurface else colors.onPrimaryContainer
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth(),
+                            shape = theme.shapes.card,
+                            color = heroBg,
+                            modifier = Modifier.fillMaxWidth().designCardBorder(),
                         ) {
                             Column(
-                                modifier = Modifier
-                                    .heroCookie(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                    .padding(18.dp),
+                                modifier = Modifier.padding(theme.spacing.cardPadding),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(Scallop12Shape)
-                                            .background(MaterialTheme.colorScheme.primary),
+                                            .size(44.dp)
+                                            .clip(theme.shapes.iconContainer)
+                                            .background(if (isNothing) colors.surfaceContainerHigh else colors.primary),
                                     ) {
                                         Icon(
                                             Icons.Rounded.AutoStories,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            tint = if (isNothing) colors.onSurface else colors.onPrimary,
+                                            modifier = Modifier.size(21.dp),
                                         )
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = semester?.name ?: "Selected Semester",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = heroFg,
                                         )
                                         Text(
-                                            text = "${grouped.size} courses · Download all materials offline",
+                                            text = "${grouped.size} courses · Download all offline",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                            color = heroFg.copy(alpha = 0.78f),
                                         )
                                     }
                                 }
                                 if (state.isBatchDownloading) {
                                     val progress = if (state.batchTotal > 0) state.batchCompleted.toFloat() / state.batchTotal.toFloat() else 0f
-                                    PixelWavyProgress(
+                                    AttendanceProgressBar(
                                         progress = progress,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f),
+                                        color = if (isNothing) colors.onSurface else colors.primary,
+                                        trackColor = heroFg.copy(alpha = 0.18f),
+                                        threshold = 1.0f,
+                                        thresholdColor = androidx.compose.ui.graphics.Color.Transparent,
                                     )
                                     Text(
                                         text = "${state.batchCompleted}/${state.batchTotal} · ${state.batchCurrentTitle ?: "Downloading..."}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = theme.typography.monoFont),
+                                        color = heroFg,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -211,11 +217,16 @@ fun CoursePageScreen(
                                                 ).show()
                                             }
                                         },
-                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = theme.shapes.button,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isNothing) colors.onSurface else colors.primary,
+                                            contentColor = if (isNothing) colors.surface else colors.onPrimary,
+                                        ),
+                                        modifier = Modifier.fillMaxWidth().height(46.dp),
                                     ) {
                                         Icon(Icons.Rounded.DownloadForOffline, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Download All Semester Materials")
+                                        Text("Download All Semester Materials", fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -224,16 +235,21 @@ fun CoursePageScreen(
 
                     itemsIndexed(grouped, key = { _, g -> g.code }) { idx, group ->
                         val isExpanded = expandedCodes[group.code] == true
-                        val accent = courseAccentColor(group.code, MaterialTheme.colorScheme, isDark)
+                        val accent = theme.courseSpineColor(group.code)
                         val chevronRot by animateFloatAsState(
                             targetValue = if (isExpanded) 180f else 0f,
-                            animationSpec = tween(220),
+                            animationSpec = tween(theme.motion.duration(220)),
                             label = "courseChevron",
                         )
+                        val itemShape = if (theme.style == DesignStyle.NOTHING_OS) {
+                            theme.shapes.group
+                        } else {
+                            groupedItemShape(idx, grouped.size)
+                        }
                         Surface(
-                            shape = groupedItemShape(idx, grouped.size),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth().animateItem().pressableScale(),
+                            shape = itemShape,
+                            color = colors.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth().designCardBorder().animateItem().pressableScale(),
                         ) {
                         Column {
                             Row(
@@ -251,14 +267,14 @@ fun CoursePageScreen(
                                             }
                                         }
                                     }
-                                    .padding(16.dp),
+                                    .padding(theme.spacing.cardPadding),
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(courseBadgeShape(group.code))
-                                        .background(accent.copy(alpha = 0.18f)),
+                                        .size(42.dp)
+                                        .clip(theme.shapes.iconContainer)
+                                        .background(accent.copy(alpha = 0.16f)),
                                 ) {
                                     Icon(
                                         Icons.Rounded.FolderOpen,
@@ -272,6 +288,7 @@ fun CoursePageScreen(
                                     Text(
                                         text = group.title,
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.onSurface,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -282,8 +299,8 @@ fun CoursePageScreen(
                                     ) {
                                         Text(
                                             text = group.code,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont),
+                                            color = colors.onSurfaceVariant,
                                         )
                                         group.variants.forEach { v ->
                                             StatusChip(label = variantLabel(v.courseType))
@@ -293,7 +310,7 @@ fun CoursePageScreen(
                                 Icon(
                                     Icons.Rounded.ExpandMore,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = colors.onSurfaceVariant,
                                     modifier = Modifier.graphicsLayer { rotationZ = chevronRot },
                                 )
                             }
@@ -302,16 +319,16 @@ fun CoursePageScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                        .padding(start = theme.spacing.cardPadding, end = theme.spacing.cardPadding, bottom = 14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                                    AppInsetDivider()
                                     group.variants.forEach { variant ->
                                         if (group.variants.size > 1) {
                                             Text(
                                                 text = variantLabel(variant.courseType),
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = colors.primary,
                                             )
                                         }
                                         if (variant.isLoadingTeachers) {
@@ -320,7 +337,7 @@ fun CoursePageScreen(
                                             Text(
                                                 text = "No faculty slots found.",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = colors.onSurfaceVariant,
                                             )
                                         } else {
                                             variant.teachers.forEach { teacher ->
@@ -329,7 +346,7 @@ fun CoursePageScreen(
                                                         selectedMaterialsArgs = Triple(variant, teacher, true)
                                                     },
                                                     shape = RoundedCornerShape(14.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                    color = colors.surfaceContainerHigh,
                                                     modifier = Modifier.fillMaxWidth(),
                                                 ) {
                                                     Row(
@@ -340,13 +357,13 @@ fun CoursePageScreen(
                                                             contentAlignment = Alignment.Center,
                                                             modifier = Modifier
                                                                 .size(36.dp)
-                                                                .clip(Clover4)
-                                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                                                .clip(theme.shapes.iconContainer)
+                                                                .background(colors.primaryContainer),
                                                         ) {
                                                             Icon(
                                                                 Icons.Rounded.PersonOutline,
                                                                 contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                tint = colors.onPrimaryContainer,
                                                                 modifier = Modifier.size(18.dp),
                                                             )
                                                         }
@@ -355,21 +372,22 @@ fun CoursePageScreen(
                                                             Text(
                                                                 text = teacher.facultyName,
                                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                                color = colors.onSurface,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis,
                                                             )
                                                             if (teacher.slot.isNotEmpty()) {
                                                                 Text(
                                                                     text = "Slot ${teacher.slot}",
-                                                                    style = MaterialTheme.typography.bodySmall,
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = theme.typography.monoFont),
+                                                                    color = colors.onSurfaceVariant,
                                                                 )
                                                             }
                                                         }
                                                         Icon(
                                                             Icons.Rounded.ChevronRight,
                                                             contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            tint = colors.onSurfaceVariant,
                                                         )
                                                     }
                                                 }
@@ -394,6 +412,8 @@ private fun CourseMaterialsScreen(
     teacher: CourseTeacherSlot,
     onBack: () -> Unit,
 ) {
+    val theme = AppTheme.current
+    val colors = theme.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var materials by remember { mutableStateOf<List<CourseMaterialItem>>(emptyList()) }
@@ -416,6 +436,7 @@ private fun CourseMaterialsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.background)
             .statusBarsPadding(),
     ) {
         ScreenHeader(
@@ -429,12 +450,11 @@ private fun CourseMaterialsScreen(
                 )
             },
         )
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
         if (loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            SkeletonCardList(count = 5, cardHeight = 72.dp)
         } else if (materials.isEmpty()) {
-            Box(Modifier.padding(20.dp)) {
+            Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
                 EmptyStateCard(
                     icon = Icons.Rounded.Description,
                     title = "No materials uploaded",
@@ -443,16 +463,21 @@ private fun CourseMaterialsScreen(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(
+                    start = theme.spacing.screenHorizontal,
+                    end = theme.spacing.screenHorizontal,
+                    top = 6.dp,
+                    bottom = bottomInset,
+                ),
+                verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(materials, key = { it.id }) { mat ->
                     val isBusy = downloadingId == mat.id
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = theme.shapes.group,
+                        color = colors.surfaceContainer,
+                        modifier = Modifier.fillMaxWidth().designCardBorder(),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -461,7 +486,8 @@ private fun CourseMaterialsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = mat.title,
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.onSurface,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -469,7 +495,7 @@ private fun CourseMaterialsScreen(
                                     Text(
                                         text = listOf(mat.date, mat.topic).filter { it.isNotEmpty() }.joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = colors.onSurfaceVariant,
                                         maxLines = 2,
                                     )
                                 }
