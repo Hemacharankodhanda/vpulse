@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by repo.themeMode.collectAsState()
             val designStyle by repo.designStyle.collectAsState()
+            val colorPalette by repo.colorPalette.collectAsState()
             val isLoggedIn by repo.isLoggedIn.collectAsState()
             val semesters by repo.semesters.collectAsState()
             val selectedSemester by repo.selectedSemester.collectAsState()
@@ -73,7 +74,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            VitapPulseTheme(themeMode = themeMode, designStyle = designStyle) {
+            VitapPulseTheme(
+                themeMode = themeMode,
+                designStyle = designStyle,
+                colorPalette = colorPalette,
+            ) {
                 Surface(
                     color = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,

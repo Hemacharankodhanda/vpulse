@@ -40,7 +40,113 @@ enum class DesignStyle(val id: Int, val label: String, val subtitle: String) {
     }
 }
 
+enum class ColorPalette(
+    val id: Int,
+    val label: String,
+    val subtitle: String,
+    val darkPrimary: Color,
+    val darkOnPrimary: Color,
+    val darkContainer: Color,
+    val darkOnContainer: Color,
+    val darkSecondaryContainer: Color,
+    val darkOnSecondaryContainer: Color,
+    val lightPrimary: Color,
+    val lightContainer: Color,
+    val lightOnContainer: Color,
+) {
+    DYNAMIC(
+        id = 0,
+        label = "Default",
+        subtitle = "System Dynamic · Signature",
+        darkPrimary = Color(0xFFA8C8FF),
+        darkOnPrimary = Color(0xFF0A2A56),
+        darkContainer = Color(0xFF263F66),
+        darkOnContainer = Color(0xFFD6E5FF),
+        darkSecondaryContainer = Color(0xFF2D4A7A),
+        darkOnSecondaryContainer = Color(0xFFDCE6F7),
+        lightPrimary = Color(0xFF2C5DA7),
+        lightContainer = Color(0xFFD6E5FF),
+        lightOnContainer = Color(0xFF08224A),
+    ),
+    COBALT(
+        id = 1,
+        label = "Cobalt",
+        subtitle = "Electric Sapphire",
+        darkPrimary = Color(0xFF7CB7FF),
+        darkOnPrimary = Color(0xFF002D5E),
+        darkContainer = Color(0xFF154380),
+        darkOnContainer = Color(0xFFD4E7FF),
+        darkSecondaryContainer = Color(0xFF1F3B61),
+        darkOnSecondaryContainer = Color(0xFFD1E3FB),
+        lightPrimary = Color(0xFF185CC4),
+        lightContainer = Color(0xFFD5E4FF),
+        lightOnContainer = Color(0xFF05214F),
+    ),
+    EMERALD(
+        id = 2,
+        label = "Emerald",
+        subtitle = "Jade & Forest Teal",
+        darkPrimary = Color(0xFF6DDDB0),
+        darkOnPrimary = Color(0xFF003824),
+        darkContainer = Color(0xFF0C5238),
+        darkOnContainer = Color(0xFFC0F7DE),
+        darkSecondaryContainer = Color(0xFF1B4435),
+        darkOnSecondaryContainer = Color(0xFFC8EFE0),
+        lightPrimary = Color(0xFF0E7A53),
+        lightContainer = Color(0xFFC1F2DA),
+        lightOnContainer = Color(0xFF002919),
+    ),
+    AMETHYST(
+        id = 3,
+        label = "Amethyst",
+        subtitle = "Royal Iris Violet",
+        darkPrimary = Color(0xFFCBB2FF),
+        darkOnPrimary = Color(0xFF33156B),
+        darkContainer = Color(0xFF4B2B8A),
+        darkOnContainer = Color(0xFFE9DEFF),
+        darkSecondaryContainer = Color(0xFF3D2E5E),
+        darkOnSecondaryContainer = Color(0xFFE2D8F9),
+        lightPrimary = Color(0xFF6A3FD4),
+        lightContainer = Color(0xFFE8DDFF),
+        lightOnContainer = Color(0xFF23055B),
+    ),
+    SUNSET(
+        id = 4,
+        label = "Sunset",
+        subtitle = "Warm Coral Amber",
+        darkPrimary = Color(0xFFFFB58A),
+        darkOnPrimary = Color(0xFF532100),
+        darkContainer = Color(0xFF753408),
+        darkOnContainer = Color(0xFFFFDEC9),
+        darkSecondaryContainer = Color(0xFF563420),
+        darkOnSecondaryContainer = Color(0xFFFCDAC7),
+        lightPrimary = Color(0xFFC04E10),
+        lightContainer = Color(0xFFFFDBC7),
+        lightOnContainer = Color(0xFF3E1600),
+    ),
+    CRIMSON(
+        id = 5,
+        label = "Crimson",
+        subtitle = "Scarlet Rose",
+        darkPrimary = Color(0xFFFF98AE),
+        darkOnPrimary = Color(0xFF5D0822),
+        darkContainer = Color(0xFF831637),
+        darkOnContainer = Color(0xFFFFD9E1),
+        darkSecondaryContainer = Color(0xFF5E2233),
+        darkOnSecondaryContainer = Color(0xFFFED6DF),
+        lightPrimary = Color(0xFFBF1D46),
+        lightContainer = Color(0xFFFFD9E0),
+        lightOnContainer = Color(0xFF410012),
+    ),
+    ;
+
+    companion object {
+        fun fromId(id: Int): ColorPalette = entries.firstOrNull { it.id == id } ?: DYNAMIC
+    }
+}
+
 val LocalDesignStyle = staticCompositionLocalOf { DesignStyle.MATERIAL3 }
+val LocalColorPalette = staticCompositionLocalOf { ColorPalette.DYNAMIC }
 
 @Immutable
 data class SemanticTone(
@@ -359,30 +465,118 @@ private fun shapesForDesignStyle(style: DesignStyle): Shapes = when (style) {
     )
 }
 
+private fun applyPalette(
+    base: ColorScheme,
+    style: DesignStyle,
+    palette: ColorPalette,
+    isDark: Boolean,
+): ColorScheme {
+    if (palette == ColorPalette.DYNAMIC) return base
+    return when (style) {
+        DesignStyle.NOTHING_OS -> {
+            val led = if (isDark) palette.darkPrimary else palette.lightPrimary
+            val ledContainer = if (isDark) palette.darkContainer else palette.lightContainer
+            val ledOnContainer = if (isDark) palette.darkOnContainer else palette.lightOnContainer
+            base.copy(
+                secondary = led,
+                secondaryContainer = ledContainer,
+                onSecondaryContainer = ledOnContainer,
+                tertiary = led,
+                tertiaryContainer = ledContainer,
+                onTertiaryContainer = ledOnContainer,
+                error = led,
+                errorContainer = ledContainer,
+                onErrorContainer = ledOnContainer,
+            )
+        }
+        DesignStyle.ONE_UI -> if (isDark) {
+            base.copy(
+                primary = palette.darkPrimary,
+                onPrimary = palette.darkOnPrimary,
+                primaryContainer = palette.darkContainer,
+                onPrimaryContainer = palette.darkOnContainer,
+                secondary = lerp(palette.darkPrimary, Color.White, 0.2f),
+                secondaryContainer = palette.darkSecondaryContainer,
+                onSecondaryContainer = palette.darkOnSecondaryContainer,
+            )
+        } else {
+            base.copy(
+                primary = palette.lightPrimary,
+                onPrimary = Color.White,
+                primaryContainer = palette.lightContainer,
+                onPrimaryContainer = palette.lightOnContainer,
+                secondary = palette.lightPrimary,
+                secondaryContainer = palette.lightContainer,
+                onSecondaryContainer = palette.lightOnContainer,
+            )
+        }
+        DesignStyle.MATERIAL3 -> if (isDark) {
+            val bgTint = lerp(Color(0xFF101217), palette.darkPrimary, 0.045f)
+            val cardTint = lerp(Color(0xFF191C23), palette.darkPrimary, 0.07f)
+            base.copy(
+                primary = palette.darkPrimary,
+                onPrimary = palette.darkOnPrimary,
+                primaryContainer = palette.darkContainer,
+                onPrimaryContainer = palette.darkOnContainer,
+                secondary = lerp(palette.darkPrimary, Color(0xFFD0D6E0), 0.35f),
+                secondaryContainer = palette.darkSecondaryContainer,
+                onSecondaryContainer = palette.darkOnSecondaryContainer,
+                background = bgTint,
+                surface = lerp(bgTint, Color.White, 0.03f),
+                surfaceContainerLow = lerp(bgTint, Color.White, 0.03f),
+                surfaceContainer = cardTint,
+                surfaceContainerHigh = lerp(cardTint, Color.White, 0.06f),
+                surfaceContainerHighest = lerp(cardTint, Color.White, 0.11f),
+            )
+        } else {
+            val bgTint = lerp(Color(0xFFF6F6FA), palette.lightPrimary, 0.05f)
+            val cardTint = lerp(Color(0xFFFFFFFF), palette.lightPrimary, 0.035f)
+            base.copy(
+                primary = palette.lightPrimary,
+                onPrimary = Color.White,
+                primaryContainer = palette.lightContainer,
+                onPrimaryContainer = palette.lightOnContainer,
+                secondary = palette.lightPrimary,
+                secondaryContainer = palette.lightContainer,
+                onSecondaryContainer = palette.lightOnContainer,
+                background = bgTint,
+                surface = cardTint,
+                surfaceContainerLow = lerp(bgTint, Color.White, 0.45f),
+                surfaceContainer = cardTint,
+                surfaceContainerHigh = lerp(bgTint, palette.lightContainer, 0.38f),
+                surfaceContainerHighest = lerp(bgTint, palette.lightContainer, 0.58f),
+            )
+        }
+    }
+}
+
 @Composable
 fun VitapPulseTheme(
     themeMode: Int = 1, // 0 = System, 1 = Dark, 2 = Light
     designStyle: Int = 0, // 0 = Material 3, 1 = One UI, 2 = Nothing OS
+    colorPalette: Int = 0, // 0 = Default/Dynamic, 1..5 = Curated palettes
     content: @Composable () -> Unit,
 ) {
     val style = DesignStyle.fromId(designStyle)
+    val palette = ColorPalette.fromId(colorPalette)
     val darkTheme = when (themeMode) {
         1 -> true
         2 -> false
         else -> isSystemInDarkTheme()
     }
     val context = LocalContext.current
-    val rawScheme = when (style) {
+    val baseScheme = when (style) {
         DesignStyle.MATERIAL3 -> when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !darkTheme -> dynamicLightColorScheme(context)
+            palette == ColorPalette.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme -> dynamicDarkColorScheme(context)
+            palette == ColorPalette.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !darkTheme -> dynamicLightColorScheme(context)
             darkTheme -> FallbackDarkColors
             else -> FallbackLightColors
         }
         DesignStyle.ONE_UI -> if (darkTheme) OneUiDarkColors else OneUiLightColors
         DesignStyle.NOTHING_OS -> if (darkTheme) NothingDarkColors else NothingLightColors
     }
-    val colorScheme = if (!darkTheme && style == DesignStyle.MATERIAL3) {
+    val rawScheme = applyPalette(baseScheme, style, palette, darkTheme)
+    val colorScheme = if (!darkTheme && style == DesignStyle.MATERIAL3 && palette == ColorPalette.DYNAMIC) {
         rawScheme.copy(
             background = lerp(rawScheme.background, rawScheme.surfaceVariant, 0.28f),
             surfaceContainer = lerp(rawScheme.surfaceContainer, Color.White, 0.55f),
@@ -413,11 +607,13 @@ fun VitapPulseTheme(
         scheme = colorScheme,
         semantic = semantic,
         reducedMotion = reducedMotion,
+        palette = palette,
     )
 
     CompositionLocalProvider(
         LocalSemanticColors provides semantic,
         LocalDesignStyle provides style,
+        LocalColorPalette provides palette,
         LocalAppTheme provides appTheme,
     ) {
         MaterialTheme(

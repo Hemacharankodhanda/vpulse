@@ -120,6 +120,13 @@ class SecurePreferences(context: Context) {
     /** 0 = Material 3, 1 = One UI, 2 = Nothing OS */
     fun getDesignStyle(): Int = prefs.getInt(KEY_DESIGN_STYLE, 0)
 
+    fun setColorPalette(palette: Int) {
+        prefs.edit().putInt(KEY_COLOR_PALETTE, palette).apply()
+    }
+
+    /** 0 = Dynamic/Default, 1 = Cobalt, 2 = Emerald, 3 = Amethyst, 4 = Sunset, 5 = Crimson */
+    fun getColorPalette(): Int = prefs.getInt(KEY_COLOR_PALETTE, 0)
+
     companion object {
         private const val PREFS_NAME = "vitap_pulse_prefs"
         private const val SECURE_PREFS_NAME = "vitap_pulse_secure_prefs"
@@ -133,5 +140,6 @@ class SecurePreferences(context: Context) {
         private const val KEY_LAST_CALENDAR_SYNC_MS = "last_calendar_sync_ms"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_DESIGN_STYLE = "design_style"
+        private const val KEY_COLOR_PALETTE = "color_palette"
     }
 }

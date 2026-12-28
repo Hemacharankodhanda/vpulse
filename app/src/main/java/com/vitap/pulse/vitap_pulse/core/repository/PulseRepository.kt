@@ -80,6 +80,9 @@ class PulseRepository(
     private val _designStyle = MutableStateFlow(prefs.getDesignStyle())
     val designStyle: StateFlow<Int> = _designStyle.asStateFlow()
 
+    private val _colorPalette = MutableStateFlow(prefs.getColorPalette())
+    val colorPalette: StateFlow<Int> = _colorPalette.asStateFlow()
+
     private val _lastCalendarSyncMs = MutableStateFlow(prefs.getLastCalendarSyncMs())
     val lastCalendarSyncMs: StateFlow<Long> = _lastCalendarSyncMs.asStateFlow()
 
@@ -103,6 +106,11 @@ class PulseRepository(
     fun setDesignStyle(style: Int) {
         prefs.setDesignStyle(style)
         _designStyle.value = style
+    }
+
+    fun setColorPalette(palette: Int) {
+        prefs.setColorPalette(palette)
+        _colorPalette.value = palette
     }
 
     fun markCalendarSynced() {

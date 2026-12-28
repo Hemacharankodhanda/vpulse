@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vitap.pulse.vitap_pulse.core.model.MentorDetails
 import com.vitap.pulse.vitap_pulse.core.model.StudentProfile
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
@@ -35,6 +36,9 @@ import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.StatusChip
 import com.vitap.pulse.vitap_pulse.ui.components.designCardBorder
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.vitap.pulse.vitap_pulse.ui.theme.ColorPalette
 import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
 import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 import kotlinx.coroutines.launch
@@ -366,7 +370,11 @@ fun AppearanceScreen(
 ) {
     val themeMode by repo.themeMode.collectAsState()
     val designStyle by repo.designStyle.collectAsState()
+    val colorPalette by repo.colorPalette.collectAsState()
     val theme = AppTheme.current
+    val haptics = LocalHapticFeedback.current
+    val activePalette = ColorPalette.fromId(colorPalette)
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
 
     Column(
         modifier = Modifier
@@ -387,7 +395,12 @@ fun AppearanceScreen(
         )
 
         LazyColumn(
-            contentPadding = PaddingValues(theme.spacing.screenHorizontal),
+            contentPadding = PaddingValues(
+                start = theme.spacing.screenHorizontal,
+                end = theme.spacing.screenHorizontal,
+                top = 6.dp,
+                bottom = bottomInset,
+            ),
             verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -408,7 +421,10 @@ fun AppearanceScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { repo.setDesignStyle(style.id) }
+                                .clickable {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    repo.setDesignStyle(style.id)
+                                }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                         ) {
                             Box(
@@ -451,11 +467,126 @@ fun AppearanceScreen(
                             }
                             RadioButton(
                                 selected = selected,
-                                onClick = { repo.setDesignStyle(style.id) },
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    repo.setDesignStyle(style.id)
+                                },
                             )
                         }
                         if (idx < DesignStyle.entries.lastIndex) {
                             AppInsetDivider(insetStart = 68.dp, modifier = Modifier.padding(end = 16.dp))
+                        }
+                    }
+                }
+            }
+
+            item(key = "palette_label") {
+                Spacer(Modifier.height(6.dp))
+                AppSectionLabel(text = "Color Palette")
+            }
+
+            item(key = "color_palette") {
+                Surface(
+                    shape = theme.shapes.group,
+                    color = theme.colors.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().designCardBorder(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(theme.spacing.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = activePalette.label,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = theme.colors.onSurface,
+                                )
+                                Text(
+                                    text = if (theme.style == DesignStyle.NOTHING_OS && activePalette == ColorPalette.DYNAMIC) {
+                                        "Classic Nothing Red LED"
+                                    } else {
+                                        activePalette.subtitle
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = theme.colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ColorPalette.entries.forEach { pal ->
+                                val selected = colorPalette == pal.id
+                                val isNothingDefault = theme.style == DesignStyle.NOTHING_OS && pal == ColorPalette.DYNAMIC
+                                val primaryDot = when {
+                                    isNothingDefault -> Color(0xFFD71921)
+                                    theme.isDark -> pal.darkPrimary
+                                    else -> pal.lightPrimary
+                                }
+                                val containerFill = when {
+                                    isNothingDefault -> if (theme.isDark) Color(0xFF3A0A0D) else Color(0xFFFFDAD8)
+                                    theme.isDark -> pal.darkContainer
+                                    else -> pal.lightContainer
+                                }
+                                val swatchShape = if (theme.style == DesignStyle.NOTHING_OS) RoundedCornerShape(14.dp) else CircleShape
+
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(swatchShape)
+                                            .then(
+                                                if (selected) {
+                                                    Modifier.border(2.2.dp, primaryDot, swatchShape)
+                                                } else {
+                                                    Modifier.border(1.dp, theme.colors.outlineVariant.copy(alpha = 0.55f), swatchShape)
+                                                },
+                                            )
+                                            .clickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                repo.setColorPalette(pal.id)
+                                            }
+                                            .padding(4.dp)
+                                            .clip(swatchShape)
+                                            .background(containerFill),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(if (theme.style == DesignStyle.NOTHING_OS) RoundedCornerShape(7.dp) else CircleShape)
+                                                .background(primaryDot),
+                                        ) {
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = pal.label,
+                                                    tint = if (theme.isDark && !isNothingDefault) pal.darkOnPrimary else Color.White,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = pal.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            fontFamily = if (theme.style == DesignStyle.NOTHING_OS) theme.typography.monoFont else theme.typography.bodyFont,
+                                        ),
+                                        color = if (selected) theme.colors.onSurface else theme.colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -476,7 +607,10 @@ fun AppearanceScreen(
                         AppSegmentedControl(
                             options = listOf("System", "Dark", "Light"),
                             selectedIndex = themeMode.coerceIn(0, 2),
-                            onSelect = { repo.setThemeMode(it) },
+                            onSelect = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                repo.setThemeMode(it)
+                            },
                         )
                     }
                 }

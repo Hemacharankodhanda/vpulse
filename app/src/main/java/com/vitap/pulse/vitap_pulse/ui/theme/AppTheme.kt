@@ -176,10 +176,17 @@ data class AppTheme(
             scheme: ColorScheme,
             semantic: SemanticColors,
             reducedMotion: Boolean,
+            palette: ColorPalette = ColorPalette.DYNAMIC,
         ): AppTheme {
             val colors = when (style) {
                 DesignStyle.NOTHING_OS -> {
-                    val nothingRed = Color(0xFFD71921)
+                    val ledAccent = if (palette == ColorPalette.DYNAMIC) {
+                        Color(0xFFD71921)
+                    } else if (isDark) {
+                        palette.darkPrimary
+                    } else {
+                        palette.lightPrimary
+                    }
                     val white = if (isDark) Color(0xFFFFFFFF) else Color(0xFF111111)
                     val onWhite = if (isDark) Color(0xFF000000) else Color(0xFFFFFFFF)
                     AppThemeColors(
@@ -187,7 +194,7 @@ data class AppTheme(
                         onPrimary = scheme.onPrimary,
                         primaryContainer = scheme.primaryContainer,
                         onPrimaryContainer = scheme.onPrimaryContainer,
-                        secondary = nothingRed,
+                        secondary = ledAccent,
                         secondaryContainer = scheme.secondaryContainer,
                         onSecondaryContainer = scheme.onSecondaryContainer,
                         background = scheme.background,
@@ -199,17 +206,17 @@ data class AppTheme(
                         onSurface = scheme.onSurface,
                         onSurfaceVariant = scheme.onSurfaceVariant,
                         outlineVariant = if (isDark) Color(0xFF2A2A2E) else scheme.outlineVariant,
-                        // Nothing OS: safe = white, caution = white outlined + red tick, danger = Nothing Red
+                        // Nothing OS: safe = white, caution = white outlined + LED tick, danger = LED accent
                         safe = white,
                         safeContainer = if (isDark) Color(0xFF1F1F22) else Color(0xFFEAEAEF),
                         onSafeContainer = white,
                         caution = white,
                         cautionContainer = if (isDark) Color(0xFF1F1F22) else Color(0xFFEAEAEF),
                         onCautionContainer = white,
-                        danger = nothingRed,
-                        dangerContainer = if (isDark) Color(0xFF3A0A0D) else Color(0xFFFFDAD8),
-                        onDangerContainer = if (isDark) Color(0xFFFFDAD8) else Color(0xFF410002),
-                        live = nothingRed,
+                        danger = ledAccent,
+                        dangerContainer = scheme.errorContainer,
+                        onDangerContainer = scheme.onErrorContainer,
+                        live = ledAccent,
                         onLive = Color.White,
                         next = white,
                         onNext = onWhite,
@@ -252,7 +259,7 @@ data class AppTheme(
                     glanceContainer = scheme.surfaceContainer,
                     onGlanceContainer = scheme.onSurface,
                     chipSurface = scheme.surfaceContainerHigh,
-                    navSelectedPill = if (isDark) Color(0xFF1F3A63) else scheme.primaryContainer,
+                    navSelectedPill = scheme.primaryContainer,
                 )
                 DesignStyle.MATERIAL3 -> AppThemeColors(
                     primary = scheme.primary,
@@ -284,10 +291,10 @@ data class AppTheme(
                     onLive = scheme.onPrimary,
                     next = semantic.safe,
                     onNext = semantic.onSafeContainer,
-                    glanceContainer = if (isDark) Color(0xFF263F66) else scheme.primaryContainer,
-                    onGlanceContainer = if (isDark) Color(0xFFD6E5FF) else scheme.onPrimaryContainer,
-                    chipSurface = if (isDark) Color(0xFF272B36) else scheme.surfaceContainerHigh,
-                    navSelectedPill = if (isDark) Color(0xFF2D4A7A) else scheme.secondaryContainer,
+                    glanceContainer = scheme.primaryContainer,
+                    onGlanceContainer = scheme.onPrimaryContainer,
+                    chipSurface = scheme.surfaceContainerHigh,
+                    navSelectedPill = scheme.secondaryContainer,
                 )
             }
 

@@ -5,6 +5,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import com.vitap.pulse.vitap_pulse.ui.components.CourseDisplay
 import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
+import com.vitap.pulse.vitap_pulse.ui.theme.ColorPalette
 import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
 import com.vitap.pulse.vitap_pulse.ui.theme.SemanticColors
 import org.junit.Assert.assertEquals
@@ -56,5 +57,26 @@ class DesignSystemTest {
         assertEquals(220, m3.motion.duration(220))
         assertEquals(m3.spacing.screenHorizontal, oneUi.spacing.screenHorizontal)
         assertEquals(oneUi.spacing.screenHorizontal, nothing.spacing.screenHorizontal)
+    }
+
+    @Test
+    fun colorPalettes_resolveDistinctEntries() {
+        assertEquals(ColorPalette.DYNAMIC, ColorPalette.fromId(0))
+        assertEquals(ColorPalette.COBALT, ColorPalette.fromId(1))
+        assertEquals(ColorPalette.EMERALD, ColorPalette.fromId(2))
+        assertEquals(ColorPalette.AMETHYST, ColorPalette.fromId(3))
+        assertEquals(ColorPalette.SUNSET, ColorPalette.fromId(4))
+        assertEquals(ColorPalette.CRIMSON, ColorPalette.fromId(5))
+        assertEquals(ColorPalette.DYNAMIC, ColorPalette.fromId(99))
+
+        val emeraldNothing = AppTheme.build(
+            DesignStyle.NOTHING_OS,
+            isDark = true,
+            scheme = darkColorScheme(),
+            semantic = SemanticColors.fromColorScheme(darkColorScheme(), isDark = true),
+            reducedMotion = false,
+            palette = ColorPalette.EMERALD,
+        )
+        assertEquals(ColorPalette.EMERALD.darkPrimary, emeraldNothing.colors.live)
     }
 }
