@@ -166,8 +166,14 @@ class PulseRepository(
     suspend fun selectSemester(semester: SemesterInfo) {
         prefs.saveSelectedSemester(semester)
         _selectedSemester.value = semester
-        prefs.getDashboardCache(semester.id)?.let { _dashboard.value = UiState.Data(it) }
-        prefs.getCampusCache(semester.id)?.let { _campus.value = UiState.Data(it) }
+        _coursePage.value = CoursePageState()
+        _dashboard.value = prefs.getDashboardCache(semester.id)?.let { UiState.Data(it) } ?: UiState.Loading
+        _campus.value = prefs.getCampusCache(semester.id)?.let { cached ->
+            val withFaculty = if (cached.facultyList.none { it.name.isNotBlank() }) {
+                cached.copy(facultyList = loadStaticFacultyList())
+            } else cached
+            UiState.Data(withFaculty)
+        } ?: UiState.Loading
         refreshDashboard(force = true)
     }
 
@@ -242,8 +248,14 @@ class PulseRepository(
     }
 
     suspend fun refreshCampus(force: Boolean = false) {
-        val creds = prefs.getCredentials() ?: return
-        val sem = _selectedSemester.value ?: return
+        val creds = prefs.getCredentials()
+        val sem = _selectedSemester.value
+        if (creds == null || sem == null) {
+            if (_campus.value !is UiState.Data) {
+                _campus.value = UiState.Data(CampusHubData(facultyList = loadStaticFacultyList()))
+            }
+            return
+        }
         if (!force && _campus.value is UiState.Data) return
         if (_campus.value !is UiState.Data) _campus.value = UiState.Loading
 
@@ -259,9 +271,9 @@ class PulseRepository(
                     val calDef = async { catchPageOrDefault(emptyList()) { RustVtopMappers.toCalendar(vtop.fetchRustPage<RustAcademicCalendarData>("calendar", sem.id)) } }
                     val mentorDef = async { catchPageOrDefault(null) { vtop.fetchRustPage<RustMentorData>("mentor") } }
 
-                    // Finance & Digital Assignments fallback (not in vtop-proto yet)
-                    val extrasDef = async {
-                        catchPageOrDefault(Triple(emptyList(), emptyList(), emptyList())) {
+                    // Finance & Digital Assignments fallback (OkHttp-only; never abort Rust fetches if OkHttp fails)
+                    val extrasDef = async<Triple<List<PendingFee>, List<FeeReceipt>, List<AssignmentItem>>> {
+                        try {
                             vtop.executeKotlinFallback(creds.first, creds.second) { c ->
                                 Triple(
                                     runCatching { c.getPendingFees() }.getOrDefault(emptyList()),
@@ -269,6 +281,10 @@ class PulseRepository(
                                     runCatching { c.getDigitalAssignments(sem.id) }.getOrDefault(emptyList()),
                                 )
                             }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            Triple(emptyList(), emptyList(), emptyList())
                         }
                     }
 
@@ -347,9 +363,10 @@ class PulseRepository(
                 RustVtopMappers.toCoursePageCourses(vtop.fetchRustPage<RustCoursePageCourses>("course_page_courses", sem.id))
             }
         }.onSuccess { courses ->
-            _coursePage.update { it.copy(courses = courses, isLoadingCourses = false) }
+            _coursePage.update { it.copy(courses = courses, isLoadingCourses = false, error = null) }
         }.onFailure { err ->
-            _coursePage.update { it.copy(isLoadingCourses = false, error = err.message) }
+            if (err is CancellationException) throw err
+            _coursePage.update { it.copy(isLoadingCourses = false, error = err.message ?: "Failed to load courses") }
         }
     }
 
@@ -381,7 +398,8 @@ class PulseRepository(
                     },
                 )
             }
-        }.onFailure {
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
             _coursePage.update { state ->
                 state.copy(
                     courses = state.courses.map {

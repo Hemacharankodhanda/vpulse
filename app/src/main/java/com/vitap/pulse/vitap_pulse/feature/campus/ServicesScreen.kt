@@ -144,18 +144,46 @@ fun ServicesScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
-        ScreenHeader(
+    ScreenHeader(
             overline = "CAMPUS HUB",
             title = "More",
             action = {
                 RoundedIconButton(
                     icon = Icons.Rounded.Refresh,
                     contentDescription = "Refresh services",
-                    onClick = { scope.launch { repo.refreshCampus(force = true) } },
+                    onClick = {
+                        if (!isRefreshing) {
+                            isRefreshing = true
+                            scope.launch {
+                                try {
+                                    repo.refreshCampus(force = true)
+                                    repo.refreshDownloads()
+                                } finally {
+                                    isRefreshing = false
+                                }
+                            }
+                        }
+                    },
                 )
             },
         )
 
+        @OptIn(ExperimentalMaterial3Api::class)
+        PullToRefreshBox(
+            isRefreshing = isRefreshing || campusState is UiState.Loading,
+            onRefresh = {
+                isRefreshing = true
+                scope.launch {
+                    try {
+                        repo.refreshCampus(force = true)
+                        repo.refreshDownloads()
+                    } finally {
+                        isRefreshing = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         LazyColumn(
             contentPadding = PaddingValues(
                 start = theme.spacing.screenHorizontal,
@@ -166,6 +194,53 @@ fun ServicesScreen(
             verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
             modifier = Modifier.fillMaxSize(),
         ) {
+            if (campusState is UiState.Error) {
+                item(key = "campus_error_banner") {
+                    val errMsg = (campusState as UiState.Error).message
+                    Surface(
+                        shape = theme.shapes.card,
+                        color = colors.dangerContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Campus sync paused",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.onDangerContainer,
+                                )
+                                Text(
+                                    text = errMsg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onDangerContainer.copy(alpha = 0.85f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            FilledTonalButton(
+                                onClick = {
+                                    scope.launch {
+                                        isRefreshing = true
+                                        try {
+                                            repo.refreshCampus(force = true)
+                                        } finally {
+                                            isRefreshing = false
+                                        }
+                                    }
+                                },
+                                shape = theme.shapes.button,
+                            ) {
+                                Text("Retry")
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "sync_banner") {
                 val isNothing = designStyle == DesignStyle.NOTHING_OS
                 val bannerBg = when {
@@ -184,7 +259,7 @@ fun ServicesScreen(
                 Surface(
                     shape = theme.shapes.card,
                     color = bannerBg,
-                    modifier = Modifier.fillMaxWidth().designCardBorder().pressableScale(),
+                    modifier = Modifier.fillMaxWidth().designCardBorder(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -459,6 +534,7 @@ fun ServicesScreen(
                     }
                 }
             }
+        }
         }
     }
 }

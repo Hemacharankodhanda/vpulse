@@ -32,6 +32,7 @@ import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
 import com.vitap.pulse.vitap_pulse.ui.components.AppInsetDivider
 import com.vitap.pulse.vitap_pulse.ui.components.AttendanceProgressBar
 import com.vitap.pulse.vitap_pulse.ui.components.EmptyStateCard
+import com.vitap.pulse.vitap_pulse.ui.components.ErrorCard
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.components.ScreenHeader
 import com.vitap.pulse.vitap_pulse.ui.components.SkeletonCardList
@@ -108,30 +109,51 @@ fun CoursePageScreen(
                 )
             },
             action = {
-                RoundedIconButton(
-                    icon = Icons.Rounded.FolderCopy,
-                    contentDescription = "Downloads",
-                    onClick = onOpenDownloads,
-                    containerColor = colors.secondaryContainer,
-                    contentColor = colors.onSecondaryContainer,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RoundedIconButton(
+                        icon = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh courses",
+                        onClick = { scope.launch { repo.loadCoursePageCourses() } },
+                    )
+                    RoundedIconButton(
+                        icon = Icons.Rounded.FolderCopy,
+                        contentDescription = "Downloads",
+                        onClick = onOpenDownloads,
+                        containerColor = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer,
+                    )
+                }
             },
         )
 
-        if (state.isLoadingCourses) {
+        val semester = repo.selectedSemester.collectAsState().value
+        val context = LocalContext.current
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
+
+        if (state.isLoadingCourses && grouped.isEmpty()) {
             SkeletonCardList(count = 6, cardHeight = 86.dp)
-        } else if (grouped.isEmpty()) {
+        } else if (state.error != null && grouped.isEmpty()) {
             Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
-                EmptyStateCard(
-                    icon = Icons.Rounded.MenuBook,
-                    title = "No courses found",
-                    description = "Select an active semester or refresh to load VTOP course materials.",
+                ErrorCard(
+                    message = state.error ?: "Unable to load courses from VTOP.",
+                    onRetry = { scope.launch { repo.loadCoursePageCourses() } },
                 )
             }
+        } else if (grouped.isEmpty()) {
+            PullToRefreshBox(
+                isRefreshing = state.isLoadingCourses,
+                onRefresh = { scope.launch { repo.loadCoursePageCourses() } },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.MenuBook,
+                        title = "No courses found",
+                        description = "Pull down or tap Refresh to load VTOP course materials.",
+                    )
+                }
+            }
         } else {
-            val semester = repo.selectedSemester.collectAsState().value
-            val context = LocalContext.current
-            val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
             PullToRefreshBox(
                 isRefreshing = state.isLoadingCourses,
                 onRefresh = { scope.launch { repo.loadCoursePageCourses() } },
@@ -418,18 +440,26 @@ private fun CourseMaterialsScreen(
     val context = LocalContext.current
     var materials by remember { mutableStateOf<List<CourseMaterialItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
     var downloadingId by remember { mutableStateOf<String?>(null) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(course.courseCode, teacher.classId, teacher.erpId) {
+    LaunchedEffect(course.courseCode, teacher.classId, teacher.erpId, reloadNonce) {
         loading = true
-        materials = runCatching {
+        errorMsg = null
+        runCatching {
             repo.fetchCourseMaterials(
                 courseCode = course.courseCode,
                 courseTitle = course.courseTitle,
                 classId = teacher.classId.ifEmpty { course.classId },
                 erpId = teacher.erpId,
             )
-        }.getOrDefault(emptyList())
+        }.onSuccess {
+            materials = it
+        }.onFailure { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
+            errorMsg = err.message ?: "Failed to load materials"
+        }
         loading = false
     }
 
@@ -449,10 +479,24 @@ private fun CourseMaterialsScreen(
                     onClick = onBack,
                 )
             },
+            action = {
+                RoundedIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = "Refresh materials",
+                    onClick = { reloadNonce++ },
+                )
+            },
         )
         val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
         if (loading) {
             SkeletonCardList(count = 5, cardHeight = 72.dp)
+        } else if (errorMsg != null) {
+            Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
+                ErrorCard(
+                    message = errorMsg!!,
+                    onRetry = { reloadNonce++ },
+                )
+            }
         } else if (materials.isEmpty()) {
             Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
                 EmptyStateCard(

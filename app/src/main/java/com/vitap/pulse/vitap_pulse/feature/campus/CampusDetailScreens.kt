@@ -379,18 +379,25 @@ private fun BiometricContent(repo: PulseRepository, todayLogs: List<BiometricLog
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var logs by remember(todayLogs) { mutableStateOf(todayLogs) }
     var loading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
 
     fun loadDate(date: LocalDate) {
         selectedDate = date
+        errorMsg = null
         if (date == LocalDate.now()) {
             logs = todayLogs
             return
         }
         loading = true
         scope.launch {
-            logs = runCatching { repo.fetchBiometricsForDate(date) }.getOrDefault(emptyList())
+            runCatching { repo.fetchBiometricsForDate(date) }
+                .onSuccess { logs = it }
+                .onFailure { err ->
+                    if (err is kotlinx.coroutines.CancellationException) throw err
+                    errorMsg = err.message ?: "Failed to load biometric logs"
+                }
             loading = false
         }
     }
@@ -425,6 +432,10 @@ private fun BiometricContent(repo: PulseRepository, todayLogs: List<BiometricLog
         }
         if (loading) {
             SkeletonCardList(count = 4, cardHeight = 68.dp)
+        } else if (errorMsg != null) {
+            Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
+                ErrorCard(message = errorMsg!!, onRetry = { loadDate(selectedDate) })
+            }
         } else if (logs.isEmpty()) {
             Box(Modifier.padding(horizontal = theme.spacing.screenHorizontal, vertical = 16.dp)) {
                 EmptyStateCard(Icons.Rounded.Fingerprint, "No biometric logs", "No punch records found for this date.")
@@ -641,6 +652,7 @@ private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMembe
     var selectedSchool by remember { mutableStateOf("All") }
     var selectedFaculty by remember { mutableStateOf<FacultyMember?>(null) }
     var detailedFaculty by remember { mutableStateOf<FacultyMember?>(null) }
+    var loadingDetails by remember { mutableStateOf(false) }
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
 
     val schools = remember(facultyList) {
@@ -656,7 +668,9 @@ private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMembe
     LaunchedEffect(selectedFaculty) {
         val base = selectedFaculty ?: return@LaunchedEffect
         detailedFaculty = base
+        loadingDetails = true
         detailedFaculty = repo.fetchFacultyDetails(base)
+        loadingDetails = false
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -754,6 +768,9 @@ private fun FacultyContent(repo: PulseRepository, facultyList: List<FacultyMembe
                 )
                 if (f.designation.isNotBlank()) {
                     Text(f.designation, style = MaterialTheme.typography.bodyMedium, color = colors.primary)
+                }
+                if (loadingDetails) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 val infoPairs = listOfNotNull(
                     f.school.takeIf { it.isNotBlank() }?.let { "School" to it },

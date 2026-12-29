@@ -22,7 +22,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -555,16 +555,20 @@ fun Modifier.pressableScale(
             scaleY = scale
         }
         .pointerInput(hapticTick) {
-            detectTapGestures(
-                onPress = {
-                    pressed = true
-                    if (hapticTick) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val anyPressed = event.changes.any { it.pressed }
+                    if (anyPressed && !pressed) {
+                        pressed = true
+                        if (hapticTick) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    } else if (!anyPressed && pressed) {
+                        pressed = false
                     }
-                    tryAwaitRelease()
-                    pressed = false
-                },
-            )
+                }
+            }
         }
 }
 

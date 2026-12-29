@@ -46,6 +46,12 @@ fun AcademicsScreen(
     val pagerState = rememberPagerState(pageCount = { 3 })
     val tabs = listOf("Grades & CGPA", "Marks", "Exams")
 
+    LaunchedEffect(Unit) {
+        if (dashboardState !is UiState.Data) {
+            repo.refreshDashboard()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -325,12 +331,12 @@ fun AcademicsScreen(
                                 verticalArrangement = Arrangement.spacedBy(theme.spacing.itemGap),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
-                                data.examSchedule.forEach { group ->
-                                    item(key = "hdr_${group.examType}") {
+                                data.examSchedule.forEachIndexed { gIdx, group ->
+                                    item(key = "hdr_${gIdx}_${group.examType}") {
                                         Spacer(Modifier.height(4.dp))
                                         AppSectionLabel(text = group.examType)
                                     }
-                                    item(key = "grp_${group.examType}") {
+                                    item(key = "grp_${gIdx}_${group.examType}") {
                                         AppInsetGroup {
                                             group.subjects.forEachIndexed { idx, ex ->
                                                 val parsed = CourseDisplay.parse(ex.courseName, ex.courseCode)
