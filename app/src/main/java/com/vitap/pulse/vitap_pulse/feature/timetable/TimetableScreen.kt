@@ -432,11 +432,11 @@ private fun DayTimelineContainer(
 
     val nowMarkerPx = remember(model, density) {
         val marker = model.nowMarker ?: return@remember null
-        var dpAcc = 32f
+        var dpAcc = 30f
         for (i in 0 until marker.itemIndex.coerceAtMost(model.items.size)) {
             dpAcc += when (val it = model.items[i]) {
-                is ClassBlock -> 88f
-                is GapBlock -> if (it.compressed) 6f else 44f
+                is ClassBlock -> 104f
+                is GapBlock -> if (it.compressed) 6f else 52f
             }
         }
         with(density) { dpAcc.dp.toPx() }.toInt()
