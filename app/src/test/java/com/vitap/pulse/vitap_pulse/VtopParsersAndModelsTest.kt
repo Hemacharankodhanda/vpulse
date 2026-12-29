@@ -2,11 +2,21 @@ package com.vitap.pulse.vitap_pulse
 
 import com.vitap.pulse.vitap_pulse.core.model.AttendanceItem
 import com.vitap.pulse.vitap_pulse.core.vtop.VtopHtmlParsers
+import com.vitap.pulse.vitap_pulse.core.vtop.VtopSessionService
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VtopParsersAndModelsTest {
+
+    @Test
+    fun otpInputFilter_stripsSpacesControlCharsAndValidatesLength() {
+        assertEquals("-n@ENK3-%", VtopSessionService.filterOtpInput(" - n @ E N K 3 - % \n"))
+        assertEquals("a".repeat(64), VtopSessionService.filterOtpInput("a".repeat(80)))
+        assertFalse(VtopSessionService.isOtpCodeValid("abc"))
+        assertTrue(VtopSessionService.isOtpCodeValid(" % @ K A u p F @ W 9 "))
+    }
 
     @Test
     fun attendanceMath_computesBunkBudgetAndNeeded() {

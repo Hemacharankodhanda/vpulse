@@ -6,6 +6,7 @@ import com.vitap.pulse.vitap_pulse.core.model.*
 import com.vitap.pulse.vitap_pulse.core.storage.DownloadsRepository
 import com.vitap.pulse.vitap_pulse.core.storage.SecurePreferences
 import com.vitap.pulse.vitap_pulse.core.vtop.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -145,6 +146,8 @@ class PulseRepository(
     }
 
     suspend fun loginAndBootstrap(username: String, password: String): List<SemesterInfo> {
+        prefs.clearVtopSession()
+        vtop.reset()
         val sems = vtop.executeRust(username, password) {
             RustVtopMappers.toSemesters(vtop.fetchRustPage<RustSemesterData>("semesters"))
         }
@@ -178,11 +181,11 @@ class PulseRepository(
             vtop.executeRust(creds.first, creds.second) {
                 coroutineScope {
                     val profileDef = async {
-                        runCatching {
+                        catchPageOrDefault(StudentProfile(registrationNumber = creds.first)) {
                             val p = vtop.fetchRustPage<RustStudentProfile>("profile")
-                            val m = runCatching { vtop.fetchRustPage<RustMentorData>("mentor") }.getOrNull()
+                            val m = catchPageOrDefault(null) { vtop.fetchRustPage<RustMentorData>("mentor") }
                             RustVtopMappers.toProfile(p, m)
-                        }.getOrDefault(StudentProfile(registrationNumber = creds.first))
+                        }
                     }
                     val attendanceDef = async {
                         RustVtopMappers.toAttendance(vtop.fetchRustPage<RustAttendanceData>("attendance", sem.id))
@@ -191,19 +194,19 @@ class PulseRepository(
                         RustVtopMappers.toTimetable(vtop.fetchRustPage<RustTimetableData>("timetable", sem.id))
                     }
                     val gradesDef = async {
-                        runCatching {
+                        catchPageOrDefault(GradeHistory()) {
                             RustVtopMappers.toGradeHistory(vtop.fetchRustPage<RustGradeHistoryData>("grade_history"))
-                        }.getOrDefault(GradeHistory())
+                        }
                     }
                     val examsDef = async {
-                        runCatching {
+                        catchPageOrDefault(emptyList()) {
                             RustVtopMappers.toExamSchedule(vtop.fetchRustPage<RustExamScheduleData>("exam_schedule", sem.id))
-                        }.getOrDefault(emptyList())
+                        }
                     }
                     val marksDef = async {
-                        runCatching {
+                        catchPageOrDefault(emptyList()) {
                             RustVtopMappers.toMarks(vtop.fetchRustPage<RustMarksData>("marks", sem.id))
-                        }.getOrDefault(emptyList())
+                        }
                     }
 
                     DashboardData(
@@ -221,7 +224,7 @@ class PulseRepository(
             _dashboard.value = UiState.Data(data)
             updateTimetableWidget(data.timetable)
         }.onFailure { err ->
-            if (err is kotlinx.coroutines.CancellationException) throw err
+            if (err is CancellationException) throw err
             if (_dashboard.value !is UiState.Data) {
                 _dashboard.value = UiState.Error(err.message ?: "Failed to load dashboard")
             }
@@ -250,15 +253,15 @@ class PulseRepository(
         runCatching {
             vtop.executeRust(creds.first, creds.second) {
                 coroutineScope {
-                    val genOutingDef = async { runCatching { vtop.fetchRustPage<RustGeneralOutingData>("general_outing") }.getOrDefault(RustGeneralOutingData()) }
-                    val wkOutingDef = async { runCatching { vtop.fetchRustPage<RustWeekendOutingData>("weekend_outing") }.getOrDefault(RustWeekendOutingData()) }
-                    val bioDef = async { runCatching { RustVtopMappers.toBiometrics(vtop.fetchRustPage<RustBiometricData>("biometrics", arg1 = todayStr)) }.getOrDefault(emptyList()) }
-                    val calDef = async { runCatching { RustVtopMappers.toCalendar(vtop.fetchRustPage<RustAcademicCalendarData>("calendar", sem.id)) }.getOrDefault(emptyList()) }
-                    val mentorDef = async { runCatching { vtop.fetchRustPage<RustMentorData>("mentor") }.getOrNull() }
+                    val genOutingDef = async { catchPageOrDefault(RustGeneralOutingData()) { vtop.fetchRustPage<RustGeneralOutingData>("general_outing") } }
+                    val wkOutingDef = async { catchPageOrDefault(RustWeekendOutingData()) { vtop.fetchRustPage<RustWeekendOutingData>("weekend_outing") } }
+                    val bioDef = async { catchPageOrDefault(emptyList()) { RustVtopMappers.toBiometrics(vtop.fetchRustPage<RustBiometricData>("biometrics", arg1 = todayStr)) } }
+                    val calDef = async { catchPageOrDefault(emptyList()) { RustVtopMappers.toCalendar(vtop.fetchRustPage<RustAcademicCalendarData>("calendar", sem.id)) } }
+                    val mentorDef = async { catchPageOrDefault(null) { vtop.fetchRustPage<RustMentorData>("mentor") } }
 
                     // Finance & Digital Assignments fallback (not in vtop-proto yet)
                     val extrasDef = async {
-                        runCatching {
+                        catchPageOrDefault(Triple(emptyList(), emptyList(), emptyList())) {
                             vtop.executeKotlinFallback(creds.first, creds.second) { c ->
                                 Triple(
                                     runCatching { c.getPendingFees() }.getOrDefault(emptyList()),
@@ -266,7 +269,7 @@ class PulseRepository(
                                     runCatching { c.getDigitalAssignments(sem.id) }.getOrDefault(emptyList()),
                                 )
                             }
-                        }.getOrDefault(Triple(emptyList(), emptyList(), emptyList()))
+                        }
                     }
 
                     val mMap = mentorDef.await()?.details?.associate { it.label.uppercase() to it.value }.orEmpty()
@@ -299,11 +302,21 @@ class PulseRepository(
             prefs.saveCampusCache(sem.id, data)
             _campus.value = UiState.Data(data)
         }.onFailure { err ->
-            if (err is kotlinx.coroutines.CancellationException) throw err
+            if (err is CancellationException) throw err
             if (_campus.value !is UiState.Data) {
                 _campus.value = UiState.Error(err.message ?: "Failed to load campus services")
             }
         }
+    }
+
+    private inline fun <T> catchPageOrDefault(fallback: T, block: () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: VtopSessionExpiredException) {
+        throw e
+    } catch (_: Throwable) {
+        fallback
     }
 
     suspend fun fetchBiometricsForDate(date: LocalDate): List<BiometricLog> {

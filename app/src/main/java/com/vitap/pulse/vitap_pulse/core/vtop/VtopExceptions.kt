@@ -14,6 +14,10 @@ class VtopLoginOtpRequiredException(
     message: String = "2FA OTP is required for this login.",
 ) : VtopException(message)
 
+class VtopOtpExpiredException(
+    message: String = "OTP has expired. Please request a new code.",
+) : VtopException(message)
+
 class VtopAuthenticationException(message: String) : VtopException(message)
 
 class VtopParseException(message: String) : VtopException(message)

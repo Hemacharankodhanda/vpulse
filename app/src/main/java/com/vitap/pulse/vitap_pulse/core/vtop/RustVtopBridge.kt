@@ -54,7 +54,7 @@ object RustVtopBridge {
             "OTP_REQUIRED" -> throw VtopLoginOtpRequiredException(msg)
             "INVALID_CREDENTIALS" -> throw VtopInvalidCredentialsException(msg)
             "SESSION_EXPIRED" -> throw VtopSessionExpiredException(msg)
-            "OTP_EXPIRED" -> throw VtopAuthenticationException(msg)
+            "OTP_EXPIRED" -> throw VtopOtpExpiredException(msg)
             "NETWORK" -> throw VtopNetworkException(msg)
             else -> throw VtopAuthenticationException(msg)
         }

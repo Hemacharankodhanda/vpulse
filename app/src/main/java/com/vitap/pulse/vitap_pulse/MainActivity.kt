@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import com.vitap.pulse.vitap_pulse.feature.academics.AcademicsScreen
 import com.vitap.pulse.vitap_pulse.feature.attendance.AttendanceScreen
 import com.vitap.pulse.vitap_pulse.feature.auth.LoginScreen
+import com.vitap.pulse.vitap_pulse.feature.auth.OtpPromptOverlay
 import com.vitap.pulse.vitap_pulse.feature.auth.SemesterSelectionScreen
 import com.vitap.pulse.vitap_pulse.feature.campus.CampusServiceDetailScreen
 import com.vitap.pulse.vitap_pulse.feature.campus.CampusServiceType
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     !isLoggedIn -> {
                         LoginScreen(
@@ -200,6 +203,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                OtpPromptOverlay(
+                    repo = repo,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                    }
                 }
             }
         }

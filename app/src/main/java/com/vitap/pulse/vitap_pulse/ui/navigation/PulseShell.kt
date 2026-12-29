@@ -67,11 +67,6 @@ fun PulseShell(
     attendanceContent: @Composable () -> Unit,
     servicesContent: @Composable () -> Unit,
 ) {
-    val otpRequired by repo.vtop.otpRequired.collectAsState()
-    val scope = rememberCoroutineScope()
-    var otpCode by remember { mutableStateOf("") }
-    var otpError by remember { mutableStateOf<String?>(null) }
-    var otpLoading by remember { mutableStateOf(false) }
     var navBarVisible by remember { mutableStateOf(true) }
     LaunchedEffect(selectedTab) { navBarVisible = true }
 
@@ -133,70 +128,6 @@ fun PulseShell(
                 }
             }
         }
-    }
-
-    if (otpRequired) {
-        AlertDialog(
-            onDismissRequest = { repo.vtop.cancelOtp() },
-            shape = theme.shapes.dialog,
-            containerColor = theme.colors.surfaceContainer,
-            title = { Text("VTOP 2FA Verification") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Enter the security OTP sent to your registered VIT-AP email.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = theme.colors.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = otpCode,
-                        onValueChange = { otpCode = it },
-                        label = { Text("Security OTP") },
-                        singleLine = true,
-                        isError = otpError != null,
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                    if (otpError != null) {
-                        Text(
-                            text = otpError!!,
-                            color = theme.colors.danger,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    enabled = !otpLoading && otpCode.isNotBlank(),
-                    onClick = {
-                        otpLoading = true
-                        otpError = null
-                        scope.launch {
-                            runCatching { repo.vtop.submitLoginOtp(otpCode) }
-                                .onFailure { otpError = it.message ?: "Invalid OTP" }
-                            otpLoading = false
-                        }
-                    },
-                ) {
-                    Text(if (otpLoading) "Verifying..." else "Verify")
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(
-                        enabled = !otpLoading,
-                        onClick = {
-                            scope.launch { runCatching { repo.vtop.resendLoginOtp() } }
-                        },
-                    ) {
-                        Text("Resend")
-                    }
-                    TextButton(onClick = { repo.vtop.cancelOtp() }) {
-                        Text("Cancel")
-                    }
-                }
-            },
-        )
     }
 }
 

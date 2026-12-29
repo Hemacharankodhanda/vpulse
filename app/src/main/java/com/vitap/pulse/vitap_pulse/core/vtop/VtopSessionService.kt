@@ -1,7 +1,7 @@
 package com.vitap.pulse.vitap_pulse.core.vtop
 
 import android.content.Context
-import com.vitap.pulse.vitap_pulse.core.model.*
+import androidx.compose.runtime.Immutable
 import com.vitap.pulse.vitap_pulse.core.storage.SecurePreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -9,10 +9,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+
+@Immutable
+data class VtopOtpChallenge(
+    val id: Long,
+    val message: String,
+    val issuedAtEpochSec: Long,
+    val round: Int = 0,
+    val forceExpired: Boolean = false,
+)
 
 class VtopSessionService(
     private val appContext: Context,
@@ -29,6 +39,9 @@ class VtopSessionService(
 
     @Volatile
     private var otpDeferred: CompletableDeferred<Unit>? = null
+
+    private val _otpChallenge = MutableStateFlow<VtopOtpChallenge?>(null)
+    val otpChallenge: StateFlow<VtopOtpChallenge?> = _otpChallenge.asStateFlow()
 
     private val _otpRequired = MutableStateFlow(false)
     val otpRequired: StateFlow<Boolean> = _otpRequired.asStateFlow()
@@ -89,21 +102,47 @@ class VtopSessionService(
             sessionCreatedAtMs = System.currentTimeMillis()
             _isAuthenticated.value = true
             persistRustSession()
-        } catch (_: VtopLoginOtpRequiredException) {
+        } catch (otpEx: VtopLoginOtpRequiredException) {
+            val cleanMessage = otpEx.message
+                ?.removePrefix("Verification code required:")
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_OTP_MESSAGE
             val deferred = CompletableDeferred<Unit>()
             otpDeferred = deferred
+            _otpChallenge.value = VtopOtpChallenge(
+                id = System.nanoTime(),
+                message = cleanMessage,
+                issuedAtEpochSec = System.currentTimeMillis() / 1000L,
+            )
             _otpRequired.value = true
-            deferred.await()
-            activeUsername = normUser
+            try {
+                deferred.await()
+                activeUsername = normUser
+            } finally {
+                _otpChallenge.value = null
+                _otpRequired.value = false
+                otpDeferred = null
+            }
         }
     }
 
     suspend fun submitLoginOtp(otpCode: String) {
-        val raw = withContext(Dispatchers.IO) {
-            RustVtopBridge.nativeSubmitOtp(otpCode.trim())
+        val cleaned = filterOtpInput(otpCode)
+        if (!isOtpCodeValid(cleaned)) {
+            throw VtopAuthenticationException("Enter a valid verification code (4 to 64 characters).")
         }
-        RustVtopBridge.decodeOrThrow<Boolean>(raw)
+        val raw = withContext(Dispatchers.IO) {
+            RustVtopBridge.nativeSubmitOtp(cleaned)
+        }
+        try {
+            RustVtopBridge.decodeOrThrow<Boolean>(raw)
+        } catch (expired: VtopOtpExpiredException) {
+            _otpChallenge.update { it?.copy(forceExpired = true) }
+            throw expired
+        }
         sessionCreatedAtMs = System.currentTimeMillis()
+        _otpChallenge.value = null
         _otpRequired.value = false
         _isAuthenticated.value = true
         persistRustSession()
@@ -111,14 +150,24 @@ class VtopSessionService(
         otpDeferred = null
     }
 
-    suspend fun resendLoginOtp() {
+    suspend fun resendLoginOtp(): Long {
         val raw = withContext(Dispatchers.IO) {
             RustVtopBridge.nativeResendOtp()
         }
-        RustVtopBridge.decodeOrThrow<Long>(raw)
+        val issuedAt = RustVtopBridge.decodeOrThrow<Long>(raw)
+        _otpChallenge.update { cur ->
+            cur?.copy(
+                issuedAtEpochSec = issuedAt.takeIf { it > 0L } ?: (System.currentTimeMillis() / 1000L),
+                round = cur.round + 1,
+                forceExpired = false,
+                message = RESENT_OTP_MESSAGE,
+            )
+        }
+        return issuedAt
     }
 
     fun cancelOtp() {
+        _otpChallenge.value = null
         _otpRequired.value = false
         otpDeferred?.completeExceptionally(VtopAuthenticationException("OTP verification cancelled."))
         otpDeferred = null
@@ -130,6 +179,7 @@ class VtopSessionService(
         activeUsername = null
         sessionCreatedAtMs = 0L
         _isAuthenticated.value = false
+        _otpChallenge.value = null
         _otpRequired.value = false
     }
 
@@ -185,5 +235,18 @@ class VtopSessionService(
 
     companion object {
         private const val SESSION_REFRESH_THRESHOLD_MS = 14L * 60L * 1000L
+        const val OTP_LIFETIME_SECS = 180
+        const val OTP_MIN_LEN = 4
+        const val OTP_MAX_LEN = 64
+        const val DEFAULT_OTP_MESSAGE = "VTOP sent a verification code to your registered email."
+        const val RESENT_OTP_MESSAGE = "VTOP sent a new code to your registered email."
+
+        fun filterOtpInput(raw: String): String =
+            raw.filter { it.code in 0x21..0x7E }.take(OTP_MAX_LEN)
+
+        fun isOtpCodeValid(code: String): Boolean {
+            val cleaned = filterOtpInput(code)
+            return cleaned.length in OTP_MIN_LEN..OTP_MAX_LEN
+        }
     }
 }
