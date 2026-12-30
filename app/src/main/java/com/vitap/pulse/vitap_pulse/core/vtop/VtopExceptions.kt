@@ -18,6 +18,10 @@ class VtopOtpExpiredException(
     message: String = "OTP has expired. Please request a new code.",
 ) : VtopException(message)
 
+class VtopHumanVerificationRequiredException(
+    message: String = "Human verification required on VTOP.",
+) : VtopException(message)
+
 class VtopAuthenticationException(message: String) : VtopException(message)
 
 class VtopParseException(message: String) : VtopException(message)

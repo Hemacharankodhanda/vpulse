@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
@@ -46,6 +47,7 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
+    var showBrowserLogin by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
@@ -177,12 +179,60 @@ fun LoginScreen(
                         color = if (theme.style == DesignStyle.NOTHING_OS) colors.surface else colors.onPrimary,
                     )
                     Spacer(Modifier.width(10.dp))
-                    Text("Signing in & solving CAPTCHA...")
+                    Text("Signing in...")
                 } else {
                     Text("Sign in", fontWeight = FontWeight.SemiBold)
                 }
             }
+
+            Spacer(Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = {
+                    errorMessage = null
+                    showBrowserLogin = true
+                },
+                enabled = !isLoading,
+                shape = theme.shapes.button,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+            ) {
+                Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Verify & sign in via VTOP Browser")
+            }
         }
+    }
+
+    if (showBrowserLogin) {
+        VtopBrowserLoginDialog(
+            title = "Sign in to VTOP",
+            subtitle = "Complete Cloudflare human check, credentials, CAPTCHA, and OTP below.",
+            onDismiss = { showBrowserLogin = false },
+            onAuthenticated = { regNo, sessionJson ->
+                showBrowserLogin = false
+                isLoading = true
+                errorMessage = null
+                scope.launch {
+                    runCatching {
+                        repo.loginWithBrowserSession(
+                            usernameHint = username,
+                            passwordHint = password,
+                            resolvedRegNo = regNo,
+                            sessionJson = sessionJson,
+                        )
+                    }.onSuccess {
+                        isLoading = false
+                        onLoginSuccess()
+                    }.onFailure { err ->
+                        isLoading = false
+                        errorMessage = err.message ?: "Failed to restore VTOP browser session"
+                    }
+                }
+            },
+        )
     }
 }
 

@@ -23,6 +23,7 @@ import com.vitap.pulse.vitap_pulse.feature.attendance.AttendanceScreen
 import com.vitap.pulse.vitap_pulse.feature.auth.LoginScreen
 import com.vitap.pulse.vitap_pulse.feature.auth.OtpPromptOverlay
 import com.vitap.pulse.vitap_pulse.feature.auth.SemesterSelectionScreen
+import com.vitap.pulse.vitap_pulse.feature.auth.WebVerifyOverlay
 import com.vitap.pulse.vitap_pulse.feature.campus.CampusServiceDetailScreen
 import com.vitap.pulse.vitap_pulse.feature.campus.CampusServiceType
 import com.vitap.pulse.vitap_pulse.feature.campus.ServicesScreen
@@ -207,6 +208,7 @@ class MainActivity : ComponentActivity() {
                     repo = repo,
                     modifier = Modifier.fillMaxSize(),
                 )
+                WebVerifyOverlay(repo = repo)
                     }
                 }
             }

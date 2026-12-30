@@ -163,6 +163,32 @@ class PulseRepository(
         return sems
     }
 
+    suspend fun loginWithBrowserSession(
+        usernameHint: String,
+        passwordHint: String,
+        resolvedRegNo: String,
+        sessionJson: String,
+    ): List<SemesterInfo> {
+        val finalUser = resolvedRegNo.trim().uppercase().ifBlank { usernameHint.trim().uppercase() }
+        val finalPass = passwordHint.ifBlank { "browser-session" }
+        prefs.clearVtopSession()
+        vtop.reset()
+        vtop.adoptBrowserSession(finalUser, finalPass, sessionJson)
+        val sems = vtop.executeRust(finalUser, finalPass) {
+            RustVtopMappers.toSemesters(vtop.fetchRustPage<RustSemesterData>("semesters"))
+        }
+        prefs.saveCredentials(finalUser, finalPass)
+        _isLoggedIn.value = true
+        if (sems.isNotEmpty()) {
+            prefs.saveSemesters(sems)
+            _semesters.value = sems
+            if (_selectedSemester.value == null) {
+                selectSemester(sems.first())
+            }
+        }
+        return sems
+    }
+
     suspend fun selectSemester(semester: SemesterInfo) {
         prefs.saveSelectedSemester(semester)
         _selectedSemester.value = semester

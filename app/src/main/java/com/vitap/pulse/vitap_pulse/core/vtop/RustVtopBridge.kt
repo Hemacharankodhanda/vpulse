@@ -56,7 +56,17 @@ object RustVtopBridge {
             "SESSION_EXPIRED" -> throw VtopSessionExpiredException(msg)
             "OTP_EXPIRED" -> throw VtopOtpExpiredException(msg)
             "NETWORK" -> throw VtopNetworkException(msg)
-            else -> throw VtopAuthenticationException(msg)
+            else -> {
+                val lower = msg.lowercase()
+                if (lower.contains("captcha") ||
+                    lower.contains("human") ||
+                    lower.contains("cloudflare") ||
+                    lower.contains("sign-in page didn't load")
+                ) {
+                    throw VtopHumanVerificationRequiredException(msg)
+                }
+                throw VtopAuthenticationException(msg)
+            }
         }
     }
 }

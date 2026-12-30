@@ -3,12 +3,35 @@ package com.vitap.pulse.vitap_pulse
 import com.vitap.pulse.vitap_pulse.core.model.AttendanceItem
 import com.vitap.pulse.vitap_pulse.core.vtop.VtopHtmlParsers
 import com.vitap.pulse.vitap_pulse.core.vtop.VtopSessionService
+import com.vitap.pulse.vitap_pulse.feature.auth.buildPersistedSessionJson
+import com.vitap.pulse.vitap_pulse.feature.auth.mergeVtopCookieHeaders
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VtopParsersAndModelsTest {
+
+    @Test
+    fun persistedSessionJson_mergesCookiesAndFormatsRustFields() {
+        val merged = mergeVtopCookieHeaders(
+            "JSESSIONID=abc123; Path=/",
+            "JSESSIONID=abc123; cf_clearance=xyz999",
+        )
+        assertTrue(merged.contains("JSESSIONID=abc123"))
+        assertTrue(merged.contains("cf_clearance=xyz999"))
+
+        val json = buildPersistedSessionJson(
+            registrationNumber = " 22bce0001 ",
+            csrfToken = "tok-123",
+            cookies = merged,
+            nowEpochMs = 1_700_000_000_000L,
+        )
+        assertTrue(json.contains("\"username\":\"22BCE0001\""))
+        assertTrue(json.contains("\"registration_number\":\"22BCE0001\""))
+        assertTrue(json.contains("\"csrf_token\":\"tok-123\""))
+        assertTrue(json.contains("\"saved_at_epoch_ms\":1700000000000"))
+    }
 
     @Test
     fun otpInputFilter_stripsSpacesControlCharsAndValidatesLength() {

@@ -24,6 +24,13 @@ data class VtopOtpChallenge(
     val forceExpired: Boolean = false,
 )
 
+@Immutable
+data class VtopWebVerifyChallenge(
+    val id: Long,
+    val username: String,
+    val message: String,
+)
+
 class VtopSessionService(
     private val appContext: Context,
     private val prefs: SecurePreferences = SecurePreferences(appContext),
@@ -40,8 +47,14 @@ class VtopSessionService(
     @Volatile
     private var otpDeferred: CompletableDeferred<Unit>? = null
 
+    @Volatile
+    private var webVerifyDeferred: CompletableDeferred<String>? = null
+
     private val _otpChallenge = MutableStateFlow<VtopOtpChallenge?>(null)
     val otpChallenge: StateFlow<VtopOtpChallenge?> = _otpChallenge.asStateFlow()
+
+    private val _webVerifyChallenge = MutableStateFlow<VtopWebVerifyChallenge?>(null)
+    val webVerifyChallenge: StateFlow<VtopWebVerifyChallenge?> = _webVerifyChallenge.asStateFlow()
 
     private val _otpRequired = MutableStateFlow(false)
     val otpRequired: StateFlow<Boolean> = _otpRequired.asStateFlow()
@@ -124,7 +137,57 @@ class VtopSessionService(
                 _otpRequired.value = false
                 otpDeferred = null
             }
+        } catch (verifyEx: VtopHumanVerificationRequiredException) {
+            val deferred = CompletableDeferred<String>()
+            webVerifyDeferred = deferred
+            _webVerifyChallenge.value = VtopWebVerifyChallenge(
+                id = System.nanoTime(),
+                username = normUser,
+                message = verifyEx.message ?: "Complete human verification and sign in on VTOP.",
+            )
+            val sessionJson = try {
+                deferred.await()
+            } finally {
+                _webVerifyChallenge.value = null
+                webVerifyDeferred = null
+            }
+            val restoreRaw = withContext(Dispatchers.IO) {
+                RustVtopBridge.nativeRestoreSession(normUser, password, sessionJson)
+            }
+            RustVtopBridge.decodeOrThrow<Boolean>(restoreRaw)
+            prefs.saveVtopSession(sessionJson)
+            activeUsername = normUser
+            sessionCreatedAtMs = System.currentTimeMillis()
+            _isAuthenticated.value = true
         }
+    }
+
+    suspend fun adoptBrowserSession(username: String, password: String, sessionJson: String) =
+        loginMutex.withLock {
+            val normUser = username.trim().uppercase()
+            val safePass = password.ifBlank { "browser-session" }
+            val restoreRaw = withContext(Dispatchers.IO) {
+                RustVtopBridge.nativeRestoreSession(normUser, safePass, sessionJson)
+            }
+            RustVtopBridge.decodeOrThrow<Boolean>(restoreRaw)
+            prefs.saveVtopSession(sessionJson)
+            activeUsername = normUser
+            sessionCreatedAtMs = System.currentTimeMillis()
+            _isAuthenticated.value = true
+        }
+
+    fun completeWebVerification(sessionJson: String) {
+        _webVerifyChallenge.value = null
+        webVerifyDeferred?.complete(sessionJson)
+        webVerifyDeferred = null
+    }
+
+    fun cancelWebVerification() {
+        _webVerifyChallenge.value = null
+        webVerifyDeferred?.completeExceptionally(
+            VtopAuthenticationException("Human verification cancelled."),
+        )
+        webVerifyDeferred = null
     }
 
     suspend fun submitLoginOtp(otpCode: String) {
@@ -181,6 +244,7 @@ class VtopSessionService(
         _isAuthenticated.value = false
         _otpChallenge.value = null
         _otpRequired.value = false
+        _webVerifyChallenge.value = null
     }
 
     suspend fun <T> executeRust(
