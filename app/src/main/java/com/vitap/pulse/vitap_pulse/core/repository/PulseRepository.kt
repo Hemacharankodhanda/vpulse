@@ -373,8 +373,15 @@ class PulseRepository(
         val creds = prefs.getCredentials() ?: return base
         return runCatching {
             vtop.executeRust(creds.first, creds.second) {
-                vtop.executeKotlinFallback(creds.first, creds.second) { client ->
-                    client.getFacultyDetails(base)
+                val rustDetail = runCatching {
+                    vtop.fetchRustPage<RustFacultyDetailData>("faculty_detail", arg1 = base.id)
+                }.getOrNull()
+                if (rustDetail != null && (rustDetail.name.isNotBlank() || rustDetail.cabin.isNotBlank() || rustDetail.email.isNotBlank() || rustDetail.openHours.isNotEmpty())) {
+                    RustVtopMappers.toFacultyMember(base, rustDetail)
+                } else {
+                    vtop.executeKotlinFallback(creds.first, creds.second) { client ->
+                        client.getFacultyDetails(base)
+                    }
                 }
             }
         }.getOrDefault(base)

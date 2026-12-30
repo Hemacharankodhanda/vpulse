@@ -1,11 +1,15 @@
 package com.vitap.pulse.vitap_pulse.core.vtop
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 
 object RustVtopBridge {
+    @Volatile
+    private var initialized = false
+
     init {
         System.loadLibrary("vpulse_rust")
     }
@@ -15,6 +19,20 @@ object RustVtopBridge {
         isLenient = true
     }
 
+    fun init(context: Context) {
+        if (initialized) return
+        synchronized(this) {
+            if (initialized) return
+            VtopCookies.init(context.filesDir)
+            val caPem = runCatching { nativeIntermediateCaPem() }.getOrDefault("")
+            AndroidPlatformHttp.init(context.applicationContext, caPem)
+            nativeInit(AndroidPlatformHttp)
+            initialized = true
+        }
+    }
+
+    @JvmStatic external fun nativeInit(host: Any)
+    @JvmStatic external fun nativeIntermediateCaPem(): String
     @JvmStatic external fun nativeLogin(username: String, password: String): String
     @JvmStatic external fun nativeRestoreSession(username: String, password: String, sessionJson: String): String
     @JvmStatic external fun nativeExportSession(): String

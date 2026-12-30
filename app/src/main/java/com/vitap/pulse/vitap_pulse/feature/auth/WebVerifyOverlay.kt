@@ -55,6 +55,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.vitap.pulse.vitap_pulse.core.repository.PulseRepository
+import com.vitap.pulse.vitap_pulse.core.vtop.VtopCookies
 import com.vitap.pulse.vitap_pulse.ui.components.RoundedIconButton
 import com.vitap.pulse.vitap_pulse.ui.theme.AppTheme
 import com.vitap.pulse.vitap_pulse.ui.theme.DesignStyle
@@ -184,10 +185,12 @@ fun VtopBrowserLoginDialog(
             if (csrf.isNotEmpty() && reg.isNotEmpty()) {
                 val cm = CookieManager.getInstance()
                 cm.flush()
+                VtopCookies.syncFromWebView(VTOP_ORIGIN_URL)
                 val cookieHeader = mergeVtopCookieHeaders(
                     cm.getCookie(VTOP_ORIGIN_URL),
                     cm.getCookie("$VTOP_ORIGIN_URL/vtop"),
                     cm.getCookie("$VTOP_ORIGIN_URL/vtop/content"),
+                    VtopCookies.cookie(VTOP_ORIGIN_URL),
                 )
                 if (cookieHeader.isNotBlank()) {
                     completed = true
@@ -391,6 +394,7 @@ fun VtopBrowserLoginDialog(
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     isLoading = false
                                     if (!url.isNullOrBlank() && url.contains("vitap.ac.in", ignoreCase = true)) {
+                                        VtopCookies.syncFromWebView(url)
                                         inspectSignedInSession(view, manualTrigger = false)
                                     }
                                 }
@@ -416,9 +420,8 @@ fun VtopBrowserLoginDialog(
                             }
 
                             webViewRef = this
-                            cm.removeAllCookies {
-                                loadUrl(VTOP_START_URL)
-                            }
+                            VtopCookies.syncToWebView(VTOP_ORIGIN_URL)
+                            loadUrl(VTOP_START_URL)
                         }
                     },
                 )

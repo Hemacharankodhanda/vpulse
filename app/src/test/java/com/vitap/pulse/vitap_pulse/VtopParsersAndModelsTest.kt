@@ -1,16 +1,35 @@
 package com.vitap.pulse.vitap_pulse
 
 import com.vitap.pulse.vitap_pulse.core.model.AttendanceItem
+import com.vitap.pulse.vitap_pulse.core.vtop.VtopCookies
 import com.vitap.pulse.vitap_pulse.core.vtop.VtopHtmlParsers
 import com.vitap.pulse.vitap_pulse.core.vtop.VtopSessionService
 import com.vitap.pulse.vitap_pulse.feature.auth.buildPersistedSessionJson
 import com.vitap.pulse.vitap_pulse.feature.auth.mergeVtopCookieHeaders
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VtopParsersAndModelsTest {
+
+    @Test
+    fun vtopCookiesJar_handlesRfc6265AndWebViewMerge() {
+        val jar = VtopCookies.Jar(storeFile = null)
+        jar.setCookies(
+            "https://vtop.vitap.ac.in/vtop/login",
+            listOf("JSESSIONID=sess123; Path=/vtop; Secure; HttpOnly"),
+        )
+        assertEquals("JSESSIONID=sess123", jar.cookie("https://vtop.vitap.ac.in/vtop/content"))
+        assertNull(jar.cookie("http://vtop.vitap.ac.in/vtop/content"))
+        assertTrue(jar.mergeCookieHeader("https://vtop.vitap.ac.in/vtop", "JSESSIONID=sess123; cf_clearance=cf456"))
+        val header = jar.cookie("https://vtop.vitap.ac.in/vtop/content") ?: ""
+        assertTrue(header.contains("JSESSIONID=sess123"))
+        assertTrue(header.contains("cf_clearance=cf456"))
+        jar.clear()
+        assertNull(jar.cookie("https://vtop.vitap.ac.in/vtop/content"))
+    }
 
     @Test
     fun persistedSessionJson_mergesCookiesAndFormatsRustFields() {

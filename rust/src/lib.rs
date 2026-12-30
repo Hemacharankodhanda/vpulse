@@ -1,12 +1,19 @@
-use jni::JNIEnv;
-use jni::objects::{JClass, JString};
-use jni::sys::{jbyteArray, jstring};
-use once_cell::sync::Lazy;
-use serde::Serialize;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use jni::JNIEnv;
+use jni::JavaVM;
+use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
+use jni::sys::{jbyteArray, jlong, jstring};
+use once_cell::sync::Lazy;
+use once_cell::sync::OnceCell;
+use serde::{Deserialize, Serialize};
 use tokio::runtime::Runtime;
 use tokio::sync::RwLock;
 use vtop_client::VtopClient;
+use vtop_client::client::{Hop, HopFuture, HopResponse, Transport, TransportError, VITAP_INTERMEDIATE_CA_PEM};
+use vtop_client::session::CookieStore;
 use vtop_proto::error::VtopError;
 use vtop_proto::inputs::{
     ContactNumber, CourseFilePath, OutingDate, OutingPassId, OutingTime, Password, SemesterId,
@@ -20,6 +27,211 @@ static RUNTIME: Lazy<Runtime> =
     Lazy::new(|| Runtime::new().expect("Failed to initialize Tokio runtime"));
 
 static CLIENT: Lazy<RwLock<Option<VtopClient>>> = Lazy::new(|| RwLock::new(None));
+static JVM: OnceCell<JavaVM> = OnceCell::new();
+static HOST: OnceCell<GlobalRef> = OnceCell::new();
+
+#[derive(Deserialize)]
+struct JniHttpEnvelope {
+    ok: bool,
+    #[serde(default)]
+    status: u16,
+    #[serde(default)]
+    headers: Vec<(String, String)>,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    body_b64: String,
+    saved_size: Option<u64>,
+    error_kind: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Debug)]
+struct JniTransport;
+
+impl Transport for JniTransport {
+    fn send(&self, hop: Hop) -> HopFuture<'_> {
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || send_via_jni(hop))
+                .await
+                .map_err(|e| TransportError::Other(format!("transport join error: {e}")))?
+        })
+    }
+}
+
+fn send_via_jni(hop: Hop) -> Result<HopResponse, TransportError> {
+    let vm = JVM
+        .get()
+        .ok_or_else(|| TransportError::Other("RustTransportBridge not initialized (JVM)".into()))?;
+    let host = HOST
+        .get()
+        .ok_or_else(|| TransportError::Other("RustTransportBridge not initialized (host)".into()))?;
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|e| TransportError::Other(format!("JNI attach failed: {e}")))?;
+
+    let raw_json: String = env
+        .with_local_frame(16, |env| -> jni::errors::Result<String> {
+            let headers_json = serde_json::to_string(&hop.headers).unwrap_or_else(|_| "[]".into());
+            let j_method = env.new_string(&hop.method)?;
+            let j_url = env.new_string(&hop.url)?;
+            let j_headers = env.new_string(&headers_json)?;
+            let j_body = env.byte_array_from_slice(&hop.body)?;
+            let j_download = match &hop.download_to {
+                Some(path) => env.new_string(path.to_string_lossy().as_ref())?,
+                None => JString::from(JObject::null()),
+            };
+            let timeout_ms = i64::try_from(hop.timeout.as_millis()).unwrap_or(i64::MAX);
+            let connect_ms = i64::try_from(hop.connect_timeout.as_millis()).unwrap_or(i64::MAX);
+
+            let ret = env.call_method(
+                host.as_obj(),
+                "sendHttp",
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BJJLjava/lang/String;)Ljava/lang/String;",
+                &[
+                    JValue::Object(&j_method),
+                    JValue::Object(&j_url),
+                    JValue::Object(&j_headers),
+                    JValue::Object(&j_body),
+                    JValue::Long(timeout_ms as jlong),
+                    JValue::Long(connect_ms as jlong),
+                    JValue::Object(&j_download),
+                ],
+            )?;
+
+            let j_str = JString::from(ret.l()?);
+            if j_str.is_null() {
+                return Ok(String::new());
+            }
+            Ok(env.get_string(&j_str)?.to_string_lossy().into_owned())
+        })
+        .map_err(|e| {
+            let _ = env.exception_clear();
+            TransportError::Other(format!("JNI sendHttp failed: {e}"))
+        })?;
+
+    if raw_json.is_empty() {
+        return Err(TransportError::Other("Empty transport response".into()));
+    }
+
+    let parsed: JniHttpEnvelope = serde_json::from_str(&raw_json)
+        .map_err(|e| TransportError::Other(format!("Invalid transport JSON: {e}")))?;
+
+    if !parsed.ok {
+        let msg = parsed
+            .error
+            .unwrap_or_else(|| "Unknown Android HTTP error".into());
+        return Err(match parsed.error_kind.as_deref() {
+            Some("TIMEOUT") => TransportError::Timeout(msg),
+            Some("CONNECT") => TransportError::Connect(msg),
+            _ => TransportError::Other(msg),
+        });
+    }
+
+    if let Some(size) = parsed.saved_size {
+        Ok(HopResponse::saved(
+            parsed.status,
+            parsed.headers,
+            parsed.url,
+            size,
+        ))
+    } else {
+        let body_bytes = if parsed.body_b64.is_empty() {
+            Vec::new()
+        } else {
+            STANDARD
+                .decode(parsed.body_b64.as_bytes())
+                .map_err(|e| TransportError::Other(format!("Base64 body decode failed: {e}")))?
+        };
+        Ok(HopResponse::whole(
+            parsed.status,
+            parsed.headers,
+            parsed.url,
+            body_bytes,
+        ))
+    }
+}
+
+#[derive(Debug)]
+struct JniCookieStore;
+
+impl CookieStore for JniCookieStore {
+    fn header_for(&self, url: &str) -> Option<String> {
+        let vm = JVM.get()?;
+        let host = HOST.get()?;
+        let mut env = vm.attach_current_thread().ok()?;
+        let out = env.with_local_frame(8, |env| -> jni::errors::Result<Option<String>> {
+            let j_url = env.new_string(url)?;
+            let ret = env.call_method(
+                host.as_obj(),
+                "cookieHeaderFor",
+                "(Ljava/lang/String;)Ljava/lang/String;",
+                &[JValue::Object(&j_url)],
+            )?;
+            let j_str = JString::from(ret.l()?);
+            if j_str.is_null() {
+                return Ok(None);
+            }
+            let s = env.get_string(&j_str)?.to_string_lossy().into_owned();
+            Ok((!s.is_empty()).then_some(s))
+        });
+        match out {
+            Ok(v) => v,
+            Err(_) => {
+                let _ = env.exception_clear();
+                None
+            }
+        }
+    }
+
+    fn set_cookies(&self, url: &str, set_cookies: &[&str]) {
+        if set_cookies.is_empty() {
+            return;
+        }
+        let Some(vm) = JVM.get() else { return };
+        let Some(host) = HOST.get() else { return };
+        let Ok(mut env) = vm.attach_current_thread() else {
+            return;
+        };
+        let res = env.with_local_frame(8, |env| -> jni::errors::Result<()> {
+            let j_url = env.new_string(url)?;
+            let cookies_json = serde_json::to_string(set_cookies).unwrap_or_else(|_| "[]".into());
+            let j_cookies = env.new_string(&cookies_json)?;
+            let _ = env.call_method(
+                host.as_obj(),
+                "setCookies",
+                "(Ljava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Object(&j_url), JValue::Object(&j_cookies)],
+            )?;
+            Ok(())
+        });
+        if res.is_err() {
+            let _ = env.exception_clear();
+        }
+    }
+
+    fn clear(&self) {
+        let Some(vm) = JVM.get() else { return };
+        let Some(host) = HOST.get() else { return };
+        let Ok(mut env) = vm.attach_current_thread() else {
+            return;
+        };
+        let res = env.call_method(host.as_obj(), "clearCookies", "()V", &[]);
+        if res.is_err() {
+            let _ = env.exception_clear();
+        }
+    }
+}
+
+fn build_client(user: Username, pass: Password) -> Result<VtopClient, String> {
+    let mut builder = VtopClient::builder();
+    if JVM.get().is_some() && HOST.get().is_some() {
+        builder = builder
+            .transport(Arc::new(JniTransport))
+            .cookie_store(Arc::new(JniCookieStore));
+    }
+    builder.with_credentials(user, pass).map_err(vtop_err_json)
+}
 
 fn now_epoch_ms() -> u64 {
     SystemTime::now()
@@ -69,6 +281,9 @@ fn vtop_err_json(err: VtopError) -> String {
 }
 
 fn get_str(env: &mut JNIEnv, s: &JString) -> String {
+    if s.is_null() {
+        return String::new();
+    }
     env.get_string(s)
         .map(|js| js.to_string_lossy().into_owned())
         .unwrap_or_default()
@@ -78,6 +293,33 @@ fn to_jstring(env: &mut JNIEnv, s: String) -> jstring {
     env.new_string(s)
         .map(|js| js.into_raw())
         .unwrap_or(std::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridge_nativeInit(
+    env: JNIEnv,
+    _class: JClass,
+    host: JObject,
+) {
+    if JVM.get().is_none()
+        && let Ok(vm) = env.get_java_vm()
+    {
+        let _ = JVM.set(vm);
+    }
+    if HOST.get().is_none()
+        && !host.is_null()
+        && let Ok(global) = env.new_global_ref(host)
+    {
+        let _ = HOST.set(global);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridge_nativeIntermediateCaPem(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    to_jstring(&mut env, VITAP_INTERMEDIATE_CA_PEM.to_string())
 }
 
 #[unsafe(no_mangle)]
@@ -93,9 +335,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
     let result = RUNTIME.block_on(async {
         let user = Username::parse(&user_str).map_err(vtop_err_json)?;
         let pass = Password::parse(&pass_str).map_err(vtop_err_json)?;
-        let mut client = VtopClient::builder()
-            .with_credentials(user, pass)
-            .map_err(vtop_err_json)?;
+        let mut client = build_client(user, pass)?;
 
         let login_res = client.login().await;
         let mut guard = CLIENT.write().await;
@@ -124,9 +364,7 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
         let pass = Password::parse(&pass_str).map_err(vtop_err_json)?;
         let persisted: PersistedVtopSession = serde_json::from_str(&sess_str)
             .map_err(|e| err_json("INVALID_SESSION", format!("Invalid saved session: {e}")))?;
-        let client = VtopClient::builder()
-            .with_credentials(user, pass)
-            .map_err(vtop_err_json)?;
+        let client = build_client(user, pass)?;
         client
             .restore_persisted_session(&persisted)
             .map_err(vtop_err_json)?;
@@ -364,6 +602,24 @@ pub extern "system" fn Java_com_vitap_pulse_vitap_1pulse_core_vtop_RustVtopBridg
             "mentor" => ok_json(
                 client
                     .fetch(&spec::MENTOR, &Query::NONE)
+                    .await
+                    .map_err(vtop_err_json)?,
+            ),
+            "faculty_directory" => ok_json(
+                client
+                    .fetch(&spec::FACULTY_DIRECTORY, &Query::NONE)
+                    .await
+                    .map_err(vtop_err_json)?,
+            ),
+            "faculty_detail" => ok_json(
+                client
+                    .fetch(
+                        &spec::FACULTY_DETAIL,
+                        &Query {
+                            semester: None,
+                            args: &[("emp_id", &a1)],
+                        },
+                    )
                     .await
                     .map_err(vtop_err_json)?,
             ),

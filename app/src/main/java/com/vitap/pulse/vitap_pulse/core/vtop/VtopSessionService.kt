@@ -69,6 +69,7 @@ class VtopSessionService(
 
     private fun persistRustSession() {
         runCatching {
+            VtopCookies.flush()
             val exported = RustVtopBridge.nativeExportSession()
             val env = RustVtopBridge.json.decodeFromString(
                 RustBridgeEnvelope.serializer(kotlinx.serialization.json.JsonElement.serializer()),
@@ -106,10 +107,11 @@ class VtopSessionService(
             }
         }
 
-        val raw = withContext(Dispatchers.IO) {
-            RustVtopBridge.nativeLogin(normUser, password)
-        }
         try {
+            val raw = withContext(Dispatchers.IO) {
+                RustVtopBridge.init(appContext)
+                RustVtopBridge.nativeLogin(normUser, password)
+            }
             RustVtopBridge.decodeOrThrow<Boolean>(raw)
             activeUsername = normUser
             sessionCreatedAtMs = System.currentTimeMillis()
@@ -239,6 +241,7 @@ class VtopSessionService(
 
     fun reset() {
         RustVtopBridge.nativeReset()
+        VtopCookies.clear()
         activeUsername = null
         sessionCreatedAtMs = 0L
         _isAuthenticated.value = false

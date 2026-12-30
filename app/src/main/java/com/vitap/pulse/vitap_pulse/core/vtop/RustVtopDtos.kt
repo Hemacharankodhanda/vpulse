@@ -262,6 +262,27 @@ data class RustCoursePageDetail(
     val lectures: List<RustCourseLecture> = emptyList(),
 )
 
+@Serializable
+data class RustFacultyOpenHour(
+    val day: String = "",
+    val timings: String = "",
+)
+
+@Serializable
+data class RustFacultyDetailData(
+    @SerialName("emp_id") val empId: String = "",
+    val name: String = "",
+    val designation: String = "",
+    val department: String = "",
+    val school: String = "",
+    val email: String = "",
+    val cabin: String = "",
+    val intercom: String = "",
+    val mobile: String = "",
+    val research: String = "",
+    @SerialName("open_hours") val openHours: List<RustFacultyOpenHour> = emptyList(),
+)
+
 object RustVtopMappers {
     fun toSemesters(data: RustSemesterData): List<SemesterInfo> =
         data.semesters.map { SemesterInfo(id = it.id, name = it.name) }
@@ -559,5 +580,23 @@ object RustVtopMappers {
             }
         }
         return out
+    }
+
+    fun toFacultyMember(base: FacultyMember, detail: RustFacultyDetailData): FacultyMember {
+        val hours = detail.openHours
+            .map { FacultyOfficeHour(day = it.day, timings = it.timings) }
+            .ifEmpty { base.officeHours }
+        val hoursText = hours.joinToString("; ") { "${it.day}: ${it.timings}" }
+            .ifBlank { base.openHours }
+        return base.copy(
+            name = detail.name.ifBlank { base.name },
+            designation = detail.designation.ifBlank { base.designation },
+            school = detail.school.ifBlank { base.school },
+            cabin = detail.cabin.ifBlank { base.cabin },
+            email = detail.email.ifBlank { base.email },
+            department = detail.department.ifBlank { base.department },
+            openHours = hoursText,
+            officeHours = hours,
+        )
     }
 }
